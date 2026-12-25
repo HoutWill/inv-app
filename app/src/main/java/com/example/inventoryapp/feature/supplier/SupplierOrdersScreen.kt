@@ -1042,7 +1042,7 @@ fun SupplierOrdersScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
                     .graphicsLayer {
                         val p = supplierBarProgress
                         alpha = p

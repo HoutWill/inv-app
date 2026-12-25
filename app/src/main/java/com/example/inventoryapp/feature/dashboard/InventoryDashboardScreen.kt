@@ -482,7 +482,7 @@ fun InventoryDashboardScreen(
                     .nestedScroll(nestedScrollConnection)
                     .padding(
                         top = if (drawerDestination == null) innerPadding.calculateTopPadding() else 0.dp,
-                        bottom = if (drawerDestination == null) innerPadding.calculateBottomPadding() else 0.dp
+                        bottom = 0.dp
                     )
             ) {
                 if (drawerDestination != null) {
@@ -1000,7 +1000,7 @@ fun InventoryDashboardScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
                             .fillMaxWidth()
                             .graphicsLayer {
                                 val p = barVisibilityProgress
