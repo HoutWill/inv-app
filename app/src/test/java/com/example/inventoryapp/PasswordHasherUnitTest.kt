@@ -1,6 +1,6 @@
 package com.example.inventoryapp
 
-import com.example.inventoryapp.util.PasswordHasher
+import com.example.inventoryapp.core.util.PasswordHasher
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

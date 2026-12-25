@@ -12,7 +12,7 @@ import com.example.inventoryapp.data.local.entity.SupplierIssueStatus
 import com.example.inventoryapp.data.local.entity.UserEntity
 import com.example.inventoryapp.data.local.entity.UserRole
 import com.example.inventoryapp.data.repository.SupplierIssueRepository
-import com.example.inventoryapp.ui.supplier.buildMiddlemanDirectory
+import com.example.inventoryapp.feature.supplier.buildMiddlemanDirectory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first

@@ -1,7 +1,7 @@
 package com.example.inventoryapp
 
-import com.example.inventoryapp.util.AppCurrency
-import com.example.inventoryapp.util.CurrencyFormatter
+import com.example.inventoryapp.core.util.AppCurrency
+import com.example.inventoryapp.core.util.CurrencyFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

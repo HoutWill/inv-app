@@ -42,12 +42,13 @@ A role-based inventory + POS app for a middleman/owner workflow and a connected 
 ## Tech stack
 
 - Kotlin + Jetpack Compose (Material 3), single module `:app`
-- Navigation: `androidx.navigation.compose` (`ui/navigation/AppNavHost.kt`)
-- Persistence: Room v14 (`data/local/AppDatabase.kt`) + KSP; DataStore Preferences for session
+- Navigation: `androidx.navigation.compose` (`core/navigation/AppNavHost.kt`)
+- Persistence: Room v15 (`data/local/AppDatabase.kt`) + KSP; DataStore Preferences for session
 - Images: Coil
 - Camera/scanning: CameraX + ML Kit Barcode Scanning
-- Architecture style: Compose UI + `ViewModel` + Repository + DAO (no DI framework; manual wiring in `MainActivity` / factories)
+- Architecture style: Feature-based packages (`core/`, `data/`, `feature/`) + Compose UI + MVVM `ViewModel` + Repository + DAO (manual factories backed by `AppDatabase.getDatabase(application)`)
 - Build: AGP/Kotlin/Compose plugin via version catalog (`gradle/libs.versions.toml`), JDK 17, minSdk 24, targetSdk 34, compileSdk 37
+- Docs: see [`ARCHITECTURE.md`](ARCHITECTURE.md) for full folder tree and MVVM / sync data-flow diagram.
 
 ## Build / test commands (Windows)
 
@@ -72,29 +73,31 @@ A role-based inventory + POS app for a middleman/owner workflow and a connected 
 ## Feature map (where things live)
 
 ### Auth / session
-- `ui/auth/*`: splash, onboarding, login, sign up, reset password, terms sheet, `AuthViewModel`.
-- `data/repository/AuthRepository.kt`, `data/prefs/SessionStore.kt`, `util/PasswordHasher.kt` (PBKDF2).
+- `feature/auth/*`: splash, onboarding, login, sign up, reset password, terms sheet, `AuthViewModel`.
+- `data/repository/AuthRepository.kt`, `data/prefs/SessionStore.kt`, `core/util/PasswordHasher.kt` (PBKDF2).
 
 ### Middleman / Owner workspace (`home`)
-- Main screen: `ui/dashboard/InventoryDashboardScreen.kt` (large; owns dashboard tabs/overlays/navigation state).
-- ViewModel/state hub: `ui/dashboard/InventoryViewModel.kt` (inventory, POS, orders, partners, issues, settings).
-- Top bar / drawer / bottom bar: `InventoryTopBar.kt`, `InventoryDrawer.kt`, `InventoryBottomBar.kt`.
-- Inventory catalog: search, category/subcategory filters, sort, scan-to-find/add, product cards/rows; add/edit product (`AddProductDialog.kt`), product details (`ProductDetailsBottomSheet.kt`).
-- Stock: adjust/movement flows, `StockInDetailBottomSheet.kt`, `StockHistoryBottomSheet.kt`, `StockTransactionHistoryDialog.kt`, `MovementListScreen.kt`, `MovementDetailScreen.kt`, `LowStockBottomSheet.kt`, `AvailableStockBottomSheet.kt` (WIP), `UpcomingItemsBottomSheet.kt`, `StockNotificationsDialog.kt`.
-- POS: `PosRegisterScreen.kt`, checkout (`PosCheckoutBottomSheet.kt`), hold/park cart (`PosHoldCartBottomSheet.kt`), unpaid tabs (`PosUnpaidTabsBottomSheet.kt`), orders/refunds/receipts (`PosOrdersManagementBottomSheet.kt`, `PosRefundAndReceiptSheets.kt`), sales persisted as `SalesOrderEntity`.
-- Suppliers/partners (middleman side): `SuppliersRestockSection.kt`, `SuppliersManagementScreen.kt`, `MiddlemanTrackingScreen.kt`, partner connect/requests (`ui/partner/*`).
-- Stats/settings: `StatisticsScreen.kt`, `InventorySummaryScreen.kt`, `EditExchangeRateBottomSheet.kt`, `EditPayWaySettingsBottomSheet.kt`, `EditProfileBottomSheet.kt`.
-- Scanner: `ui/scanner/BarcodeScannerView.kt`; lookup: `data/remote/BarcodeLookupService.kt`.
+- Main screen: `feature/dashboard/InventoryDashboardScreen.kt` (large; owns dashboard tabs/overlays/navigation state).
+- ViewModel/state hub: `feature/dashboard/InventoryViewModel.kt` (legacy coordinator/facade; dedicated feature ViewModels extracted in Phase 3 ready for incremental migration).
+- Top bar / drawer / bottom bar: `feature/dashboard/InventoryTopBar.kt`, `InventoryDrawer.kt`, `InventoryBottomBar.kt`.
+- Inventory catalog (`feature/inventory/`): `InventoryCatalogViewModel`, `AddProductDialog.kt`, `ProductDetailsBottomSheet.kt`, `AvailableStockBottomSheet.kt`, `LowStockBottomSheet.kt`, `UpcomingItemsBottomSheet.kt`, `StockHistoryBottomSheet.kt`, `StockTransactionHistoryDialog.kt`, `StockNotificationsDialog.kt`, `StockTransfersBottomSheet.kt`, `InventorySummaryScreen.kt`, `StatisticsScreen.kt`.
+- Orders & stock movements (`feature/orders/`): `OrdersViewModel`, `MiddlemanTrackingScreen.kt`, `MovementListScreen.kt`, `MovementDetailScreen.kt`, `StockInDetailBottomSheet.kt`, `OrderTrackingComponents.kt`.
+- POS (`feature/pos/`): `PosViewModel`, `PosRegisterScreen.kt`, `PosCheckoutBottomSheet.kt`, `PosHoldCartBottomSheet.kt`, `PosOrdersManagementBottomSheet.kt`, `PosRefundAndReceiptSheets.kt`, `PosUnpaidTabsBottomSheet.kt`.
+- Partners (`feature/partner/`): `PartnerViewModel`, `ConnectPartnerBottomSheet.kt`, `PartnerRequestsBottomSheet.kt`.
+- Settings sheets (`feature/dashboard/`): `EditExchangeRateBottomSheet.kt`, `EditPayWaySettingsBottomSheet.kt`, `EditProfileBottomSheet.kt`.
+- Scanner (`feature/scanner/`): `BarcodeScannerView.kt`; lookup: `data/remote/BarcodeLookupService.kt`.
 
 ### Supplier portal (`supplier_orders`)
-- Main: `ui/supplier/SupplierOrdersScreen.kt` + `Supplier*` screens/components (orders, catalog, shipments, middlemen, issues, analytics, settings, drawer/top/bottom bar, notifications).
-- Order ops: confirm/reject/mark delivered/delete/update/create (`OrderRepository`), dispatch dialog, order detail/card/sheets.
-- Issues: report issue sheet (`ReportSupplierIssueBottomSheet.kt`), issues screen, submitted reports sheet (`SubmittedReportsBottomSheet.kt`, WIP).
+- Main (`feature/supplier/`): `SupplierViewModel`, `SupplierOrdersScreen.kt`, `SuppliersRestockSection.kt`, `SuppliersManagementScreen.kt`, `Supplier*` screens/components (orders, catalog, middlemen, issues, analytics, settings, drawer/top/bottom bar, notifications, tracking).
+- Order ops: confirm/reject/mark delivered/delete/update/create (`OrderRepository`), `DispatchOutboundDialog.kt`, `SupplierOrderDetailSheet.kt`, `SupplierOrderCard.kt`.
+- Issues: `ReportSupplierIssueBottomSheet.kt`, `SupplierIssuesScreen.kt`, `SubmittedReportsBottomSheet.kt`.
 - Catalog: `SupplierCatalogTab.kt`, `SupplierCatalogItemDialog.kt`.
 
 ### Shared/domain utilities
-- `util/CurrencyHelper.kt` (USD/KHR formatting + exchange), `util/StockNotificationHelper.kt`, `util/ProductImageHelper.kt`.
-- Theme: `ui/theme/Color.kt`, `Theme.kt`, `Type.kt`, `ModalBottomSheetGuards.kt`.
+- `core/components/`: `PortalComponents.kt`, `CatalogItemsScreenComponent.kt`, `SharedProductFormSheet.kt`, `ProofPhotoGallery.kt`, `SegmentedFilter.kt`, `StatusBadge.kt`.
+- `core/util/`: `BarcodeGenerator.kt`, `CurrencyHelper.kt`, `PasswordHasher.kt`, `ProductImageHelper.kt`, `StockNotificationHelper.kt`.
+- `core/theme/`: `Color.kt`, `Theme.kt`, `Type.kt`, `ModalBottomSheetGuards.kt`.
+- `core/navigation/`: `AppNavHost.kt`.
 
 ## Data model (Room)
 
@@ -138,7 +141,8 @@ Key enums: `UserRole`, `PurchaseOrderStatus`, `SupplierPaymentMethod/Status`, `P
 - `fallbackToDestructiveMigration(true)` is enabled; schema/migration changes can wipe local data on upgrade paths during dev.
 - There are generated/build artifacts in the workspace (`build/`, `.gradle/`, etc.) and legacy report files (`Inventory_POS_Audit_Report.html`, `*.pdf`) — not source of truth.
 - Some files contain Windows CRLF / occasional mojibake in old strings; preserve file behavior and avoid noisy formatting churn.
-- 10 non-blocking warnings remain in Kotlin compile output (8 deprecated `AutoMirrored` Material icons, `EditExchangeRateBottomSheet.kt:293` always-true condition, `MovementListScreen.kt:623` deprecated `Modifier.menuAnchor()`).
+- 12 non-blocking warnings remain in Kotlin compile output (10 deprecated `AutoMirrored` Material icons, `EditExchangeRateBottomSheet.kt:292` always-true condition, `MovementListScreen.kt:622` deprecated `Modifier.menuAnchor()`).
+- Phase 3 feature ViewModels (`InventoryCatalogViewModel`, `OrdersViewModel`, `PosViewModel`, `PartnerViewModel`, `SupplierViewModel`) are extracted and verified green, ready for incremental screen wiring (screens still currently talk to `InventoryViewModel` facade).
 
 ## Update checklist (required for future agents)
 
@@ -152,6 +156,12 @@ When you make a change, do all of the following in the same task:
 6. Refresh **Last updated** at the top.
 
 ## Changelog
+
+- 2026-12-25 — **Phase 1–3 Architecture Reorg & MVVM Extraction** (based on checkpoint commit `94d65db`; Room DB v15 untouched):
+  - **Phase 1 (Safety checkpoint):** committed all prior verified fixes on `pos-old-build` (`94d65db`, 90 files, clean working tree, not pushed).
+  - **Phase 2 (Feature-based packages):** moved 78 files via `git mv` (history preserved) into `core/` (`navigation`, `theme`, `components`, `util`) and `feature/` (`auth`, `scanner`, `partner`, `dashboard`, `inventory`, `pos`, `orders`, `supplier`); removed empty legacy `ui/` and `util/` dirs; updated 84 Kotlin files + unit test imports (verified: `:app:assembleDebug` green in 30s, `37/37` unit tests passed).
+  - **Phase 3 (MVVM Feature ViewModels):** added 5 JVM-unit-testable ViewModels with immutable `*UiState` and `*ViewModelFactory` backed by `AppDatabase.getDatabase(application)` — `InventoryCatalogViewModel`, `OrdersViewModel`, `PosViewModel` (with `PosPaymentQrStore`), `PartnerViewModel`, and `SupplierViewModel` (verified: `:app:assembleDebug` green in 6s, `37/37` unit tests passed, installed & launched on Xiaomi `25128RN17A` / `HC610L013010` PID `28453`).
+  - **Docs:** created root `ARCHITECTURE.md` (package tree + Mermaid MVVM / Room↔FastAPI diagram), updated `README.md` and `PROJECT.md`. DB: none (Room remains v15).
 
 - 2026-12-25 — Fixed stale POS cart badge & floating dock in `PosRegisterScreen.kt` by switching `remember(cart)` to `derivedStateOf` so in-place `SnapshotStateMap` mutations trigger immediate updates (verified: `:app:assembleDebug` green in 6s, `37/37` unit tests passed, reinstalled on Xiaomi `HC610L013010` PID `16227`). DB: none.
 

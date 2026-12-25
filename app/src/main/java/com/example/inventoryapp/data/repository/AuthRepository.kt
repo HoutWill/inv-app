@@ -4,7 +4,7 @@ import com.example.inventoryapp.data.local.dao.UserDao
 import com.example.inventoryapp.data.local.entity.UserEntity
 import com.example.inventoryapp.data.local.entity.UserRole
 import com.example.inventoryapp.data.prefs.AppSessionStore
-import com.example.inventoryapp.util.PasswordHasher
+import com.example.inventoryapp.core.util.PasswordHasher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
