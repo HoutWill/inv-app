@@ -36,6 +36,8 @@ import com.example.inventoryapp.data.local.entity.PurchaseOrderEntity
 import com.example.inventoryapp.data.local.entity.PurchaseOrderItemEntity
 import com.example.inventoryapp.data.local.entity.PurchaseOrderStatus
 import com.example.inventoryapp.ui.theme.*
+import com.example.inventoryapp.util.BarcodeGenerator
+import com.example.inventoryapp.util.GeneratedCodeImage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -65,7 +67,7 @@ fun MovementDetailScreen(
 
     val (statusLabel, statusBg, statusFg) = when (order.status) {
         PurchaseOrderStatus.PENDING -> Triple("Pending Review", Color(0xFFFEF3C7), Color(0xFFB45309))
-        PurchaseOrderStatus.CONFIRMED -> Triple("Confirmed", Color(0xFFEDE9FE), NawanoPrimary200)
+        PurchaseOrderStatus.CONFIRMED -> Triple("Confirmed", Color(0xFFEDE9FE), AppPrimary)
         PurchaseOrderStatus.DELIVERED -> Triple("In Delivery", Color(0xFFE0E7FF), Color(0xFF4338CA))
         PurchaseOrderStatus.RECEIVED -> Triple("Received & Stocked", Color(0xFFD1FAE5), Color(0xFF047857))
         PurchaseOrderStatus.REJECTED -> Triple("Rejected", Color(0xFFFEE2E2), Color(0xFFDC2626))
@@ -73,7 +75,7 @@ fun MovementDetailScreen(
     }
 
     Scaffold(
-        containerColor = NawanoLightSurface,
+        containerColor = AppLightSurface,
         topBar = {
             TopAppBar(
                 title = {
@@ -81,7 +83,7 @@ fun MovementDetailScreen(
                         text = "Detail Movement",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NawanoTextPrimaryLight
+                        color = AppTextPrimaryLight
                     )
                 },
                 navigationIcon = {
@@ -89,12 +91,12 @@ fun MovementDetailScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = NawanoTextPrimaryLight
+                            tint = AppTextPrimaryLight
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = NawanoLightSurface
+                    containerColor = AppLightSurface
                 )
             )
         },
@@ -136,7 +138,7 @@ fun MovementDetailScreen(
                                 .height(50.dp),
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = NawanoPrimary200,
+                                containerColor = AppPrimary,
                                 contentColor = Color.White
                             )
                         ) {
@@ -196,20 +198,31 @@ fun MovementDetailScreen(
                             text = order.title.ifBlank { "${order.orderNumber} - Inbound delivery" },
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NawanoTextPrimaryLight,
+                            color = AppTextPrimaryLight,
                             lineHeight = 24.sp,
                             modifier = Modifier.weight(1f)
                         )
 
                         Spacer(Modifier.width(16.dp))
 
-                        // QR Code Graphic Mockup
-                        MockQrCode(
+                        // Real scannable QR Code encoding Order Number
+                        GeneratedCodeImage(
+                            content = order.orderNumber,
+                            isQr = true,
+                            quietPadding = 3.dp,
+                            widthPx = 320,
+                            heightPx = 320,
                             modifier = Modifier
-                                .size(56.dp)
+                                .size(64.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFFF8FAFC))
-                                .padding(4.dp)
+                                .clickable {
+                                    BarcodeGenerator.shareLabelPng(
+                                        context = context,
+                                        content = order.orderNumber,
+                                        title = order.title.ifBlank { order.orderNumber },
+                                        isQr = true
+                                    )
+                                }
                         )
                     }
 
@@ -234,13 +247,13 @@ fun MovementDetailScreen(
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = FontFamily.Monospace,
-                                    color = NawanoTextPrimaryLight
+                                    color = AppTextPrimaryLight
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Icon(
                                     imageVector = Icons.Outlined.ContentCopy,
                                     contentDescription = "Copy",
-                                    tint = NawanoPrimary200,
+                                    tint = AppPrimary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -273,7 +286,7 @@ fun MovementDetailScreen(
                                     text = order.supplierName,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = NawanoTextPrimaryLight
+                                    color = AppTextPrimaryLight
                                 )
                             }
                         }
@@ -293,7 +306,7 @@ fun MovementDetailScreen(
                                     text = order.movementType,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = NawanoPrimary200,
+                                    color = AppPrimary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
@@ -307,10 +320,10 @@ fun MovementDetailScreen(
                         label = "PIC Sender",
                         valueContent = {
                             Text(
-                                text = order.picSender.ifBlank { "Leslie Alexander" },
+                                text = order.picSender.ifBlank { "Unassigned" },
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = NawanoTextPrimaryLight
+                                color = AppTextPrimaryLight
                             )
                         }
                     )
@@ -325,7 +338,7 @@ fun MovementDetailScreen(
                                 text = order.totalWeight.ifBlank { "${order.totalQuantity} Units" },
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = NawanoTextPrimaryLight
+                                color = AppTextPrimaryLight
                             )
                         }
                     )
@@ -339,7 +352,7 @@ fun MovementDetailScreen(
                             Text(
                                 text = formattedDate,
                                 fontSize = 13.sp,
-                                color = NawanoTextSecondaryLight
+                                color = AppTextSecondaryLight
                             )
                         }
                     )
@@ -359,7 +372,7 @@ fun MovementDetailScreen(
                         text = "Shipment Manifest (${items.size} SKUs)",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NawanoTextPrimaryLight
+                        color = AppTextPrimaryLight
                     )
 
                     Spacer(Modifier.height(12.dp))
@@ -368,7 +381,7 @@ fun MovementDetailScreen(
                         Text(
                             text = "No items detailed in manifest",
                             fontSize = 13.sp,
-                            color = NawanoTextSecondaryLight
+                            color = AppTextSecondaryLight
                         )
                     } else {
                         items.forEachIndexed { index, item ->
@@ -384,21 +397,21 @@ fun MovementDetailScreen(
                                         text = item.productName,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = NawanoTextPrimaryLight,
+                                        color = AppTextPrimaryLight,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = "SKU: ${item.sku} • $${String.format(Locale.US, "%.2f", item.unitCost)} / unit",
                                         fontSize = 12.sp,
-                                        color = NawanoTextSecondaryLight
+                                        color = AppTextSecondaryLight
                                     )
                                 }
                                 Text(
                                     text = "+${item.quantity}",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = NawanoPrimary200
+                                    color = AppPrimary
                                 )
                             }
                             if (index < items.size - 1) {
@@ -415,12 +428,12 @@ fun MovementDetailScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = "Total Valuation", fontSize = 14.sp, color = NawanoTextSecondaryLight)
+                        Text(text = "Total Valuation", fontSize = 14.sp, color = AppTextSecondaryLight)
                         Text(
                             text = "$${String.format(Locale.US, "%.2f", order.totalAmount)}",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NawanoPrimary200
+                            color = AppPrimary
                         )
                     }
                 }
@@ -436,13 +449,13 @@ fun MovementDetailScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         if (order.ownerNote.isNotBlank()) {
-                            Text(text = "Owner Note", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = NawanoTextSecondaryLight)
-                            Text(text = order.ownerNote, fontSize = 13.sp, color = NawanoTextPrimaryLight)
+                            Text(text = "Owner Note", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppTextSecondaryLight)
+                            Text(text = order.ownerNote, fontSize = 13.sp, color = AppTextPrimaryLight)
                             Spacer(Modifier.height(8.dp))
                         }
                         if (order.supplierNote.isNotBlank()) {
-                            Text(text = "Supplier Dispatch Note", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = NawanoTextSecondaryLight)
-                            Text(text = order.supplierNote, fontSize = 13.sp, color = NawanoTextPrimaryLight)
+                            Text(text = "Supplier Dispatch Note", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppTextSecondaryLight)
+                            Text(text = order.supplierNote, fontSize = 13.sp, color = AppTextPrimaryLight)
                         }
                     }
                 }
@@ -535,41 +548,8 @@ private fun MovementInfoRow(
         Text(
             text = label,
             fontSize = 13.sp,
-            color = NawanoTextSecondaryLight
+            color = AppTextSecondaryLight
         )
         valueContent()
-    }
-}
-
-/**
- * QR Code Canvas mockup matching Behance card style.
- */
-@Composable
-private fun MockQrCode(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val cellW = w / 7f
-        val cellH = h / 7f
-
-        // Draw Corner Finder Patterns
-        // Top-left finder
-        drawRect(Color.Black, Offset(0f, 0f), Size(cellW * 3, cellH * 3))
-        drawRect(Color.White, Offset(cellW, cellH), Size(cellW, cellH))
-
-        // Top-right finder
-        drawRect(Color.Black, Offset(cellW * 4, 0f), Size(cellW * 3, cellH * 3))
-        drawRect(Color.White, Offset(cellW * 5, cellH), Size(cellW, cellH))
-
-        // Bottom-left finder
-        drawRect(Color.Black, Offset(0f, cellH * 4), Size(cellW * 3, cellH * 3))
-        drawRect(Color.White, Offset(cellW, cellH * 5), Size(cellW, cellH))
-
-        // Data dots
-        drawRect(Color.Black, Offset(cellW * 3, cellH * 3), Size(cellW, cellH))
-        drawRect(Color.Black, Offset(cellW * 4, cellH * 4), Size(cellW, cellH))
-        drawRect(Color.Black, Offset(cellW * 5, cellH * 3), Size(cellW, cellH))
-        drawRect(Color.Black, Offset(cellW * 3, cellH * 5), Size(cellW, cellH))
-        drawRect(Color.Black, Offset(cellW * 4, cellH * 6), Size(cellW, cellH))
     }
 }

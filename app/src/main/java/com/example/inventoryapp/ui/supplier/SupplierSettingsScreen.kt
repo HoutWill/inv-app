@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -33,10 +34,10 @@ fun SupplierSettingsScreen(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     var carrierSyncEnabled by remember { mutableStateOf(true) }
     var autoConfirmLowStock by remember { mutableStateOf(false) }
@@ -44,232 +45,189 @@ fun SupplierSettingsScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(bottom = 96.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 110.dp)
     ) {
-        // Supplier Profile Information Card
+        // 1. Compact Profile Header Card
         item {
+            val cleanName = user.fullName.replace(" (Supplier)", "").trim().ifBlank { "Supplier" }
+            val userInitials = cleanName
+                .split("\\s+".toRegex())
+                .mapNotNull { it.firstOrNull { c -> c.isLetter() }?.uppercaseChar() }
+                .take(2)
+                .joinToString("")
+                .ifBlank { "SP" }
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = cardBg,
-                border = BorderStroke(1.dp, cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Supplier Profile",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = textPrimary
-                    )
-                    Spacer(Modifier.height(12.dp))
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(NawanoGradientStart, NawanoGradientEnd)
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "PS",
-                                fontWeight = FontWeight.Black,
-                                fontSize = 20.sp,
-                                color = Color.White
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column {
-                            Text(
-                                text = user.fullName.replace(" (Supplier)", ""),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = textPrimary
-                            )
-                            Text(
-                                text = user.email.ifBlank { "supplier@nawano.com" },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = textSecondary
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color(0xFF10B981).copy(alpha = 0.15f)
-                            ) {
-                                Text(
-                                    text = "Verified Active Partner",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF059669),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Warehouse & Logistics Location
-        item {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = cardBg,
-                border = BorderStroke(1.dp, cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Warehouse & Loading Dock",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = textPrimary
-                    )
-                    Spacer(Modifier.height(8.dp))
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.LocationOn, contentDescription = null, tint = NawanoPrimary200, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "450 Harbor Way, Bay 4, Toronto, ON",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textPrimary
-                        )
-                    }
-
-                    Spacer(Modifier.height(6.dp))
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.Phone, contentDescription = null, tint = textSecondary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "+1 (555) 234-8901 • Dispatch Desk",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = textSecondary
-                        )
-                    }
-                }
-            }
-        }
-
-        // App & Portal Preferences
-        item {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = cardBg,
-                border = BorderStroke(1.dp, cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Portal Preferences",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = textPrimary
-                    )
-                    Spacer(Modifier.height(12.dp))
-
-                    // Dark Theme Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleTheme() },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Dark Mode", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = textPrimary)
-                            Text(if (isDarkTheme) "Enabled (High Contrast Dark)" else "Disabled (Clean Light)", style = MaterialTheme.typography.bodySmall, color = textSecondary)
-                        }
-                        Switch(
-                            checked = isDarkTheme,
-                            onCheckedChange = { onToggleTheme() }
-                        )
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    HorizontalDivider(color = cardBorder)
-                    Spacer(Modifier.height(10.dp))
-
-                    // Auto Delivery Sync
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { carrierSyncEnabled = !carrierSyncEnabled },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Carrier Tracking Sync", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = textPrimary)
-                            Text("Auto-broadcast waybill telemetry to Middleman", style = MaterialTheme.typography.bodySmall, color = textSecondary)
-                        }
-                        Switch(
-                            checked = carrierSyncEnabled,
-                            onCheckedChange = { carrierSyncEnabled = it }
-                        )
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    HorizontalDivider(color = cardBorder)
-                    Spacer(Modifier.height(10.dp))
-
-                    // Auto Confirm Reorder Requests
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { autoConfirmLowStock = !autoConfirmLowStock },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Auto-Accept Restock Requests", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = textPrimary)
-                            Text("Instant confirmation for catalog items in stock", style = MaterialTheme.typography.bodySmall, color = textSecondary)
-                        }
-                        Switch(
-                            checked = autoConfirmLowStock,
-                            onCheckedChange = { autoConfirmLowStock = it }
-                        )
-                    }
-                }
-            }
-        }
-
-        // Log Out Button
-        item {
-            Surface(
-                onClick = onLogout,
-                shape = RoundedCornerShape(16.dp),
-                color = if (isDarkTheme) Color(0xFF2D1515) else Color(0xFFFEF2F2),
-                border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, if (isDarkTheme) AppDarkOutline else M3CardBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 14.dp),
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(M3PrimaryPurple),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(userInitials, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = Color.White)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(cleanName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = textPrimary, maxLines = 1)
+                        Text(user.email.ifBlank { "supplier@nawano.com" }, fontSize = 12.5.sp, color = textSecondary, maxLines = 1)
+                    }
+                    Surface(shape = CircleShape, color = M3StatusDoneBg) {
+                        Text(
+                            text = "Verified",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = M3StatusDoneFg,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Grouped Business & Warehouse Card (54dp rows, hairline dividers)
+        item {
+            Text(
+                text = "WAREHOUSE",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = textSecondary,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, if (isDarkTheme) AppDarkOutline else M3CardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = textSecondary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Loading Dock", fontSize = 12.sp, color = textSecondary)
+                            Text("450 Harbor Way, Bay 4, Toronto, ON", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textPrimary)
+                        }
+                    }
+                    HorizontalDivider(color = if (isDarkTheme) AppDarkOutline else M3CardBorder)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Phone, contentDescription = null, tint = textSecondary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Dispatch Desk", fontSize = 12.sp, color = textSecondary)
+                            Text("+1 (555) 234-8901", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textPrimary)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Grouped App Preferences Card (56dp rows, leading icons, #6C63FF switches)
+        item {
+            Text(
+                text = "PREFERENCES",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = textSecondary,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, if (isDarkTheme) AppDarkOutline else M3CardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { onToggleTheme() }.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode, contentDescription = null, tint = textSecondary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Dark Mode", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textPrimary)
+                            Text(if (isDarkTheme) "On" else "Off", fontSize = 12.sp, color = textSecondary)
+                        }
+                        Switch(
+                            checked = isDarkTheme,
+                            onCheckedChange = { onToggleTheme() },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = M3PrimaryPurple)
+                        )
+                    }
+                    HorizontalDivider(color = if (isDarkTheme) AppDarkOutline else M3CardBorder)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { carrierSyncEnabled = !carrierSyncEnabled }.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.LocalShipping, contentDescription = null, tint = textSecondary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Carrier Sync", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textPrimary)
+                            Text("Auto-send tracking updates", fontSize = 12.sp, color = textSecondary)
+                        }
+                        Switch(
+                            checked = carrierSyncEnabled,
+                            onCheckedChange = { carrierSyncEnabled = it },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = M3PrimaryPurple)
+                        )
+                    }
+                    HorizontalDivider(color = if (isDarkTheme) AppDarkOutline else M3CardBorder)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { autoConfirmLowStock = !autoConfirmLowStock }.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = textSecondary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto-Accept", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textPrimary)
+                            Text("Confirm in-stock requests", fontSize = 12.sp, color = textSecondary)
+                        }
+                        Switch(
+                            checked = autoConfirmLowStock,
+                            onCheckedChange = { autoConfirmLowStock = it },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = M3PrimaryPurple)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. Clean Account Logout Action
+        item {
+            Surface(
+                onClick = onLogout,
+                shape = CircleShape,
+                color = if (isDarkTheme) Color(0xFF2D1515) else M3StatusErrorBg,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                        contentDescription = null,
-                        tint = Color(0xFFEF4444),
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = M3StatusErrorFg, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Log Out of Supplier Portal",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFEF4444)
-                    )
+                    Text("Log Out", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = M3StatusErrorFg)
                 }
             }
         }

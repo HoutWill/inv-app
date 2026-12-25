@@ -61,6 +61,11 @@ class FakeSupplierIssueDao : SupplierIssueDao {
         store.remove(id)
         refresh()
     }
+
+    override suspend fun clearAllIssues() {
+        store.clear()
+        refresh()
+    }
 }
 
 class SupplierIssueAndMiddlemanUnitTest {
@@ -137,7 +142,7 @@ class SupplierIssueAndMiddlemanUnitTest {
         val middleman1 = UserEntity(
             id = "user_middleman",
             fullName = "Anthony (Middle Man)",
-            email = "middleman@nawano.com",
+            email = "middleman@inventoryapp.local",
             passwordHash = "hash",
             role = UserRole.OWNER,
             uniqueCode = "MID-1001",
@@ -146,7 +151,7 @@ class SupplierIssueAndMiddlemanUnitTest {
         val middleman2 = UserEntity(
             id = "user_middleman_david",
             fullName = "David Kim (Middle Man)",
-            email = "david@nawano.com",
+            email = "david@inventoryapp.local",
             passwordHash = "hash",
             role = UserRole.OWNER,
             uniqueCode = "MID-1002",
@@ -155,7 +160,7 @@ class SupplierIssueAndMiddlemanUnitTest {
         val supplierUser = UserEntity(
             id = "user_supplier_pacific",
             fullName = "Pacific Seafood Supply (Supplier)",
-            email = "supplier@nawano.com",
+            email = "supplier@inventoryapp.local",
             passwordHash = "hash",
             role = UserRole.SUPPLIER,
             uniqueCode = "SUP-2001"

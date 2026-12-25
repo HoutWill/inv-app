@@ -140,7 +140,7 @@ fun BarcodeScannerScreen(
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(
                     onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7871F8)),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Grant Permission", fontWeight = FontWeight.Bold)
@@ -364,7 +364,7 @@ private fun ScannerOverlay(
                 .align(Alignment.Center)
                 .border(
                     2.5.dp,
-                    Color(0xFF2563EB),
+                    Color(0xFF7871F8),
                     RoundedCornerShape(20.dp)
                 )
                 .clip(RoundedCornerShape(20.dp))
@@ -444,7 +444,7 @@ private fun ScannerOverlay(
                                     onSimulateResult(testInputText.trim())
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7871F8)),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text("Scan", fontWeight = FontWeight.Bold)

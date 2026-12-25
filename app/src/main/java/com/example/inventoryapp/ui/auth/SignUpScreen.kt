@@ -49,10 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.R
 import com.example.inventoryapp.data.local.entity.UserEntity
-import com.example.inventoryapp.ui.theme.NawanoLightSurface
-import com.example.inventoryapp.ui.theme.NawanoPrimary200
-import com.example.inventoryapp.ui.theme.NawanoTextPrimaryLight
-import com.example.inventoryapp.ui.theme.NawanoTextSecondaryLight
+import com.example.inventoryapp.ui.theme.AppLightSurface
+import com.example.inventoryapp.ui.theme.AppPrimary
+import com.example.inventoryapp.ui.theme.AppTextPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextSecondaryLight
 import kotlinx.coroutines.launch
 
 @Composable
@@ -85,7 +85,7 @@ fun SignUpScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = NawanoLightSurface
+        containerColor = AppLightSurface
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -107,13 +107,13 @@ fun SignUpScreen(
                 text = "Create an account",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = NawanoTextPrimaryLight
+                color = AppTextPrimaryLight
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "Sign up now and start exploring.",
                 fontSize = 14.sp,
-                color = NawanoTextSecondaryLight
+                color = AppTextSecondaryLight
             )
 
             Spacer(Modifier.height(28.dp))
@@ -123,7 +123,7 @@ fun SignUpScreen(
                 text = "Account Type",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = NawanoTextPrimaryLight
+                color = AppTextPrimaryLight
             )
             Spacer(Modifier.height(8.dp))
             androidx.compose.foundation.layout.Row(
@@ -134,10 +134,10 @@ fun SignUpScreen(
                 androidx.compose.material3.Surface(
                     onClick = { selectedRole = com.example.inventoryapp.data.local.entity.UserRole.OWNER },
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                    color = if (isMiddleman) NawanoPrimary200 else Color.White,
+                    color = if (isMiddleman) AppPrimary else Color.White,
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
-                        if (isMiddleman) NawanoPrimary200 else Color(0xFFE2E8F0)
+                        if (isMiddleman) AppPrimary else Color(0xFFE2E8F0)
                     ),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -149,14 +149,14 @@ fun SignUpScreen(
                             text = "Middle Man",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = if (isMiddleman) Color.White else NawanoTextPrimaryLight,
+                            color = if (isMiddleman) Color.White else AppTextPrimaryLight,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Buyer / Retailer",
                             fontSize = 11.sp,
-                            color = if (isMiddleman) Color.White.copy(alpha = 0.85f) else NawanoTextSecondaryLight,
+                            color = if (isMiddleman) Color.White.copy(alpha = 0.85f) else AppTextSecondaryLight,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -167,10 +167,10 @@ fun SignUpScreen(
                 androidx.compose.material3.Surface(
                     onClick = { selectedRole = com.example.inventoryapp.data.local.entity.UserRole.SUPPLIER },
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                    color = if (isSupplier) NawanoPrimary200 else Color.White,
+                    color = if (isSupplier) AppPrimary else Color.White,
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
-                        if (isSupplier) NawanoPrimary200 else Color(0xFFE2E8F0)
+                        if (isSupplier) AppPrimary else Color(0xFFE2E8F0)
                     ),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -182,14 +182,14 @@ fun SignUpScreen(
                             text = "Supplier",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = if (isSupplier) Color.White else NawanoTextPrimaryLight,
+                            color = if (isSupplier) Color.White else AppTextPrimaryLight,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Vendor / Distributor",
                             fontSize = 11.sp,
-                            color = if (isSupplier) Color.White.copy(alpha = 0.85f) else NawanoTextSecondaryLight,
+                            color = if (isSupplier) Color.White.copy(alpha = 0.85f) else AppTextSecondaryLight,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -289,7 +289,7 @@ fun SignUpScreen(
                     checked = isTermsAccepted,
                     onCheckedChange = { isTermsAccepted = it },
                     colors = CheckboxDefaults.colors(
-                        checkedColor = NawanoPrimary200,
+                        checkedColor = AppPrimary,
                         checkmarkColor = Color.White
                     )
                 )
@@ -301,13 +301,13 @@ fun SignUpScreen(
                     Text(
                         text = "I have read & agree to the ",
                         fontSize = 12.sp,
-                        color = NawanoTextSecondaryLight
+                        color = AppTextSecondaryLight
                     )
                     Text(
                         text = "Terms & Rules",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NawanoPrimary200,
+                        color = AppPrimary,
                         modifier = Modifier.clickable { showTermsSheet = true }
                     )
                 }

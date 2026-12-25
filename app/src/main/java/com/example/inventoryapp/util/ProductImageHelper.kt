@@ -12,6 +12,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,15 +20,32 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Size
 import com.example.inventoryapp.R
 import com.example.inventoryapp.data.local.entity.ProductEntity
-import com.example.inventoryapp.ui.theme.NawanoPrimary200
+import com.example.inventoryapp.ui.theme.AppPrimary
 import java.util.Locale
 
 object ProductImageHelper {
+
+    // Pre-compiled regexes to avoid GC churn during fast list scrolling on low-end phones
+    private val REGEX_PO_YEAR = Regex("^PO-\\d{4}-\\d+\\s*[-•:]?\\s*", RegexOption.IGNORE_CASE)
+    private val REGEX_PO_SHORT = Regex("^PO-\\d+\\s*[-•:]?\\s*", RegexOption.IGNORE_CASE)
+    private val REGEX_REQUEST_PREFIX = Regex("^(Inbound Request|Cold-Chain Restock|Gourmet Pantry Inbound|Warehouse Restock)\\s*[-•:]?\\s*", RegexOption.IGNORE_CASE)
+    private val REGEX_STOCK_PREFIX = Regex("^Stock (In|Out):\\s*", RegexOption.IGNORE_CASE)
+    private val REGEX_SUFFIX = Regex("\\s+(Restock|Inbound|Outbound|Request|Batch)$", RegexOption.IGNORE_CASE)
+    private val REGEX_SPLIT_AMP_COMMA = Regex("[&,]")
+    private val REGEX_PARENS = Regex("\\s*\\([^)]*\\)", RegexOption.IGNORE_CASE)
+    private val REGEX_UNIT_SUFFIX = Regex("\\s+(Cans?|Bottles?|Pack|Boxes|Pieces?|Bags?|Jar|Pcs)$", RegexOption.IGNORE_CASE)
+    private val REGEX_WHITESPACE = Regex("\\s+")
+    private val REGEX_NON_ALNUM_EXT = Regex("[^a-zA-Z0-9_-]")
+    private val REGEX_NON_ALNUM = Regex("[^a-zA-Z0-9]")
+    private val REGEX_COMPANY_SUFFIX = Regex("\\s+(Supply|Supplier|Suppliers|Ltd|Inc|Co|Corporation|Logistics|Freight|Pte|LLC)$", RegexOption.IGNORE_CASE)
 
     /**
      * Resolves an image model (URL, Uri, or DrawableRes ID) for any product.
@@ -159,11 +177,11 @@ object ProductImageHelper {
         if (title.contains("•")) {
             title = title.substringAfterLast("•").trim()
         }
-        title = title.replace(Regex("^PO-\\d{4}-\\d+\\s*[-•:]?\\s*", RegexOption.IGNORE_CASE), "")
-        title = title.replace(Regex("^PO-\\d+\\s*[-•:]?\\s*", RegexOption.IGNORE_CASE), "")
-        title = title.replace(Regex("^(Inbound Request|Cold-Chain Restock|Gourmet Pantry Inbound|Warehouse Restock)\\s*[-•:]?\\s*", RegexOption.IGNORE_CASE), "")
-        title = title.replace(Regex("^Stock (In|Out):\\s*", RegexOption.IGNORE_CASE), "")
-        title = title.replace(Regex("\\s+(Restock|Inbound|Outbound|Request|Batch)$", RegexOption.IGNORE_CASE), "")
+        title = title.replace(REGEX_PO_YEAR, "")
+        title = title.replace(REGEX_PO_SHORT, "")
+        title = title.replace(REGEX_REQUEST_PREFIX, "")
+        title = title.replace(REGEX_STOCK_PREFIX, "")
+        title = title.replace(REGEX_SUFFIX, "")
 
         val lower = title.lowercase(Locale.ROOT)
         return when {
@@ -190,11 +208,11 @@ object ProductImageHelper {
             lower.contains("banana") -> "Banana"
             lower.contains("orange") -> "Orange"
             else -> {
-                var firstItem = title.split(Regex("[&,]")).first().trim()
-                firstItem = firstItem.replace(Regex("\\s*\\([^)]*\\)", RegexOption.IGNORE_CASE), "").trim()
-                firstItem = firstItem.replace(Regex("\\s+(Cans?|Bottles?|Pack|Boxes|Pieces?|Bags?|Jar|Pcs)$", RegexOption.IGNORE_CASE), "").trim()
-                val firstWord = firstItem.split(Regex("\\s+")).firstOrNull()?.trim() ?: "Item"
-                firstWord.replace(Regex("[^a-zA-Z0-9_-]"), "").ifBlank { "Item" }
+                var firstItem = title.split(REGEX_SPLIT_AMP_COMMA).first().trim()
+                firstItem = firstItem.replace(REGEX_PARENS, "").trim()
+                firstItem = firstItem.replace(REGEX_UNIT_SUFFIX, "").trim()
+                val firstWord = firstItem.split(REGEX_WHITESPACE).firstOrNull()?.trim() ?: "Item"
+                firstWord.replace(REGEX_NON_ALNUM_EXT, "").ifBlank { "Item" }
             }
         }
     }
@@ -204,22 +222,12 @@ object ProductImageHelper {
      */
     fun cleanSupplierName(rawSupplier: String): String {
         val clean = rawSupplier.trim()
-        val lower = clean.lowercase(Locale.ROOT)
-        return when {
-            lower.contains("pacific") -> "Pacific"
-            lower.contains("foodie") -> "Foodie"
-            lower.contains("tokyo") -> "Tokyo"
-            lower.contains("greenleaf") || lower.contains("vegan") -> "GreenLeaf"
-            lower.contains("apex") -> "Apex"
-            lower.contains("nawano") || lower.contains("hq") || lower.contains("central") -> "HQ"
-            else -> {
-                val stripped = clean
-                    .replace(Regex("\\s+(Supply|Supplier|Suppliers|Ltd|Inc|Co|Corporation|Logistics|Freight|Pte|LLC)$", RegexOption.IGNORE_CASE), "")
-                    .trim()
-                val firstWord = stripped.split(Regex("\\s+")).firstOrNull()?.trim() ?: "Supplier"
-                firstWord.replace(Regex("[^a-zA-Z0-9]"), "").ifBlank { "Supplier" }
-            }
-        }
+        if (clean.isBlank()) return "Supplier"
+        val stripped = clean
+            .replace(REGEX_COMPANY_SUFFIX, "")
+            .trim()
+        val firstWord = stripped.split(REGEX_WHITESPACE).firstOrNull()?.trim().orEmpty()
+        return firstWord.replace(REGEX_NON_ALNUM, "").ifBlank { clean.take(12) }
     }
 }
 
@@ -259,16 +267,31 @@ fun ProductThumbnail(
     contentScale: ContentScale = ContentScale.Crop,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
 ) {
-    val model = ProductImageHelper.getProductImageModel(sku, name, category, imageUri, supplier)
-    val fallbackIcon = ProductImageHelper.getCategoryIcon(category ?: "")
+    val context = LocalContext.current
+    val model = remember(sku, name, category, imageUri, supplier) {
+        ProductImageHelper.getProductImageModel(sku, name, category, imageUri, supplier)
+    }
+    val fallbackIcon = remember(category) {
+        ProductImageHelper.getCategoryIcon(category ?: "")
+    }
+    val fallbackPainter = rememberVectorPainter(fallbackIcon)
 
     if (model != null) {
+        // Downsample thumbnails to 192px to drastically reduce bitmap RAM & decode time on budget phones
+        val request = remember(context, model) {
+            ImageRequest.Builder(context)
+                .data(model)
+                .size(Size(192, 192))
+                .allowHardware(true)
+                .crossfade(false)
+                .build()
+        }
         AsyncImage(
-            model = model,
+            model = request,
             contentDescription = name ?: "Product Image",
             contentScale = contentScale,
-            placeholder = rememberVectorPainter(fallbackIcon),
-            error = rememberVectorPainter(fallbackIcon),
+            placeholder = fallbackPainter,
+            error = fallbackPainter,
             modifier = modifier
                 .clip(shape)
                 .border(1.dp, borderColor, shape)
@@ -284,7 +307,7 @@ fun ProductThumbnail(
                 Icon(
                     imageVector = fallbackIcon,
                     contentDescription = category,
-                    tint = NawanoPrimary200,
+                    tint = AppPrimary,
                     modifier = Modifier.size(24.dp)
                 )
             }

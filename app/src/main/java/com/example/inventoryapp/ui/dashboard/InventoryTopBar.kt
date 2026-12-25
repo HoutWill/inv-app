@@ -2,23 +2,22 @@ package com.example.inventoryapp.ui.dashboard
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -27,16 +26,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.inventoryapp.ui.theme.NawanoGradientEnd
-import com.example.inventoryapp.ui.theme.NawanoGradientStart
-import com.example.inventoryapp.ui.theme.NawanoPrimary200
+import com.example.inventoryapp.ui.theme.*
 import com.example.inventoryapp.util.AppCurrency
 
 /**
- * Nawano Application Logo Badge with dual ribbon gradient.
+ * Application Logo Badge with dual ribbon gradient.
  */
 @Composable
-fun NawanoLogoBadge(modifier: Modifier = Modifier) {
+fun AppLogoBadge(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.size(38.dp),
         shape = RoundedCornerShape(12.dp),
@@ -44,46 +41,51 @@ fun NawanoLogoBadge(modifier: Modifier = Modifier) {
         shadowElevation = 2.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(7.dp)) {
-            val w = size.width
-            val h = size.height
-            // Draw left ribbon
-            val pathLeft = Path().apply {
-                moveTo(w * 0.42f, 0f)
-                lineTo(w * 0.08f, h * 0.22f)
-                lineTo(w * 0.08f, h * 0.78f)
-                lineTo(w * 0.42f, h)
-                lineTo(w * 0.42f, h * 0.65f)
-                lineTo(w * 0.24f, h * 0.52f)
-                lineTo(w * 0.24f, h * 0.32f)
-                lineTo(w * 0.42f, h * 0.20f)
-                close()
-            }
-            // Draw right ribbon
-            val pathRight = Path().apply {
-                moveTo(w * 0.58f, 0f)
-                lineTo(w * 0.92f, h * 0.22f)
-                lineTo(w * 0.92f, h * 0.78f)
-                lineTo(w * 0.58f, h)
-                lineTo(w * 0.58f, h * 0.65f)
-                lineTo(w * 0.76f, h * 0.52f)
-                lineTo(w * 0.76f, h * 0.32f)
-                lineTo(w * 0.58f, h * 0.20f)
-                close()
-            }
-            val brush = Brush.linearGradient(
-                colors = listOf(NawanoGradientStart, Color(0xFFB57BF8), NawanoGradientEnd),
-                start = Offset(0f, 0f),
-                end = Offset(w, h)
-            )
-            drawPath(pathLeft, brush)
-            drawPath(pathRight, brush)
-        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(7.dp)
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val pathLeft = Path().apply {
+                        moveTo(w * 0.42f, 0f)
+                        lineTo(w * 0.08f, h * 0.22f)
+                        lineTo(w * 0.08f, h * 0.78f)
+                        lineTo(w * 0.42f, h)
+                        lineTo(w * 0.42f, h * 0.65f)
+                        lineTo(w * 0.24f, h * 0.52f)
+                        lineTo(w * 0.24f, h * 0.32f)
+                        lineTo(w * 0.42f, h * 0.20f)
+                        close()
+                    }
+                    val pathRight = Path().apply {
+                        moveTo(w * 0.58f, 0f)
+                        lineTo(w * 0.92f, h * 0.22f)
+                        lineTo(w * 0.92f, h * 0.78f)
+                        lineTo(w * 0.58f, h)
+                        lineTo(w * 0.58f, h * 0.65f)
+                        lineTo(w * 0.76f, h * 0.52f)
+                        lineTo(w * 0.76f, h * 0.32f)
+                        lineTo(w * 0.58f, h * 0.20f)
+                        close()
+                    }
+                    val brush = Brush.linearGradient(
+                        colors = listOf(AppGradientStart, Color(0xFFB57BF8), AppGradientEnd),
+                        start = Offset(0f, 0f),
+                        end = Offset(w, h)
+                    )
+                    onDrawBehind {
+                        drawPath(pathLeft, brush)
+                        drawPath(pathRight, brush)
+                    }
+                }
+        )
     }
 }
 
 /**
- * Nawano Currency Selector Pill for choosing between USD and Cambodian Riel (KHR).
+ * Currency Selector Pill for choosing between USD and Cambodian Riel (KHR).
  */
 @Composable
 fun CurrencySelectorPill(
@@ -92,78 +94,42 @@ fun CurrencySelectorPill(
     isDarkTheme: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val pillBg = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9)
-    val pillBorder = if (isDarkTheme) Color(0xFF334155) else Color(0xFFCBD5E1)
+    val pillBg = if (isDarkTheme) AppDarkCard else Color.White
+    val pillBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
     val isUsdSelected = currentCurrency == AppCurrency.USD
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        onClick = { onCurrencySelected(if (isUsdSelected) AppCurrency.KHR else AppCurrency.USD) },
+        shape = CircleShape,
         color = pillBg,
         border = BorderStroke(1.dp, pillBorder),
         shadowElevation = 0.dp,
-        modifier = modifier.height(34.dp)
+        modifier = modifier.height(40.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(2.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
-            // USD Option
-            Surface(
-                onClick = { onCurrencySelected(AppCurrency.USD) },
-                shape = RoundedCornerShape(16.dp),
-                color = if (isUsdSelected) NawanoPrimary200 else Color.Transparent
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "$ USD",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isUsdSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        fontSize = 11.5.sp,
-                        color = if (isUsdSelected) Color.White else if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                    )
-                }
-            }
-
-            // Divider |
             Text(
-                text = "|",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1),
-                modifier = Modifier.padding(horizontal = 2.dp)
+                text = if (isUsdSelected) "$ USD" else "៛ Riel",
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isDarkTheme) Color.White else M3TextPrimary
             )
-
-            // Riel Option
-            val isRielSelected = !isUsdSelected
-            Surface(
-                onClick = { onCurrencySelected(AppCurrency.KHR) },
-                shape = RoundedCornerShape(16.dp),
-                color = if (isRielSelected) NawanoPrimary200 else Color.Transparent
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "៛ Riel",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isRielSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        fontSize = 11.5.sp,
-                        color = if (isRielSelected) Color.White else if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-                    )
-                }
-            }
+            Icon(
+                imageVector = Icons.Default.SwapVert,
+                contentDescription = "Switch Currency",
+                tint = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }
 
 /**
- * Top App Bar for Inventory Dashboard.
- * Includes Drawer menu button, Nawano brand title with SKU counter, Currency switcher (USD/Riel),
- * Dark/Light mode switcher, and Notifications badge with real-time low-stock indicator.
+ * Top App Bar for Inventory Dashboard matching Screenshot 1:
+ * Circular Menu button ☰, Currency switcher ($ USD ⇅), Dark Mode ☾, Partners 👤+, Notifications 🔔 with Red Badge '3'.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -185,27 +151,40 @@ fun InventoryTopBar(
     onToggleCurrency: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val buttonBg = if (isDarkTheme) AppDarkCard else Color.White
+    val buttonBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) Color.White else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+
     TopAppBar(
         modifier = modifier,
         navigationIcon = {
-            IconButton(
+            Surface(
                 onClick = onOpenDrawer,
-                modifier = Modifier.size(38.dp)
+                shape = CircleShape,
+                color = buttonBg,
+                border = BorderStroke(1.dp, buttonBorder),
+                modifier = Modifier
+                    .padding(start = 12.dp)
+                    .size(40.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Menu,
-                    contentDescription = "Open Navigation Menu",
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Menu,
+                        contentDescription = "Open Navigation Menu",
+                        tint = textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         },
         title = {
             if (customTitle != null) {
                 Text(
                     text = customTitle,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -216,18 +195,17 @@ fun InventoryTopBar(
                         .fillMaxWidth()
                 ) {
                     Text(
-                        text = "Nawano",
-                        style = MaterialTheme.typography.titleLarge,
+                        text = "Inventory App",
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(1.dp))
                     Text(
                         text = "Smart Stock Manager • $totalSkus SKUs",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.5.sp,
+                        color = textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -235,7 +213,7 @@ fun InventoryTopBar(
             }
         },
         actions = {
-            // Currency Switcher (USD / Riel)
+            // Currency Switcher ($ USD ⇅)
             if (showCurrencyPill) {
                 CurrencySelectorPill(
                     currentCurrency = currentCurrency,
@@ -244,123 +222,91 @@ fun InventoryTopBar(
                     },
                     isDarkTheme = isDarkTheme
                 )
-                Spacer(modifier = Modifier.width(2.dp))
+                Spacer(modifier = Modifier.width(4.dp))
             }
 
             // Dark / Light Mode Toggle Button
-            IconButton(
+            Surface(
                 onClick = onToggleTheme,
-                modifier = Modifier.size(36.dp)
+                shape = CircleShape,
+                color = buttonBg,
+                border = BorderStroke(1.dp, buttonBorder),
+                modifier = Modifier.size(40.dp)
             ) {
-                Icon(
-                    imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                    contentDescription = if (isDarkTheme) "Switch to Light Mode" else "Switch to Dark Mode",
-                    tint = if (isDarkTheme) Color(0xFFFBBF24) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        contentDescription = "Theme Toggle",
+                        tint = textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
-            // Notification Bell with Stock Alert Badge (orange badge with '3' like screenshot)
-            IconButton(
+            Spacer(modifier = Modifier.width(4.dp))
+
+            // Partner Connections Button (👤+)
+            if (onOpenPartnerNetwork != null) {
+                Surface(
+                    onClick = onOpenPartnerNetwork,
+                    shape = CircleShape,
+                    color = buttonBg,
+                    border = BorderStroke(1.dp, buttonBorder),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.PersonAdd,
+                            contentDescription = "Partner Connections",
+                            tint = textPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+
+            // Notification Bell with real count badge (removed hardcoded fake '3')
+            Surface(
                 onClick = onOpenNotifications,
-                modifier = Modifier.size(36.dp)
+                shape = CircleShape,
+                color = buttonBg,
+                border = BorderStroke(1.dp, buttonBorder),
+                modifier = Modifier.size(40.dp)
             ) {
-                val badgeCount = if (pendingPartnerRequestsCount > 0) pendingPartnerRequestsCount else if (lowStockCount > 0) lowStockCount else 3
-                BadgedBox(
-                    badge = {
-                        if (badgeCount > 0) {
-                            Badge(
-                                containerColor = Color(0xFFF97316),
-                                contentColor = Color.White
-                            ) {
-                                Text(
-                                    text = if (badgeCount > 99) "99+" else "$badgeCount",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
+                val badgeCount = if (pendingPartnerRequestsCount > 0) pendingPartnerRequestsCount else lowStockCount
+                Box(contentAlignment = Alignment.Center) {
+                    BadgedBox(
+                        badge = {
+                            if (badgeCount > 0) {
+                                Badge(
+                                    containerColor = M3StatusErrorFg,
+                                    contentColor = Color.White
+                                ) {
+                                    Text(
+                                        text = if (badgeCount > 99) "99+" else "$badgeCount",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
                             }
                         }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Notifications,
+                            contentDescription = "Notifications",
+                            tint = textPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Notifications,
-                        contentDescription = "Notifications & Alerts",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(21.dp)
-                    )
                 }
             }
 
-            // Partner Connections Button
-            if (onOpenPartnerNetwork != null) {
-                IconButton(
-                    onClick = onOpenPartnerNetwork,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PersonAdd,
-                        contentDescription = "Partner Connections",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            // Quick "+ Add" Product Action
-            if (onAddProduct != null) {
-                TextButton(
-                    onClick = onAddProduct,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "+ Add",
-                        color = NawanoPrimary200,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.width(8.dp))
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent,
-            scrolledContainerColor = MaterialTheme.colorScheme.surface
+            scrolledContainerColor = Color.Transparent
         )
     )
 }
-
-/**
- * Backward-compatibility alias for [InventoryTopBar].
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun NawanoTopBar(
-    totalSkus: Int,
-    lowStockCount: Int,
-    isDarkTheme: Boolean,
-    onOpenDrawer: () -> Unit,
-    onToggleTheme: () -> Unit,
-    onOpenNotifications: () -> Unit,
-    onAddProduct: (() -> Unit)? = null,
-    showTitleAndLogo: Boolean = false,
-    pendingPartnerRequestsCount: Int = 0,
-    onOpenPartnerNetwork: (() -> Unit)? = null,
-    currentCurrency: AppCurrency = AppCurrency.USD,
-    onCurrencySelected: ((AppCurrency) -> Unit)? = null,
-    onToggleCurrency: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
-) = InventoryTopBar(
-    totalSkus = totalSkus,
-    lowStockCount = lowStockCount,
-    isDarkTheme = isDarkTheme,
-    onOpenDrawer = onOpenDrawer,
-    onToggleTheme = onToggleTheme,
-    onOpenNotifications = onOpenNotifications,
-    onAddProduct = onAddProduct,
-    showTitleAndLogo = showTitleAndLogo,
-    pendingPartnerRequestsCount = pendingPartnerRequestsCount,
-    onOpenPartnerNetwork = onOpenPartnerNetwork,
-    currentCurrency = currentCurrency,
-    onCurrencySelected = onCurrencySelected,
-    onToggleCurrency = onToggleCurrency,
-    modifier = modifier
-)

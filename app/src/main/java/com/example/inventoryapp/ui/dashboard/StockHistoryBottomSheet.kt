@@ -46,6 +46,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private val STOCK_HISTORY_SHORT_DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("d MMM, HH:mm", Locale.US)
+}
+
 /**
  * Modern Swipe-Up Bottom-Sheet Modal for "Stock History" (formerly Stock Audit Logs).
  * Features clean header (icon badge + bold title + close button),
@@ -76,7 +80,7 @@ fun StockHistoryBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = if (isDarkTheme) NawanoDark200 else MaterialTheme.colorScheme.surface,
+        containerColor = if (isDarkTheme) AppDarkSurface else MaterialTheme.colorScheme.surface,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
@@ -226,6 +230,9 @@ fun StockHistoryBottomSheet(
                             )
                         }
                     } else {
+                        val productsBySku = remember(products) {
+                            products.associateBy { it.sku.lowercase(Locale.ROOT) }
+                        }
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -233,8 +240,12 @@ fun StockHistoryBottomSheet(
                                 .consumeBottomSheetNestedDismiss(),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(filteredList, key = { it.id }) { tx ->
-                                val matchedProd = products.find { it.sku.equals(tx.sku, ignoreCase = true) }
+                            items(
+                                items = filteredList,
+                                key = { it.id },
+                                contentType = { "stock_tx" }
+                            ) { tx ->
+                                val matchedProd = productsBySku[tx.sku.lowercase(Locale.ROOT)]
                                 val currentStock = matchedProd?.quantity ?: tx.newQuantity
                                 val adjustmentType = when {
                                     tx.note?.contains("Catalog", ignoreCase = true) == true -> "Catalog Adjustment"
@@ -290,19 +301,19 @@ fun MinimalStockItemCard(
     val cleanTitle = cleanItemName(transaction.productName)
 
     val timeFormatted = remember(transaction.timestamp) {
-        val sdf = SimpleDateFormat("d MMM, HH:mm", Locale.US)
+        val sdf = STOCK_HISTORY_SHORT_DATE_FORMAT.get() ?: SimpleDateFormat("d MMM, HH:mm", Locale.US)
         sdf.format(Date(transaction.timestamp))
     }
 
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        color = if (isDarkTheme) NawanoDarkCard else MaterialTheme.colorScheme.surface,
+        color = if (isDarkTheme) AppDarkCard else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             1.dp,
-            if (isDarkTheme) NawanoDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            if (isDarkTheme) AppDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
         ),
-        shadowElevation = if (isDarkTheme) 0.dp else 1.5.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -476,10 +487,10 @@ fun StockTransactionDetailView(
         // Hero Summary Card
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = if (isDarkTheme) NawanoDarkCard else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            color = if (isDarkTheme) AppDarkCard else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
             border = BorderStroke(
                 1.dp,
-                if (isDarkTheme) NawanoDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                if (isDarkTheme) AppDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
             ),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -539,10 +550,10 @@ fun StockTransactionDetailView(
         // Technical Specs Grid
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = if (isDarkTheme) NawanoDarkCard else MaterialTheme.colorScheme.surface,
+            color = if (isDarkTheme) AppDarkCard else MaterialTheme.colorScheme.surface,
             border = BorderStroke(
                 1.dp,
-                if (isDarkTheme) NawanoDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                if (isDarkTheme) AppDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
             ),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -568,7 +579,7 @@ fun StockTransactionDetailView(
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
                                 contentDescription = "Copy ID",
-                                tint = NawanoPrimary200,
+                                tint = AppPrimary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -594,7 +605,7 @@ fun StockTransactionDetailView(
                             Icon(
                                 imageVector = Icons.Outlined.QrCode,
                                 contentDescription = "Copy SKU",
-                                tint = NawanoPrimary200,
+                                tint = AppPrimary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -623,7 +634,7 @@ fun StockTransactionDetailView(
                 // Person in Charge
                 DetailRow(
                     label = "Person in Charge (PIC)",
-                    value = "Anthony • Middle Man (Nawano HQ)"
+                    value = "Anthony • Middle Man (Inventory HQ)"
                 )
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
@@ -643,7 +654,7 @@ fun StockTransactionDetailView(
             onClick = onBack,
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = NawanoPrimary200
+                containerColor = AppPrimary
             ),
             modifier = Modifier
                 .fillMaxWidth()

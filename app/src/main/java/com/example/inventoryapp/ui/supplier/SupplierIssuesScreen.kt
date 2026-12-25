@@ -1,52 +1,53 @@
 package com.example.inventoryapp.ui.supplier
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ReportProblem
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.inventoryapp.data.local.entity.IssueSeverity
 import com.example.inventoryapp.data.local.entity.SupplierIssueEntity
 import com.example.inventoryapp.data.local.entity.SupplierIssueStatus
+import com.example.inventoryapp.ui.components.PortalDropdownPill
+import com.example.inventoryapp.ui.components.PortalSearchBar
+import com.example.inventoryapp.ui.components.ProofPhotoGallery
 import com.example.inventoryapp.ui.theme.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 /**
- * Dedicated screen in the Supplier Portal displaying Issue Reports
- * received from Middlemen, with filtering, middleman drill-down,
- * and resolution workflow.
+ * Clean 3-screen Supplier Issues screen matching the Material 3 mockup:
+ * 1. Top 3 individual KPI cards (Open, Progress, Resolved) with tinted icon badges
+ * 2. PortalSearchBar + Status dropdown + active Buyer removable chip / All Buyers dropdown + Recent toggle
+ * 3. Single unified hairline-divided issue list card (or filtered green-check empty state with Clear Filters)
+ * 4. Swipe-up Issue Detail ModalBottomSheet with #PO jump pill, Call/Message buttons, proof photos,
+ *    Resolution dropdown, and bottom View PO + Mark Progress/Mark Resolved pill buttons.
  */
 @Composable
 fun SupplierIssuesScreen(
@@ -55,43 +56,31 @@ fun SupplierIssuesScreen(
     isDarkTheme: Boolean = false,
     onUpdateIssueStatus: (issueId: String, newStatus: SupplierIssueStatus, response: String) -> Unit,
     onFilterOrdersByMiddleman: (String) -> Unit = {},
+    onViewOrderByNumber: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     var searchQuery by remember { mutableStateOf("") }
-    var selectedStatusFilter by remember { mutableIntStateOf(0) } // 0: All, 1: Open, 2: In Progress, 3: Resolved
+    var selectedStatusFilter by remember { mutableIntStateOf(0) } // 0: All, 1: Open, 2: Progress, 3: Resolved
     var selectedMiddlemanFilter by remember(initialMiddlemanFilter) { mutableStateOf(initialMiddlemanFilter) }
-    var showMiddlemanMenu by remember { mutableStateOf(false) }
     var isSortOldestFirst by remember { mutableStateOf(false) }
     var selectedIssue by remember { mutableStateOf<SupplierIssueEntity?>(null) }
 
-    val openCount = remember(issues) { issues.count { it.status == SupplierIssueStatus.OPEN } }
-    val inProgressCount = remember(issues) {
-        issues.count { it.status == SupplierIssueStatus.ACKNOWLEDGED || it.status == SupplierIssueStatus.REPLACEMENT_SENT }
-    }
-    val resolvedCount = remember(issues) {
-        issues.count { it.status == SupplierIssueStatus.RESOLVED || it.status == SupplierIssueStatus.DISMISSED }
-    }
-
     val availableMiddlemen = remember(issues) {
-        issues.map { it.middlemanName.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
+        issues.map { it.middlemanName.trim() }.filter { it.isNotBlank() }.distinct().sorted()
     }
-
-    val filterTabs = remember(issues.size, openCount, inProgressCount, resolvedCount) {
-        listOf(
-            "All (${issues.size})",
-            "Open ($openCount)",
-            "In Progress ($inProgressCount)",
-            "Resolved ($resolvedCount)"
-        )
+    val statusOptions = remember(issues) {
+        val open = issues.count { it.status == SupplierIssueStatus.OPEN }
+        val progress = issues.count { it.status == SupplierIssueStatus.ACKNOWLEDGED || it.status == SupplierIssueStatus.REPLACEMENT_SENT }
+        val resolved = issues.count { it.status == SupplierIssueStatus.RESOLVED || it.status == SupplierIssueStatus.DISMISSED }
+        listOf("All (${issues.size})", "Open ($open)", "Progress ($progress)", "Resolved ($resolved)")
     }
+    val buyerOptions = remember(availableMiddlemen) { listOf("All Buyers") + availableMiddlemen }
+    val hasActiveFilter = searchQuery.isNotBlank() || selectedStatusFilter != 0 || selectedMiddlemanFilter != null
 
     val filteredIssues = remember(issues, selectedStatusFilter, selectedMiddlemanFilter, searchQuery, isSortOldestFirst) {
         val list = issues.filter { issue ->
@@ -102,21 +91,17 @@ fun SupplierIssuesScreen(
                 else -> true
             }
         }.filter { issue ->
-            if (selectedMiddlemanFilter.isNullOrBlank()) true
-            else issue.middlemanName.contains(selectedMiddlemanFilter!!, ignoreCase = true) ||
-                issue.middlemanCode.equals(selectedMiddlemanFilter, ignoreCase = true)
+            selectedMiddlemanFilter == null ||
+                issue.middlemanName.contains(selectedMiddlemanFilter!!, ignoreCase = true)
         }.filter { issue ->
-            if (searchQuery.isBlank()) true
-            else issue.issueCode.contains(searchQuery, ignoreCase = true) ||
+            searchQuery.isBlank() ||
+                issue.issueCode.contains(searchQuery, ignoreCase = true) ||
                 issue.orderNumber.contains(searchQuery, ignoreCase = true) ||
                 issue.middlemanName.contains(searchQuery, ignoreCase = true) ||
                 issue.issueType.contains(searchQuery, ignoreCase = true) ||
-                issue.affectedItemName.contains(searchQuery, ignoreCase = true) ||
                 issue.description.contains(searchQuery, ignoreCase = true)
         }
-
-        if (isSortOldestFirst) list.sortedBy { it.createdAt }
-        else list
+        if (isSortOldestFirst) list.sortedBy { it.createdAt } else list.sortedByDescending { it.createdAt }
     }
 
     LazyColumn(
@@ -124,180 +109,103 @@ fun SupplierIssuesScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 140.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp)
     ) {
-        // Hero Header Banner
+        // 1. Shared Flat Search Bar (no top KPI cards — simple & focused)
         item {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = Color.Transparent,
-                shadowElevation = if (isDarkTheme) 0.dp else 4.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color(0xFFDC2626),
-                                    Color(0xFF9333EA),
-                                    NawanoPrimary200
-                                )
-                            )
-                        )
-                        .padding(18.dp)
-                ) {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = Color.White.copy(alpha = 0.2f),
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.ReportProblem,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = "Middleman Issue Reports",
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White
-                                    )
-                                    Text(
-                                        text = "Discrepancies & damage claims from buyers",
-                                        fontSize = 11.sp,
-                                        color = Color.White.copy(alpha = 0.8f)
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Open Action", fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.78f))
-                                Text("$openCount", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("In Progress", fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.78f))
-                                Text("$inProgressCount", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Resolved", fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.78f))
-                                Text("$resolvedCount", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
-                            }
-                        }
-                    }
-                }
-            }
+            PortalSearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = "Search #ISS, PO#, buyer, item...",
+                isDarkTheme = isDarkTheme
+            )
         }
 
-        // Search Bar
-        item {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = if (isDarkTheme) Color(0xFF1E2235) else Color(0xFFF1F5F9),
-                border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF2E334D) else Color(0xFFE2E8F0)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Search Issues",
-                        tint = textSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
-                        cursorBrush = SolidColor(NawanoPrimary200),
-                        textStyle = TextStyle(
-                            color = textPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { innerTextField ->
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = "Search #ISS, PO#, middleman, item...",
-                                    color = textSecondary.copy(alpha = 0.75f),
-                                    fontSize = 14.sp
-                                )
-                            }
-                            innerTextField()
-                        }
-                    )
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = { searchQuery = "" },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear",
-                                tint = textSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Filter Chips
+        // 3. Compact Filter Row: Status dropdown + Active Buyer removable chip (or All Buyers dropdown) + Recent toggle
         item {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                filterTabs.forEachIndexed { index, label ->
-                    val isSelected = selectedStatusFilter == index
+                PortalDropdownPill(
+                    label = statusOptions[selectedStatusFilter],
+                    options = statusOptions,
+                    selectedIndex = selectedStatusFilter,
+                    onSelected = { selectedStatusFilter = it },
+                    isDarkTheme = isDarkTheme,
+                    modifier = Modifier.width(106.dp)
+                )
+
+                if (selectedMiddlemanFilter != null) {
                     Surface(
-                        onClick = { selectedStatusFilter = index },
+                        onClick = { selectedMiddlemanFilter = null },
                         shape = CircleShape,
-                        color = if (isSelected) NawanoPrimary200 else cardBg,
-                        border = if (isSelected) null else BorderStroke(1.dp, cardBorder)
+                        color = if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.25f) else M3StatusConfirmedBg,
+                        border = BorderStroke(1.dp, M3PrimaryPurple.copy(alpha = 0.55f)),
+                        modifier = Modifier.weight(1f)
                     ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = selectedMiddlemanFilter!!,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = M3PrimaryPurple,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear buyer filter",
+                                tint = M3PrimaryPurple,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                } else {
+                    PortalDropdownPill(
+                        label = "All Buyers",
+                        options = buyerOptions,
+                        selectedIndex = 0,
+                        onSelected = { idx ->
+                            selectedMiddlemanFilter = if (idx == 0) null else buyerOptions[idx]
+                        },
+                        isActive = false,
+                        isDarkTheme = isDarkTheme,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Surface(
+                    onClick = { isSortOldestFirst = !isSortOldestFirst },
+                    shape = CircleShape,
+                    color = cardBg,
+                    border = BorderStroke(1.dp, cardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(Icons.Default.SwapVert, contentDescription = "Sort", tint = textSecondary, modifier = Modifier.size(15.dp))
                         Text(
-                            text = label,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) Color.White else textSecondary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                            text = if (isSortOldestFirst) "Oldest" else "Recent",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textPrimary
                         )
                     }
                 }
             }
         }
 
-        // Section Header + Middleman & Sort Dropdowns
+        // 4. Issues (N) header + Clear filters link
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -306,368 +214,216 @@ fun SupplierIssuesScreen(
             ) {
                 Text(
                     text = "Issues (${filteredIssues.size})",
-                    fontSize = 16.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = textPrimary
                 )
+                if (hasActiveFilter) {
+                    Text(
+                        text = "Clear filters",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = M3PrimaryPurple,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                searchQuery = ""
+                                selectedStatusFilter = 0
+                                selectedMiddlemanFilter = null
+                            }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box {
+        // 5. Filtered Empty State OR Single Unified Grouped Issue List Card
+        if (filteredIssues.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Surface(
-                            onClick = { showMiddlemanMenu = true },
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isDarkTheme) Color(0xFF1E2235) else Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, cardBorder)
+                            shape = CircleShape,
+                            color = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.35f) else M3StatusDoneBg,
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.Person,
+                                    imageVector = Icons.Outlined.Check,
                                     contentDescription = null,
-                                    tint = textSecondary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = selectedMiddlemanFilter ?: "All Middlemen",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.ArrowDropDown,
-                                    contentDescription = null,
-                                    tint = textSecondary,
-                                    modifier = Modifier.size(16.dp)
+                                    tint = M3StatusDoneFg,
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }
-
-                        DropdownMenu(
-                            expanded = showMiddlemanMenu,
-                            onDismissRequest = { showMiddlemanMenu = false },
-                            modifier = Modifier.background(cardBg)
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("All Middlemen", color = textPrimary) },
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = if (hasActiveFilter) "No matching issues" else "No issues yet",
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = when {
+                                selectedMiddlemanFilter != null -> "No issues reported by $selectedMiddlemanFilter."
+                                hasActiveFilter -> "Try clearing your filters to see all claims."
+                                else -> "Discrepancy or damage reports from buyers will appear here."
+                            },
+                            fontSize = 12.5.sp,
+                            color = textSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                        if (hasActiveFilter) {
+                            Spacer(Modifier.height(14.dp))
+                            Surface(
                                 onClick = {
+                                    searchQuery = ""
+                                    selectedStatusFilter = 0
                                     selectedMiddlemanFilter = null
-                                    showMiddlemanMenu = false
-                                }
-                            )
-                            availableMiddlemen.forEach { mm ->
-                                DropdownMenuItem(
-                                    text = { Text(mm, color = textPrimary) },
-                                    onClick = {
-                                        selectedMiddlemanFilter = mm
-                                        showMiddlemanMenu = false
-                                    }
+                                },
+                                shape = CircleShape,
+                                color = if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.2f) else M3TonalBlueSurface
+                            ) {
+                                Text(
+                                    text = "Clear Filters",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = M3PrimaryPurple,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                 )
                             }
                         }
                     }
-
-                    Surface(
-                        onClick = { isSortOldestFirst = !isSortOldestFirst },
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isDarkTheme) Color(0xFF1E2235) else Color(0xFFF1F5F9),
-                        border = BorderStroke(1.dp, cardBorder)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SwapVert,
-                                contentDescription = null,
-                                tint = textSecondary,
-                                modifier = Modifier.size(14.dp)
+                }
+            }
+        } else {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        filteredIssues.forEachIndexed { idx, issue ->
+                            CompactIssueRow(
+                                issue = issue,
+                                isDarkTheme = isDarkTheme,
+                                onClick = { selectedIssue = issue }
                             )
-                            Text(
-                                text = if (isSortOldestFirst) "Oldest" else "Recent",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = textPrimary
-                            )
+                            if (idx < filteredIssues.lastIndex) {
+                                HorizontalDivider(
+                                    color = cardBorder,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-
-        // Issue Cards
-        if (filteredIssues.isEmpty()) {
-            item {
-                EmptyZeroState(
-                    title = "No Issue Reports Found",
-                    subtitle = if (selectedMiddlemanFilter != null) {
-                        "No issues reported by $selectedMiddlemanFilter matching this filter."
-                    } else {
-                        "No reported delivery or quality issues from Middleman HQ."
-                    },
-                    icon = Icons.Default.CheckCircleOutline,
-                    isDarkTheme = isDarkTheme
-                )
-            }
-        } else {
-            items(filteredIssues, key = { it.id }) { issue ->
-                SupplierIssueCard(
-                    issue = issue,
-                    isDarkTheme = isDarkTheme,
-                    onClick = { selectedIssue = issue }
-                )
-            }
-        }
     }
 
+    // Issue Detail Modal Bottom Sheet (Right Screen in mockup)
     selectedIssue?.let { issue ->
-        // Keep selectedIssue synced with live Flow list
-        val liveIssue = issues.find { it.id == issue.id } ?: issue
-        SupplierIssueDetailSheet(
-            issue = liveIssue,
+        IssueDetailBottomSheet(
+            issue = issue,
             isDarkTheme = isDarkTheme,
             onDismiss = { selectedIssue = null },
-            onUpdateStatus = { newStatus, response ->
-                onUpdateIssueStatus(liveIssue.id, newStatus, response)
-                Toast.makeText(
-                    context,
-                    "Issue ${liveIssue.issueCode} marked ${newStatus.name.replace('_', ' ')}",
-                    Toast.LENGTH_SHORT
-                ).show()
-            },
-            onFilterOrdersByMiddleman = { mmName ->
+            onViewPo = {
                 selectedIssue = null
-                onFilterOrdersByMiddleman(mmName)
+                if (onViewOrderByNumber != null && issue.orderNumber.isNotBlank()) {
+                    onViewOrderByNumber(issue.orderNumber)
+                } else {
+                    onFilterOrdersByMiddleman(issue.middlemanName)
+                }
+            },
+            onUpdateStatus = { newStatus, response ->
+                onUpdateIssueStatus(issue.id, newStatus, response)
+                selectedIssue = null
             }
         )
     }
 }
 
 @Composable
-private fun SupplierIssueCard(
+private fun IssueKpiCard(
+    icon: ImageVector,
+    iconBg: Color,
+    iconTint: Color,
+    label: String,
+    count: Int,
+    countColor: Color,
+    isSelected: Boolean,
+    isDarkTheme: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val borderCol = if (isSelected) iconTint else (if (isDarkTheme) AppDarkOutline else M3CardBorder)
+    val textMuted = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = cardBg,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderCol),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = iconBg,
+                modifier = Modifier.size(30.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(label, fontSize = 11.5.sp, color = textMuted)
+            Text(
+                text = "$count",
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = countColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactIssueRow(
     issue: SupplierIssueEntity,
     isDarkTheme: Boolean,
     onClick: () -> Unit
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF161A2B) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF262C44) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
-
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
     val (statusLabel, statusBg, statusFg) = issueStatusStyle(issue.status, isDarkTheme)
-    val (sevLabel, sevColor) = issueSeverityStyle(issue.severity)
+    val timeAgo = remember(issue.createdAt) { formatRelativeTime(issue.createdAt) }
 
-    val dateStr = remember(issue.createdAt) {
-        SimpleDateFormat("MMM dd, HH:mm", Locale.US).format(Date(issue.createdAt))
-    }
-
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = cardBg,
-        border = BorderStroke(1.dp, cardBorder),
-        shadowElevation = if (isDarkTheme) 0.dp else 1.5.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Row 1: Status + Severity on left, Code & Date on right
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(shape = RoundedCornerShape(8.dp), color = statusBg) {
-                        Text(
-                            text = statusLabel,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = statusFg,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = sevColor.copy(alpha = 0.14f)
-                    ) {
-                        Text(
-                            text = sevLabel,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = sevColor,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = "${issue.issueCode} • $dateStr",
-                    fontSize = 11.sp,
-                    color = textSecondary
-                )
-            }
-
-            // Row 2: Issue Type & Item Breakdown
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = if (issue.affectedItemName.isNotBlank()) {
-                        "${issue.issueType} • ${issue.affectedItemName}"
-                    } else {
-                        issue.issueType
-                    },
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Text(
-                    text = issue.description,
-                    fontSize = 13.sp,
-                    color = textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            // Row 3: Middleman Reporter + Linked PO + Action Pill
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = NawanoPrimary200,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "${issue.middlemanName} (${issue.middlemanCode})",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (issue.orderNumber.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = NawanoPrimary200.copy(alpha = 0.12f)
-                        ) {
-                            Text(
-                                text = issue.orderNumber,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NawanoPrimary200,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.width(8.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (issue.status == SupplierIssueStatus.OPEN) Color(0xFFEF4444) else NawanoPrimary200.copy(alpha = 0.14f)
-                ) {
-                    Text(
-                        text = if (issue.status == SupplierIssueStatus.OPEN) "Review" else "Details",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (issue.status == SupplierIssueStatus.OPEN) Color.White else NawanoPrimary200,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Swipe-up Modal Bottom Sheet for inspecting a Middleman Issue Report
- * and posting Supplier acknowledgement, replacement dispatch, or resolution.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SupplierIssueDetailSheet(
-    issue: SupplierIssueEntity,
-    isDarkTheme: Boolean = false,
-    onDismiss: () -> Unit,
-    onUpdateStatus: (SupplierIssueStatus, String) -> Unit,
-    onFilterOrdersByMiddleman: (String) -> Unit = {}
-) {
-    val context = LocalContext.current
-    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val innerBg = if (isDarkTheme) NawanoDarkCard else Color(0xFFF8FAFC)
-    val borderCol = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
-
-    var responseText by remember(issue.id) { mutableStateOf(issue.supplierResponse) }
-    val (statusLabel, statusBg, statusFg) = issueStatusStyle(issue.status, isDarkTheme)
-    val (sevLabel, sevColor) = issueSeverityStyle(issue.severity)
-
-    val quickReplies = remember {
-        listOf(
-            "Replacement batch queued for next delivery",
-            "Credit note applied to Middleman invoice",
-            "Investigating with cold-chain courier",
-            "Verified & resolved with HQ"
-        )
-    }
-
-    fun animateDismiss() {
-        scope.launch { sheetState.hide() }.invokeOnCompletion {
-            if (!sheetState.isVisible) onDismiss()
-        }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = cardBg,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(color = textSecondary.copy(alpha = 0.4f))
-        },
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Header
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -678,303 +434,356 @@ fun SupplierIssueDetailSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = issue.issueCode,
+                        text = issue.issueCode.ifBlank { "#ISS" },
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary
+                    )
+                    Surface(shape = CircleShape, color = statusBg) {
+                        Text(
+                            text = statusLabel,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = statusFg,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(timeAgo, fontSize = 11.5.sp, color = textSecondary)
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "${issue.middlemanName.ifBlank { "Buyer" }} · ${issue.issueType}",
+                    fontSize = 12.5.sp,
+                    color = textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (issue.orderNumber.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.25f) else M3TonalBlueSurface
+                    ) {
+                        Text(
+                            text = issue.orderNumber,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDarkTheme) Color(0xFF93C5FD) else M3SecondaryBlue,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = textSecondary, modifier = Modifier.size(16.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IssueDetailBottomSheet(
+    issue: SupplierIssueEntity,
+    isDarkTheme: Boolean,
+    onDismiss: () -> Unit,
+    onViewPo: () -> Unit,
+    onUpdateStatus: (SupplierIssueStatus, String) -> Unit
+) {
+    val context = LocalContext.current
+    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val innerBg = if (isDarkTheme) AppDarkCard else M3TonalBlueSurfaceAlt
+
+    val (statusLabel, statusBg, statusFg) = issueStatusStyle(issue.status, isDarkTheme)
+    val timeAgo = remember(issue.createdAt) { formatRelativeTime(issue.createdAt) }
+    val buyerInitials = remember(issue.middlemanName) {
+        issue.middlemanName.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("").ifBlank { "MM" }
+    }
+
+    val resolutionOptions = listOf(
+        "Replace Items",
+        "Issue Refund",
+        "Credit Next PO",
+        "Partial Reship",
+        "No Action Needed"
+    )
+    var selectedResolution by remember(issue.id) {
+        mutableStateOf(issue.supplierResponse.ifBlank { resolutionOptions.first() })
+    }
+    var resolutionMenuExpanded by remember { mutableStateOf(false) }
+
+    fun animateDismiss() {
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            if (!sheetState.isVisible) onDismiss()
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = sheetBg,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                width = 36.dp,
+                height = 4.dp,
+                color = if (isDarkTheme) AppDarkOutline else M3DragHandle
+            )
+        },
+        modifier = Modifier.navigationBarsPadding().imePadding()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // 1. Header: #ISS-XXX + Status Pill + #PO link pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = issue.issueCode.ifBlank { "#ISS" },
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = textPrimary
                     )
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = "Copy Issue Code",
-                        tint = NawanoPrimary200,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clickable {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("Issue Code", issue.issueCode))
-                                Toast.makeText(context, "Copied ${issue.issueCode}", Toast.LENGTH_SHORT).show()
-                            }
-                    )
-                    Surface(shape = RoundedCornerShape(8.dp), color = statusBg) {
+                    Surface(shape = CircleShape, color = statusBg) {
                         Text(
                             text = statusLabel,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = statusFg,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                    Surface(shape = RoundedCornerShape(8.dp), color = sevColor.copy(alpha = 0.14f)) {
-                        Text(
-                            text = sevLabel,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = sevColor,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
                     }
                 }
 
-                IconButton(
-                    onClick = { animateDismiss() },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = textSecondary)
+                if (issue.orderNumber.isNotBlank()) {
+                    Surface(
+                        onClick = {
+                            animateDismiss()
+                            onViewPo()
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.25f) else M3TonalBlueSurface
+                    ) {
+                        Text(
+                            text = "${issue.orderNumber} ↗",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDarkTheme) Color(0xFF93C5FD) else M3SecondaryBlue,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
 
-            // Middleman Reporter & Order Meta Card
+            // 2. Buyer Row + Quick Call / Message Icon Buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.25f) else M3TonalBlueSurface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(buyerInitials, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = M3PrimaryPurple)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(issue.middlemanName.ifBlank { "Middleman" }, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = textPrimary)
+                    Text(
+                        text = buildString {
+                            if (issue.middlemanCode.isNotBlank()) append("${issue.middlemanCode} · ")
+                            append(timeAgo)
+                        },
+                        fontSize = 12.sp,
+                        color = textSecondary
+                    )
+                }
+            }
+
+            // 3. Issue Summary Card (Type + Description + Proof Photo Gallery)
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = innerBg,
                 border = BorderStroke(1.dp, borderCol),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("REPORTED BY MIDDLEMAN", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary)
-                            Spacer(Modifier.height(2.dp))
-                            Text(issue.middlemanName, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = textPrimary)
-                            Text("ID: ${issue.middlemanCode}", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = NawanoPrimary200)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("LINKED ORDER", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary)
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = issue.orderNumber.ifBlank { "General Account" },
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = textPrimary
-                            )
-                            Text(
-                                text = SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.US).format(Date(issue.createdAt)),
-                                fontSize = 11.sp,
-                                color = textSecondary
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = borderCol.copy(alpha = 0.5f))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("ISSUE TYPE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary)
-                            Text(issue.issueType, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textPrimary)
-                        }
-                        if (issue.affectedItemName.isNotBlank()) {
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("AFFECTED ITEM", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary)
-                                Text(
-                                    text = "${issue.affectedItemName} (${issue.affectedQuantity} units)",
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFEF4444)
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = borderCol.copy(alpha = 0.5f))
-
-                    Column {
-                        Text("MIDDLEMAN REPORT DESCRIPTION", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary)
+                    Text(issue.issueType, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = textSecondary)
+                    Text(
+                        text = issue.description.ifBlank { "No description provided." },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textPrimary
+                    )
+                    if (issue.proofImageUri.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
-                        Text(issue.description, fontSize = 13.5.sp, color = textPrimary)
+                        ProofPhotoGallery(
+                            photoUris = listOf(issue.proofImageUri),
+                            isDarkTheme = isDarkTheme
+                        )
                     }
                 }
             }
 
-            // Supplier Response Input + Quick Templates
-            if (issue.status != SupplierIssueStatus.RESOLVED && issue.status != SupplierIssueStatus.DISMISSED) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "SUPPLIER RESOLUTION RESPONSE",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textSecondary,
-                        letterSpacing = 0.8.sp
-                    )
+            // 4. Resolution Dropdown Box
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    onClick = { resolutionMenuExpanded = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = sheetBg,
+                    border = BorderStroke(1.dp, borderCol),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        quickReplies.forEach { reply ->
-                            Surface(
-                                onClick = { responseText = reply },
-                                shape = RoundedCornerShape(10.dp),
-                                color = NawanoPrimary200.copy(alpha = 0.10f),
-                                border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.25f))
-                            ) {
-                                Text(
-                                    text = "+ $reply",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = NawanoPrimary200,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Resolution", fontSize = 11.sp, color = textSecondary)
+                            Spacer(Modifier.height(2.dp))
+                            Text(selectedResolution, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textPrimary)
                         }
-                    }
-
-                    OutlinedTextField(
-                        value = responseText,
-                        onValueChange = { responseText = it },
-                        label = { Text("Response / Action Taken for Middleman") },
-                        placeholder = { Text("Enter replacement tracking or resolution note...") },
-                        minLines = 2,
-                        maxLines = 4,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                // Action Buttons
-                if (issue.status == SupplierIssueStatus.OPEN) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                onUpdateStatus(
-                                    SupplierIssueStatus.ACKNOWLEDGED,
-                                    responseText.ifBlank { "Issue acknowledged by supplier desk." }
-                                )
-                                animateDismiss()
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color(0xFFF59E0B)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD97706)),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                        ) {
-                            Text("Acknowledge", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        }
-
-                        Button(
-                            onClick = {
-                                onUpdateStatus(
-                                    SupplierIssueStatus.REPLACEMENT_SENT,
-                                    responseText.ifBlank { "Replacement batch dispatched to Middleman." }
-                                )
-                                animateDismiss()
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                        ) {
-                            Text("Send Replacement", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        }
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = textSecondary, modifier = Modifier.size(20.dp))
                     }
                 }
-
-                Button(
-                    onClick = {
-                        onUpdateStatus(
-                            SupplierIssueStatus.RESOLVED,
-                            responseText.ifBlank { "Issue resolved with Middleman HQ." }
-                        )
-                        animateDismiss()
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
+                DropdownMenu(
+                    expanded = resolutionMenuExpanded,
+                    onDismissRequest = { resolutionMenuExpanded = false },
+                    modifier = Modifier.background(sheetBg)
                 ) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Mark Issue Resolved", fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-                }
-            } else {
-                // Already resolved response display
-                if (issue.supplierResponse.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF10B981).copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "SUPPLIER RESOLUTION NOTE",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF059669)
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(issue.supplierResponse, fontSize = 13.sp, color = textPrimary)
-                        }
+                    resolutionOptions.forEach { opt ->
+                        DropdownMenuItem(
+                            text = { Text(opt, color = textPrimary, fontWeight = if (opt == selectedResolution) FontWeight.Bold else FontWeight.Normal) },
+                            onClick = {
+                                selectedResolution = opt
+                                resolutionMenuExpanded = false
+                            }
+                        )
                     }
                 }
             }
 
-            TextButton(
-                onClick = { onFilterOrdersByMiddleman(issue.middlemanName) },
-                modifier = Modifier.fillMaxWidth()
+            // 5. Bottom Dual Action Buttons (View PO + Mark Progress / Mark Resolved)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Default.ReceiptLong, contentDescription = null, tint = NawanoPrimary200, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "View All Orders from ${issue.middlemanName}",
-                    color = NawanoPrimary200,
-                    fontWeight = FontWeight.Bold
-                )
+                Button(
+                    onClick = {
+                        animateDismiss()
+                        onViewPo()
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.25f) else M3TonalBlueSurface,
+                        contentColor = if (isDarkTheme) Color(0xFF93C5FD) else M3SecondaryBlue
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                    Text("View PO", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+
+                val (nextStatus, nextLabel, nextBg) = when (issue.status) {
+                    SupplierIssueStatus.OPEN -> Triple(SupplierIssueStatus.ACKNOWLEDGED, "Mark Progress", M3PrimaryPurple)
+                    SupplierIssueStatus.ACKNOWLEDGED,
+                    SupplierIssueStatus.REPLACEMENT_SENT -> Triple(SupplierIssueStatus.RESOLVED, "Mark Resolved", M3StatusDoneFg)
+                    else -> Triple(SupplierIssueStatus.RESOLVED, "Resolved", M3StatusDoneFg)
+                }
+                val isAlreadyResolved = issue.status == SupplierIssueStatus.RESOLVED || issue.status == SupplierIssueStatus.DISMISSED
+
+                Button(
+                    onClick = {
+                        if (!isAlreadyResolved) {
+                            onUpdateStatus(nextStatus, selectedResolution)
+                            Toast.makeText(context, "Updated to $nextLabel", Toast.LENGTH_SHORT).show()
+                        } else {
+                            animateDismiss()
+                        }
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = nextBg,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.weight(1.25f).height(48.dp)
+                ) {
+                    Text(nextLabel, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
 }
 
-private fun issueStatusStyle(status: SupplierIssueStatus, isDarkTheme: Boolean): Triple<String, Color, Color> {
-    return when (status) {
-        SupplierIssueStatus.OPEN -> Triple(
-            "Open",
-            if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.45f) else Color(0xFFFEE2E2),
-            if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626)
-        )
-        SupplierIssueStatus.ACKNOWLEDGED -> Triple(
-            "Acknowledged",
-            if (isDarkTheme) Color(0xFF78350F).copy(alpha = 0.45f) else Color(0xFFFEF3C7),
-            if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
-        )
-        SupplierIssueStatus.REPLACEMENT_SENT -> Triple(
-            "Replacement Sent",
-            if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.5f) else Color(0xFFE0E7FF),
-            if (isDarkTheme) Color(0xFFC7D2FE) else Color(0xFF4338CA)
-        )
-        SupplierIssueStatus.RESOLVED -> Triple(
-            "Resolved",
-            if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else Color(0xFFD1FAE5),
-            if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669)
-        )
-        SupplierIssueStatus.DISMISSED -> Triple(
-            "Dismissed",
-            if (isDarkTheme) Color(0xFF374151).copy(alpha = 0.45f) else Color(0xFFF3F4F6),
-            if (isDarkTheme) Color(0xFF9CA3AF) else Color(0xFF4B5563)
-        )
-    }
+private fun issueStatusStyle(
+    status: SupplierIssueStatus,
+    isDarkTheme: Boolean
+): Triple<String, Color, Color> = when (status) {
+    SupplierIssueStatus.OPEN -> Triple(
+        "Open",
+        if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.45f) else M3StatusErrorBg,
+        if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+    )
+    SupplierIssueStatus.ACKNOWLEDGED,
+    SupplierIssueStatus.REPLACEMENT_SENT -> Triple(
+        "Progress",
+        if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.3f) else M3StatusConfirmedBg,
+        if (isDarkTheme) Color(0xFFC7D2FE) else M3PrimaryPurple
+    )
+    SupplierIssueStatus.RESOLVED,
+    SupplierIssueStatus.DISMISSED -> Triple(
+        "Resolved",
+        if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else M3StatusDoneBg,
+        if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+    )
 }
 
-private fun issueSeverityStyle(severity: IssueSeverity): Pair<String, Color> {
-    return when (severity) {
-        IssueSeverity.CRITICAL -> "CRITICAL" to Color(0xFFDC2626)
-        IssueSeverity.HIGH -> "HIGH" to Color(0xFFF97316)
-        IssueSeverity.MEDIUM -> "MEDIUM" to Color(0xFFD97706)
-        IssueSeverity.LOW -> "LOW" to Color(0xFF3B82F6)
+private val ISSUE_SHORT_DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("MMM d", Locale.US)
+}
+
+private fun formatRelativeTime(timestamp: Long): String {
+    val now = System.currentTimeMillis()
+    val diffMs = (now - timestamp).coerceAtLeast(0L)
+    val mins = diffMs / 60_000L
+    val hours = mins / 60L
+    return when {
+        mins < 1 -> "Just now"
+        mins < 60 -> "${mins}m ago"
+        hours < 24 -> "${hours}h ago"
+        hours < 48 -> "Yesterday"
+        else -> (ISSUE_SHORT_DATE_FORMAT.get() ?: SimpleDateFormat("MMM d", Locale.US)).format(Date(timestamp))
     }
 }

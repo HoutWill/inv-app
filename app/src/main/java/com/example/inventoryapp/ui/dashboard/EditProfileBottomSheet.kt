@@ -1,11 +1,13 @@
 package com.example.inventoryapp.ui.dashboard
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -19,11 +21,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.data.local.entity.UserEntity
@@ -31,8 +40,11 @@ import com.example.inventoryapp.data.local.entity.UserRole
 import com.example.inventoryapp.ui.theme.*
 
 /**
- * Swipe-up modal bottom sheet allowing the user to view and edit their profile details:
- * Full Name, Phone Number, and Unique Partner Code, while viewing read-only account email and role.
+ * Edit Profile Bottom Sheet (Matte Minimalist Style).
+ * - Matte Black (#141413) avatar circle
+ * - Verified pill (#EFEFEA bg, #141413 text)
+ * - Single grouped white card with hairline dividers (Full Name, Phone Number, readonly Partner Code with Copy pill)
+ * - Single matte black #141413 Save Changes button.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,22 +55,24 @@ fun EditProfileBottomSheet(
     onSave: (fullName: String, phoneNumber: String, uniqueCode: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
 
     var fullName by remember(user.fullName) { mutableStateOf(user.fullName) }
     var phoneNumber by remember(user.phoneNumber) { mutableStateOf(user.phoneNumber) }
     var uniqueCode by remember(user.uniqueCode) { mutableStateOf(user.uniqueCode) }
 
     var nameError by remember { mutableStateOf<String?>(null) }
-    var codeError by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
 
-    val bgCard = if (isDarkTheme) NawanoDark200 else Color.White
-    val bgInner = if (isDarkTheme) NawanoDark400 else NawanoNeutral50
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
-    val borderCol = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
+    val bgCard = if (isDarkTheme) Color(0xFF1C1C1E) else M3BgLight
+    val cardSurface = if (isDarkTheme) Color(0xFF2C2C2E) else Color.White
+    val textPrimary = if (isDarkTheme) Color.White else M3TextPrimary
+    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else M3TextMuted
+    val borderCol = if (isDarkTheme) Color(0xFF38383A) else M3CardBorder
+    val pillBg = if (isDarkTheme) Color(0xFF38383A) else M3TonalBlueSurface
 
     val dynamicInitials = remember(fullName) {
         fullName.trim().split("\\s+".toRegex())
@@ -70,8 +84,8 @@ fun EditProfileBottomSheet(
     }
 
     val roleLabel = when (user.role) {
-        UserRole.OWNER -> "Middle Man • Nawano HQ"
-        UserRole.SUPPLIER -> "Supplier • Verified Partner"
+        UserRole.OWNER -> "Middle Man • HQ"
+        UserRole.SUPPLIER -> "Supplier • Partner"
     }
 
     ModalBottomSheet(
@@ -81,7 +95,10 @@ fun EditProfileBottomSheet(
         containerColor = bgCard,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = textSecondary.copy(alpha = 0.4f)
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                width = 36.dp,
+                height = 4.dp,
+                color = if (isDarkTheme) textSecondary.copy(alpha = 0.4f) else M3DragHandle
             )
         },
         modifier = modifier
@@ -92,408 +109,347 @@ fun EditProfileBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp)
         ) {
-            // Header Row: Avatar + Title + Close Button
+            // Header Row: Avatar + Title/Email/Badges + Close Button
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 20.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Box {
                         Surface(
                             shape = CircleShape,
-                            color = NawanoPrimary200,
-                            modifier = Modifier.size(56.dp)
+                            color = M3PrimaryPurple,
+                            modifier = Modifier.size(54.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = dynamicInitials,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 20.sp,
+                                    fontSize = 19.sp,
                                     color = Color.White
                                 )
                             }
                         }
                         Surface(
                             shape = CircleShape,
-                            color = bgCard,
-                            border = BorderStroke(1.5.dp, NawanoPrimary200),
+                            color = cardSurface,
+                            border = BorderStroke(1.dp, borderCol),
                             modifier = Modifier
                                 .size(20.dp)
                                 .align(Alignment.BottomEnd)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.Edit,
+                                    imageVector = Icons.Outlined.Edit,
                                     contentDescription = "Edit Avatar",
-                                    tint = NawanoPrimary200,
+                                    tint = textPrimary,
                                     modifier = Modifier.size(11.dp)
                                 )
                             }
                         }
                     }
 
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Edit Profile",
-                            fontSize = 20.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = textPrimary
                         )
+                        Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "Personal info & partner identification",
-                            fontSize = 12.5.sp,
-                            color = textSecondary
+                            text = user.email.ifBlank { "No email" },
+                            fontSize = 13.5.sp,
+                            color = textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = pillBg
+                            ) {
+                                Text(
+                                    text = "Verified",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = pillBg
+                            ) {
+                                Text(
+                                    text = roleLabel,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = textSecondary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
-                IconButton(
+                Spacer(Modifier.width(8.dp))
+
+                Surface(
                     onClick = onDismiss,
-                    modifier = Modifier.size(36.dp)
+                    shape = CircleShape,
+                    color = cardSurface,
+                    border = BorderStroke(1.dp, borderCol),
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        tint = textSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = textPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
-
-            // Account Security / Read-Only Info Card
+            // Single Unified Grouped White Form Card
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = bgInner,
+                shape = RoundedCornerShape(22.dp),
+                color = cardSurface,
                 border = BorderStroke(1.dp, borderCol),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Column {
+                    // Full Name (borderless inline input)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 16.dp)
+                    ) {
+                        Text(
+                            text = "FULL NAME",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textSecondary,
+                            letterSpacing = 0.6.sp
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        BasicTextField(
+                            value = fullName,
+                            onValueChange = {
+                                fullName = it
+                                nameError = null
+                            },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = textPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            cursorBrush = SolidColor(textPrimary),
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Words,
+                                imeAction = ImeAction.Next
+                            ),
+                            decorationBox = { innerTextField ->
+                                if (fullName.isEmpty()) {
+                                    Text(
+                                        text = "e.g. Anthony",
+                                        fontSize = 16.sp,
+                                        color = textSecondary.copy(alpha = 0.45f)
+                                    )
+                                }
+                                innerTextField()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        nameError?.let { err ->
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = err,
+                                color = Color(0xFFC5221F),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = borderCol.copy(alpha = 0.8f))
+
+                    // Phone Number (borderless inline input)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 16.dp)
+                    ) {
+                        Text(
+                            text = "PHONE NUMBER",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textSecondary,
+                            letterSpacing = 0.6.sp
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        BasicTextField(
+                            value = phoneNumber,
+                            onValueChange = { phoneNumber = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = textPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            cursorBrush = SolidColor(textPrimary),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Phone,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { focusManager.clearFocus() }
+                            ),
+                            decorationBox = { innerTextField ->
+                                if (phoneNumber.isEmpty()) {
+                                    Text(
+                                        text = "e.g. +1 (555) 019-2831",
+                                        fontSize = 16.sp,
+                                        color = textSecondary.copy(alpha = 0.45f)
+                                    )
+                                }
+                                innerTextField()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    HorizontalDivider(color = borderCol.copy(alpha = 0.8f))
+
+                    // Partner Code (Read-Only with Copy Pill)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Email,
-                                contentDescription = null,
-                                tint = textSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = user.email.ifBlank { "middleman@nawano.com" },
-                                fontSize = 13.sp,
+                                text = "PARTNER CODE",
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                color = textSecondary,
+                                letterSpacing = 0.6.sp
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = uniqueCode,
+                                fontSize = 16.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
                                 color = textPrimary
                             )
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF10B981).copy(alpha = 0.15f),
-                            border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(uniqueCode))
+                                Toast.makeText(context, "Copied Partner Code: $uniqueCode", Toast.LENGTH_SHORT).show()
+                            },
+                            shape = CircleShape,
+                            color = pillBg
                         ) {
-                            Text(
-                                text = "Verified",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF10B981),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = borderCol.copy(alpha = 0.6f))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Shield,
-                                contentDescription = null,
-                                tint = textSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Role",
-                                fontSize = 12.sp,
-                                color = textSecondary
-                            )
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = NawanoPrimary200.copy(alpha = 0.15f),
-                            border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.3f))
-                        ) {
-                            Text(
-                                text = roleLabel,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NawanoPrimary200,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ContentCopy,
+                                    contentDescription = "Copy",
+                                    tint = textPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Copy",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textPrimary
+                                )
+                            }
                         }
                     }
                 }
             }
 
+            Spacer(Modifier.height(14.dp))
+
+            // Helper text
+            Text(
+                text = "Share your partner code so suppliers can connect with your inventory.",
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = textSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+
             Spacer(Modifier.height(20.dp))
 
-            // 1. Full Name Input
-            OutlinedTextField(
-                value = fullName,
-                onValueChange = {
-                    fullName = it
-                    if (nameError != null && it.isNotBlank()) nameError = null
-                },
-                label = { Text("Full Name") },
-                placeholder = { Text("e.g. Anthony Middleman") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Person,
-                        contentDescription = null,
-                        tint = if (nameError != null) MaterialTheme.colorScheme.error else NawanoPrimary200
-                    )
-                },
-                trailingIcon = {
-                    if (fullName.isNotBlank()) {
-                        IconButton(onClick = { fullName = "" }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear",
-                                tint = textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+            // Full Width Purple Save Changes Button (No Black Buttons)
+            Button(
+                onClick = {
+                    val cleanName = fullName.trim()
+                    if (cleanName.isBlank()) {
+                        nameError = "Full name cannot be empty"
+                        return@Button
                     }
+                    isSaving = true
+                    onSave(cleanName, phoneNumber.trim(), uniqueCode.trim())
                 },
-                isError = nameError != null,
-                supportingText = {
-                    nameError?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
-                    }
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Words,
-                    imeAction = ImeAction.Next
+                enabled = !isSaving,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = M3PrimaryPurple,
+                    contentColor = Color.White
                 ),
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NawanoPrimary200,
-                    unfocusedBorderColor = borderCol,
-                    focusedContainerColor = bgInner,
-                    unfocusedContainerColor = bgInner,
-                    focusedTextColor = textPrimary,
-                    unfocusedTextColor = textPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            // 2. Phone Number Input
-            OutlinedTextField(
-                value = phoneNumber,
-                onValueChange = { phoneNumber = it },
-                label = { Text("Phone Number") },
-                placeholder = { Text("+1 (555) 019-2831") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Phone,
-                        contentDescription = null,
-                        tint = NawanoPrimary200
-                    )
-                },
-                trailingIcon = {
-                    if (phoneNumber.isNotBlank()) {
-                        IconButton(onClick = { phoneNumber = "" }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear",
-                                tint = textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Phone,
-                    imeAction = ImeAction.Next
-                ),
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NawanoPrimary200,
-                    unfocusedBorderColor = borderCol,
-                    focusedContainerColor = bgInner,
-                    unfocusedContainerColor = bgInner,
-                    focusedTextColor = textPrimary,
-                    unfocusedTextColor = textPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            // 3. Unique Partner Code Input
-            OutlinedTextField(
-                value = uniqueCode,
-                onValueChange = {
-                    uniqueCode = it.uppercase()
-                    if (codeError != null && it.isNotBlank()) codeError = null
-                },
-                label = { Text("Unique Partner Code") },
-                placeholder = { Text("MID-1001") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Badge,
-                        contentDescription = null,
-                        tint = if (codeError != null) MaterialTheme.colorScheme.error else NawanoPrimary200
-                    )
-                },
-                trailingIcon = {
-                    if (uniqueCode.isNotBlank()) {
-                        IconButton(onClick = { uniqueCode = "" }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear",
-                                tint = textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                },
-                isError = codeError != null,
-                supportingText = {
-                    if (codeError != null) {
-                        Text(codeError!!, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
-                    } else {
-                        Text(
-                            "Used by business partners to search and connect with your inventory.",
-                            fontSize = 11.sp,
-                            color = textSecondary
-                        )
-                    }
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters,
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = { focusManager.clearFocus() }
-                ),
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NawanoPrimary200,
-                    unfocusedBorderColor = borderCol,
-                    focusedContainerColor = bgInner,
-                    unfocusedContainerColor = bgInner,
-                    focusedTextColor = textPrimary,
-                    unfocusedTextColor = textPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(24.dp))
-
-            // Action Buttons: Cancel + Save Changes
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
             ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, borderCol),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = textPrimary
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                ) {
-                    Text(
-                        text = "Cancel",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp
                     )
-                }
-
-                Button(
-                    onClick = {
-                        focusManager.clearFocus()
-                        val cleanName = fullName.trim()
-                        val cleanCode = uniqueCode.trim()
-
-                        if (cleanName.isBlank()) {
-                            nameError = "Full name cannot be empty"
-                            return@Button
-                        }
-                        if (cleanCode.isBlank()) {
-                            codeError = "Partner code cannot be empty"
-                            return@Button
-                        }
-
-                        isSaving = true
-                        onSave(cleanName, phoneNumber.trim(), cleanCode)
-                    },
-                    enabled = !isSaving,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = NawanoPrimary200,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .weight(1.3f)
-                        .height(50.dp)
-                ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp)
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
                         )
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Save Changes",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        Text(
+                            text = "Save Changes",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

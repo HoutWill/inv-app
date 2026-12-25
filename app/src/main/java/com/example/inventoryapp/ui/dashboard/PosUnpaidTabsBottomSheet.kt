@@ -183,7 +183,7 @@ private fun UnpaidTabCard(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         border = BorderStroke(
             1.dp,
-            if (isOverdue) Color(0xFFEF4444).copy(alpha = 0.4f) else NawanoPrimary200.copy(alpha = 0.25f)
+            if (isOverdue) Color(0xFFEF4444).copy(alpha = 0.4f) else AppPrimary.copy(alpha = 0.25f)
         ),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -216,7 +216,7 @@ private fun UnpaidTabCard(
                         text = "$${String.format(Locale.US, "%.2f", order.remainingAmountUsd)}",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Black,
-                        color = if (isOverdue) Color(0xFFEF4444) else NawanoPrimary200
+                        color = if (isOverdue) Color(0xFFEF4444) else AppPrimary
                     )
                     Text(
                         text = "≈ $khrFormatted ៛",

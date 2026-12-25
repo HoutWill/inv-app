@@ -1,6 +1,9 @@
 package com.example.inventoryapp.ui.supplier
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,27 +12,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.inventoryapp.data.local.entity.IssueSeverity
 import com.example.inventoryapp.data.local.entity.PurchaseOrderItemEntity
+import com.example.inventoryapp.ui.components.ProofPhotoGallery
 import com.example.inventoryapp.ui.theme.*
 import kotlinx.coroutines.launch
 
 /**
- * Swipe-up Modal Bottom Sheet allowing a Middleman to report an issue
- * (damaged delivery, missing units, wrong item, quality/expiry, late freight)
- * directly to a Supplier or on a specific Purchase Order.
+ * Item-based Issue Report & Refund Request Bottom Sheet.
+ * Allows reporting specific items with reasons, affected quantities,
+ * optional notes, and up to 3 attached photo evidence thumbnails.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,26 +52,26 @@ fun ReportSupplierIssueBottomSheet(
         severity: IssueSeverity,
         affectedItemName: String,
         affectedQuantity: Int,
-        description: String
+        description: String,
+        proofUris: String
     ) -> Unit
 ) {
-    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val innerBg = if (isDarkTheme) NawanoDarkCard else Color(0xFFF8FAFC)
-    val borderCol = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val innerBg = if (isDarkTheme) AppDarkCard else Color(0xFFF8FAFC)
+    val borderCol = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     val issueCategories = remember {
         listOf(
             "Damaged Goods",
-            "Missing / Short Quantity",
+            "Missing / Short Qty",
             "Wrong Item Delivered",
             "Expired / Quality Issue",
-            "Late Shipment",
-            "Invoice Dispute"
+            "Late Shipment"
         )
     }
 
@@ -76,17 +84,25 @@ fun ReportSupplierIssueBottomSheet(
         mutableStateOf(orderItems.firstOrNull()?.quantity?.toString() ?: "1")
     }
     var description by remember { mutableStateOf("") }
+    var attachedPhotos by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null && attachedPhotos.size < 3) {
+            attachedPhotos = attachedPhotos + uri.toString()
+        }
+    }
 
     val quickSuggestions = remember(selectedIssueType) {
         when (selectedIssueType) {
             "Damaged Goods" -> listOf(
                 "Outer cartons crushed on arrival",
-                "Broken seals / leaking packaging",
-                "Cold-chain seal broken during transit"
+                "Broken seals / leaking packaging"
             )
-            "Missing / Short Quantity" -> listOf(
+            "Missing / Short Qty" -> listOf(
                 "Received fewer units than packing manifest",
-                "1 master case missing from pallet"
+                "1 case missing from shipment"
             )
             "Wrong Item Delivered" -> listOf(
                 "Wrong SKU or pack size shipped",
@@ -94,15 +110,11 @@ fun ReportSupplierIssueBottomSheet(
             )
             "Expired / Quality Issue" -> listOf(
                 "Near-expiry batch (< 14 days left)",
-                "Product thawed or off-temperature on dock"
-            )
-            "Late Shipment" -> listOf(
-                "Delivery missed scheduled ETA window",
-                "Carrier tracking stalled without update"
+                "Off-temperature on delivery"
             )
             else -> listOf(
-                "Unit cost differs from agreed PO rate",
-                "Duplicate charge on wholesale invoice"
+                "Delivery missed scheduled window",
+                "Carrier tracking stalled"
             )
         }
     }
@@ -163,7 +175,7 @@ fun ReportSupplierIssueBottomSheet(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Report Issue to Supplier",
+                            text = "Report Issue / Refund",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = textPrimary,
@@ -192,10 +204,10 @@ fun ReportSupplierIssueBottomSheet(
                 }
             }
 
-            // Issue Category Chips
+            // Issue Reason Chips
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "ISSUE CATEGORY",
+                    text = "REASON FOR REPORT / REFUND",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = textSecondary,
@@ -212,10 +224,10 @@ fun ReportSupplierIssueBottomSheet(
                         Surface(
                             onClick = { selectedIssueType = category },
                             shape = CircleShape,
-                            color = if (isSelected) NawanoPrimary200 else innerBg,
+                            color = if (isSelected) Color(0xFFEF4444) else innerBg,
                             border = BorderStroke(
                                 1.dp,
-                                if (isSelected) NawanoPrimary200 else borderCol
+                                if (isSelected) Color(0xFFEF4444) else borderCol
                             )
                         ) {
                             Text(
@@ -230,55 +242,11 @@ fun ReportSupplierIssueBottomSheet(
                 }
             }
 
-            // Severity Selector
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "SEVERITY PRIORITY",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textSecondary,
-                    letterSpacing = 0.8.sp
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    IssueSeverity.entries.forEach { sev ->
-                        val isSelected = selectedSeverity == sev
-                        val sevColor = when (sev) {
-                            IssueSeverity.CRITICAL -> Color(0xFFDC2626)
-                            IssueSeverity.HIGH -> Color(0xFFF97316)
-                            IssueSeverity.MEDIUM -> Color(0xFFF59E0B)
-                            IssueSeverity.LOW -> Color(0xFF3B82F6)
-                        }
-                        Surface(
-                            onClick = { selectedSeverity = sev },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) sevColor.copy(alpha = 0.16f) else innerBg,
-                            border = BorderStroke(1.dp, if (isSelected) sevColor else borderCol),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = sev.name,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                    color = if (isSelected) sevColor else textSecondary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Quick Item Chips when opened from a Purchase Order
+            // Quick Item Chips when opened from an order
             if (orderItems.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "SELECT AFFECTED ITEM FROM ORDER",
+                        text = "AFFECTED ITEM RECEIVED",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = textSecondary,
@@ -298,14 +266,14 @@ fun ReportSupplierIssueBottomSheet(
                                     affectedQuantityText = item.quantity.toString()
                                 },
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) NawanoPrimary200.copy(alpha = 0.14f) else innerBg,
-                                border = BorderStroke(1.dp, if (isSelected) NawanoPrimary200 else borderCol)
+                                color = if (isSelected) AppPrimary.copy(alpha = 0.14f) else innerBg,
+                                border = BorderStroke(1.dp, if (isSelected) AppPrimary else borderCol)
                             ) {
                                 Text(
                                     text = "${item.productName} (${item.quantity})",
                                     fontSize = 11.5.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) NawanoPrimary200 else textPrimary,
+                                    color = if (isSelected) AppPrimary else textPrimary,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
@@ -314,7 +282,7 @@ fun ReportSupplierIssueBottomSheet(
                 }
             }
 
-            // Affected Product & Affected Quantity Row
+            // Affected Product Name & Quantity Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -322,7 +290,7 @@ fun ReportSupplierIssueBottomSheet(
                 OutlinedTextField(
                     value = affectedItemName,
                     onValueChange = { affectedItemName = it },
-                    label = { Text("Affected Product / SKU") },
+                    label = { Text("Affected Item Name") },
                     placeholder = { Text("e.g. Nutella 400g") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
@@ -341,7 +309,28 @@ fun ReportSupplierIssueBottomSheet(
                 )
             }
 
-            // Quick Suggestion Templates
+            // Photo Evidence Section (Up to 3 photos)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "PHOTO EVIDENCE (UP TO 3 PHOTOS)",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textSecondary,
+                    letterSpacing = 0.8.sp
+                )
+
+                ProofPhotoGallery(
+                    photoUris = attachedPhotos,
+                    maxPhotos = 3,
+                    onAddPhoto = { galleryLauncher.launch("image/*") },
+                    onRemovePhoto = { index ->
+                        attachedPhotos = attachedPhotos.filterIndexed { i, _ -> i != index }
+                    },
+                    isDarkTheme = isDarkTheme
+                )
+            }
+
+            // Quick Suggestions
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -352,14 +341,14 @@ fun ReportSupplierIssueBottomSheet(
                     Surface(
                         onClick = { description = suggestion },
                         shape = RoundedCornerShape(10.dp),
-                        color = NawanoPrimary200.copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.25f))
+                        color = Color(0xFFEF4444).copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.2f))
                     ) {
                         Text(
                             text = "+ $suggestion",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
-                            color = NawanoPrimary200,
+                            color = Color(0xFFEF4444),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
@@ -370,10 +359,10 @@ fun ReportSupplierIssueBottomSheet(
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text("Issue Details for Supplier *") },
-                placeholder = { Text("Describe damage, missing count, or required replacement...") },
-                minLines = 3,
-                maxLines = 5,
+                label = { Text("Details & Description") },
+                placeholder = { Text("Describe damage, missing units, or refund reason...") },
+                minLines = 2,
+                maxLines = 4,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -382,13 +371,14 @@ fun ReportSupplierIssueBottomSheet(
             val canSubmit = description.isNotBlank()
             Button(
                 onClick = {
-                    val qty = affectedQuantityText.toIntOrNull() ?: 0
+                    val qty = affectedQuantityText.toIntOrNull() ?: 1
                     onSubmitIssue(
                         selectedIssueType,
                         selectedSeverity,
                         affectedItemName,
                         qty,
-                        description
+                        description,
+                        attachedPhotos.joinToString(",")
                     )
                     animateDismiss()
                 },
@@ -409,7 +399,7 @@ fun ReportSupplierIssueBottomSheet(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Submit Issue Report",
+                    text = "Submit Report / Refund Request",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )

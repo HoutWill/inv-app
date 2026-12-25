@@ -32,12 +32,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.inventoryapp.ui.theme.NawanoLightOutline
-import com.example.inventoryapp.ui.theme.NawanoLightSurface
-import com.example.inventoryapp.ui.theme.NawanoPrimary50
-import com.example.inventoryapp.ui.theme.NawanoPrimary200
-import com.example.inventoryapp.ui.theme.NawanoTextPrimaryLight
-import com.example.inventoryapp.ui.theme.NawanoTextSecondaryLight
+import com.example.inventoryapp.ui.theme.AppLightOutline
+import com.example.inventoryapp.ui.theme.AppLightSurface
+import com.example.inventoryapp.ui.theme.AppPrimaryContainer
+import com.example.inventoryapp.ui.theme.AppPrimary
+import com.example.inventoryapp.ui.theme.AppTextPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextSecondaryLight
 import com.example.inventoryapp.ui.theme.rememberSafeModalBottomSheetState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -51,7 +51,7 @@ fun TermsAndConditionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = NawanoLightSurface,
+        containerColor = AppLightSurface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
@@ -69,13 +69,13 @@ fun TermsAndConditionsSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = NawanoPrimary50,
+                        color = AppPrimaryContainer,
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Gavel,
                             contentDescription = null,
-                            tint = NawanoPrimary200,
+                            tint = AppPrimary,
                             modifier = Modifier
                                 .padding(8.dp)
                                 .size(20.dp)
@@ -85,7 +85,7 @@ fun TermsAndConditionsSheet(
                         text = "Terms & Operating Rules",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NawanoTextPrimaryLight,
+                        color = AppTextPrimaryLight,
                         modifier = Modifier.padding(start = 12.dp)
                     )
                 }
@@ -94,13 +94,13 @@ fun TermsAndConditionsSheet(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close",
-                        tint = NawanoTextSecondaryLight
+                        tint = AppTextSecondaryLight
                     )
                 }
             }
 
             HorizontalDivider(
-                color = NawanoLightOutline,
+                color = AppLightOutline,
                 modifier = Modifier.padding(vertical = 12.dp)
             )
 
@@ -143,7 +143,7 @@ fun TermsAndConditionsSheet(
                 onClick = onAccept,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NawanoPrimary200,
+                    containerColor = AppPrimary,
                     contentColor = Color.White
                 ),
                 modifier = Modifier
@@ -171,14 +171,14 @@ private fun TermsSection(
             text = "$number. $title",
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
-            color = NawanoTextPrimaryLight
+            color = AppTextPrimaryLight
         )
         Spacer(Modifier.height(4.dp))
         Text(
             text = body,
             fontSize = 13.sp,
             lineHeight = 18.sp,
-            color = NawanoTextSecondaryLight
+            color = AppTextSecondaryLight
         )
     }
 }

@@ -52,16 +52,20 @@ fun SupplierDrawerSheet(
     onEditProfile: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val sheetBg = if (isDarkTheme) AppDarkSurface else M3BgLight
+    val cardSurface = if (isDarkTheme) AppDarkCard else M3TonalBlueSurfaceAlt
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     ModalDrawerSheet(
         modifier = modifier
-            .widthIn(max = 290.dp)
-            .fillMaxWidth(0.82f)
+            .widthIn(max = 308.dp)
+            .fillMaxWidth(0.86f)
             .fillMaxHeight(),
-        drawerContainerColor = if (isDarkTheme) NawanoDark200 else Color.White,
-        drawerTonalElevation = 4.dp
+        drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+        drawerContainerColor = sheetBg,
+        drawerTonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -70,149 +74,100 @@ fun SupplierDrawerSheet(
                 .navigationBarsPadding()
                 .padding(vertical = 16.dp, horizontal = 16.dp)
         ) {
-            // Profile & Branding Header (Matching Middleman Drawer Header, clickable to edit profile)
+            // Compact Horizontal Profile Card (matches InventoryDrawerSheet)
             Surface(
                 onClick = { onEditProfile?.invoke() },
                 enabled = onEditProfile != null,
                 modifier = Modifier.fillMaxWidth(),
-                color = if (isDarkTheme) NawanoDark400 else MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.35f))
+                color = cardSurface,
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, cardBorder)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box {
-                            Surface(
-                                shape = CircleShape,
-                                color = NawanoPrimary200,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = initials.filter { it.isLetter() }.take(2).ifBlank { "FS" },
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 18.sp,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                            if (onEditProfile != null) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (isDarkTheme) NawanoDark200 else Color.White,
-                                    border = BorderStroke(1.5.dp, NawanoPrimary200),
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .align(Alignment.BottomEnd)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Edit,
-                                            contentDescription = "Edit Profile",
-                                            tint = NawanoPrimary200,
-                                            modifier = Modifier.size(10.dp)
-                                        )
-                                    }
-                                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box {
+                        Surface(
+                            shape = CircleShape,
+                            color = M3PrimaryPurple,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = initials.filter { it.isLetter() }.take(2).ifBlank { "FS" },
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 16.sp,
+                                    color = Color.White
+                                )
                             }
                         }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (onEditProfile != null) {
-                                Surface(
-                                    onClick = onEditProfile,
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = NawanoPrimary200.copy(alpha = 0.15f),
-                                    border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.3f))
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Edit,
-                                            contentDescription = null,
-                                            tint = NawanoPrimary200,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Text(
-                                            text = "Edit",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = NawanoPrimary200
-                                        )
-                                    }
-                                }
-                            }
-
-                            IconButton(
-                                onClick = onCloseDrawer,
-                                modifier = Modifier.size(32.dp)
+                        if (onEditProfile != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isDarkTheme) AppDarkSurface else Color.White,
+                                border = BorderStroke(1.dp, cardBorder),
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .align(Alignment.BottomEnd)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Close Menu",
-                                    tint = textSecondary,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = "Edit Profile",
+                                        tint = textPrimary,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = userName,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            text = "Supplier • Verified Partner",
+                            fontSize = 12.sp,
+                            color = textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    IconButton(
+                        onClick = onCloseDrawer,
+                        modifier = Modifier.size(40.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f, fill = false)) {
-                            Text(
-                                text = userName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Supplier • Verified Partner",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        if (onEditProfile != null) {
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowRight,
-                                contentDescription = "Edit Profile",
-                                tint = textSecondary.copy(alpha = 0.6f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close Menu",
+                            tint = textSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Main Views Section (One-Word Section & Item Names)
+            // Main Views Section (Minimal: only essential views not duplicated in bottom/top bar)
             Text(
-                text = "OVERVIEW",
-                style = MaterialTheme.typography.labelSmall,
+                text = "MENU",
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = textSecondary.copy(alpha = 0.7f),
-                letterSpacing = 1.sp,
+                color = textSecondary,
+                letterSpacing = 0.8.sp,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )
 
@@ -220,7 +175,7 @@ fun SupplierDrawerSheet(
             SupplierDrawerItem(
                 label = "Orders",
                 icon = Icons.Default.Dashboard,
-                badge = "$ordersCount",
+                badge = if (ordersCount > 0) "$ordersCount" else null,
                 isSelected = activeViewTab == 0,
                 isDarkTheme = isDarkTheme,
                 onClick = { onTabSelected(0) }
@@ -229,192 +184,89 @@ fun SupplierDrawerSheet(
             // Item 1: Catalog
             SupplierDrawerItem(
                 label = "Catalog",
-                icon = Icons.Default.Inventory2,
-                badge = "$catalogCount",
+                icon = Icons.Outlined.Inventory2,
+                badge = if (catalogCount > 0) "$catalogCount" else null,
                 isSelected = activeViewTab == 1,
                 isDarkTheme = isDarkTheme,
                 onClick = { onTabSelected(1) }
             )
 
-            // Add Product Action
-            SupplierDrawerItem(
-                label = "Add Product",
-                icon = Icons.Default.AddCircleOutline,
-                badge = null,
-                isSelected = false,
-                isDarkTheme = isDarkTheme,
-                onClick = {
-                    onCloseDrawer()
-                    onAddProduct()
-                }
-            )
-
             // Item 2: Analytics
             SupplierDrawerItem(
                 label = "Analytics",
-                icon = Icons.Default.BarChart,
+                icon = Icons.Outlined.BarChart,
                 badge = null,
                 isSelected = activeViewTab == 2,
                 isDarkTheme = isDarkTheme,
                 onClick = { onTabSelected(2) }
             )
 
-            // Item 4: Middleman List
-            SupplierDrawerItem(
-                label = "Middlemen",
-                icon = Icons.Default.Groups,
-                badge = if (middlemenCount > 0) "$middlemenCount" else null,
-                badgeColor = NawanoPrimary200,
-                isSelected = activeViewTab == 4,
-                isDarkTheme = isDarkTheme,
-                onClick = { onTabSelected(4) }
-            )
-
-            // Item 5: Issue Reports from Middleman
-            SupplierDrawerItem(
-                label = "Issues",
-                icon = Icons.Outlined.ReportProblem,
-                badge = if (openIssuesCount > 0) "$openIssuesCount" else null,
-                badgeColor = Color(0xFFEF4444),
-                isSelected = activeViewTab == 5,
-                isDarkTheme = isDarkTheme,
-                onClick = { onTabSelected(5) }
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = if (isDarkTheme) NawanoDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Logistics Section
-            Text(
-                text = "LOGISTICS",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = textSecondary.copy(alpha = 0.7f),
-                letterSpacing = 1.sp,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-            )
-
+            // Item 6: Shipments Tracking
             SupplierDrawerItem(
                 label = "Tracking",
-                icon = Icons.Default.LocalShipping,
+                icon = Icons.Outlined.LocalShipping,
                 badge = if (shipmentsCount > 0) "$shipmentsCount" else null,
-                badgeColor = Color(0xFF6366F1),
+                badgeColor = M3SecondaryBlue,
+                badgeBgColor = M3StatusTransitBg,
                 isSelected = activeViewTab == 6,
                 isDarkTheme = isDarkTheme,
                 onClick = onOpenShipments
             )
 
-            if (onOpenPartnerNetwork != null) {
-                SupplierDrawerItem(
-                    label = "Connections",
-                    icon = Icons.Default.GroupAdd,
-                    badge = if (pendingPartnerRequestsCount > 0) "$pendingPartnerRequestsCount" else null,
-                    badgeColor = NawanoRose,
-                    isSelected = false,
-                    isDarkTheme = isDarkTheme,
-                    onClick = {
-                        onCloseDrawer()
-                        onOpenPartnerNetwork()
-                    }
-                )
-            }
-
-            SupplierDrawerItem(
-                label = "Alerts",
-                icon = Icons.Default.Notifications,
-                badge = null,
-                badgeColor = Color(0xFFF59E0B),
-                isSelected = false,
-                isDarkTheme = isDarkTheme,
-                onClick = onOpenNotifications
-            )
-
             Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = if (isDarkTheme) NawanoDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+            HorizontalDivider(color = cardBorder)
             Spacer(modifier = Modifier.height(14.dp))
 
             // System Section
             Text(
                 text = "SYSTEM",
-                style = MaterialTheme.typography.labelSmall,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = textSecondary.copy(alpha = 0.7f),
-                letterSpacing = 1.sp,
+                color = textSecondary,
+                letterSpacing = 0.8.sp,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )
 
             // Item 3: Settings
             SupplierDrawerItem(
                 label = "Settings",
-                icon = Icons.Default.Settings,
+                icon = Icons.Outlined.Settings,
                 isSelected = activeViewTab == 3,
                 isDarkTheme = isDarkTheme,
                 onClick = { onTabSelected(3) }
             )
 
-            // Theme Switcher (One-Word Label: Theme)
-            Surface(
-                onClick = onToggleTheme,
-                shape = RoundedCornerShape(12.dp),
-                color = Color.Transparent,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                        contentDescription = null,
-                        tint = if (isDarkTheme) Color(0xFFFBBF24) else NawanoPrimary200,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "Theme",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = textPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isDarkTheme) Color(0xFFFBBF24).copy(alpha = 0.15f) else NawanoPrimary200.copy(alpha = 0.12f)
-                    ) {
-                        Text(
-                            text = if (isDarkTheme) "Dark" else "Light",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDarkTheme) Color(0xFFFBBF24) else NawanoPrimary200,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.weight(1f, fill = false))
-            Spacer(modifier = Modifier.height(20.dp))
+            // Theme Switcher
+            SupplierDrawerItem(
+                label = "Theme",
+                icon = if (isDarkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                badge = if (isDarkTheme) "Dark" else "Light",
+                isSelected = false,
+                isDarkTheme = isDarkTheme,
+                onClick = onToggleTheme
+            )
 
             if (onSwitchToMiddleman != null) {
                 SupplierDrawerItem(
                     label = "Middleman",
                     icon = Icons.Default.SwapHoriz,
                     badge = "HQ",
-                    badgeColor = NawanoPrimary200,
+                    badgeColor = M3SecondaryBlue,
+                    badgeBgColor = M3TonalBlueSurface,
                     isSelected = false,
                     isDarkTheme = isDarkTheme,
                     onClick = onSwitchToMiddleman
                 )
-                Spacer(modifier = Modifier.height(8.dp))
             }
 
-            // Log Out Button (One-Word Label: Logout)
+            Spacer(modifier = Modifier.weight(1f, fill = false))
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Log Out Button
             Surface(
                 onClick = onLogout,
-                shape = RoundedCornerShape(14.dp),
-                color = if (isDarkTheme) Color(0xFF2D1515) else Color(0xFFFEF2F2),
-                border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.25f)),
+                shape = RoundedCornerShape(18.dp),
+                color = if (isDarkTheme) Color(0xFF2D1515) else M3StatusErrorBg,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -424,15 +276,15 @@ fun SupplierDrawerSheet(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                         contentDescription = null,
-                        tint = Color(0xFFEF4444),
+                        tint = M3StatusErrorFg,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = "Logout",
-                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFEF4444)
+                        color = M3StatusErrorFg
                     )
                 }
             }
@@ -445,52 +297,59 @@ fun SupplierDrawerItem(
     label: String,
     icon: ImageVector,
     badge: String? = null,
-    badgeColor: Color = NawanoPrimary200,
+    badgeColor: Color? = null,
+    badgeBgColor: Color? = null,
     isSelected: Boolean = false,
     isDarkTheme: Boolean = false,
     onClick: () -> Unit
 ) {
-    val activeBg = if (isDarkTheme) NawanoPrimary200.copy(alpha = 0.22f) else MaterialTheme.colorScheme.primaryContainer
-    val activeBorder = if (isDarkTheme) NawanoPrimary200.copy(alpha = 0.5f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val activeBg = M3PrimaryPurple
+    val activeFg = Color.White
+    val inactiveFg = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val inactiveIconFg = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val defaultBadgeBg = if (isDarkTheme) AppDarkCard else M3TonalBlueSurface
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         color = if (isSelected) activeBg else Color.Transparent,
-        border = if (isSelected) BorderStroke(1.dp, activeBorder) else null,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (isSelected) NawanoPrimary200 else textSecondary,
+                tint = if (isSelected) activeFg else inactiveIconFg,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = 14.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSelected) (if (isDarkTheme) Color.White else MaterialTheme.colorScheme.onPrimaryContainer) else textPrimary,
+                color = if (isSelected) activeFg else inactiveFg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             badge?.let {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = badgeColor.copy(alpha = 0.15f)
+                    shape = CircleShape,
+                    color = if (isSelected) activeFg.copy(alpha = 0.22f) else (badgeBgColor ?: defaultBadgeBg)
                 ) {
                     Text(
                         text = it,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = badgeColor,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        color = if (isSelected) activeFg else (badgeColor ?: inactiveFg),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
             }

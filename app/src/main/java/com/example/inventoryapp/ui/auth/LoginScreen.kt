@@ -3,38 +3,13 @@ package com.example.inventoryapp.ui.auth
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -62,13 +37,13 @@ import com.example.inventoryapp.R
 import com.example.inventoryapp.data.local.entity.UserEntity
 import com.example.inventoryapp.data.local.entity.UserRole
 import com.example.inventoryapp.ui.theme.InventoryAppTheme
-import com.example.inventoryapp.ui.theme.NawanoLightSurface
-import com.example.inventoryapp.ui.theme.NawanoPrimary100
-import com.example.inventoryapp.ui.theme.NawanoPrimary50
-import com.example.inventoryapp.ui.theme.NawanoPrimary200
-import com.example.inventoryapp.ui.theme.NawanoRose
-import com.example.inventoryapp.ui.theme.NawanoTextPrimaryLight
-import com.example.inventoryapp.ui.theme.NawanoTextSecondaryLight
+import com.example.inventoryapp.ui.theme.AppLightSurface
+import com.example.inventoryapp.ui.theme.AppPrimaryLight
+import com.example.inventoryapp.ui.theme.AppPrimaryContainer
+import com.example.inventoryapp.ui.theme.AppPrimary
+import com.example.inventoryapp.ui.theme.AppRose
+import com.example.inventoryapp.ui.theme.AppTextPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextSecondaryLight
 import kotlinx.coroutines.launch
 
 @Composable
@@ -104,7 +79,7 @@ fun LoginScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = NawanoLightSurface
+        containerColor = AppLightSurface
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -126,20 +101,20 @@ fun LoginScreen(
                 text = "Welcome Back",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = NawanoTextPrimaryLight
+                color = AppTextPrimaryLight
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "to Nawano Inventory",
+                text = "to Inventory App",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = NawanoPrimary200
+                color = AppPrimary
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "Login to your account.",
                 fontSize = 14.sp,
-                color = NawanoTextSecondaryLight
+                color = AppTextSecondaryLight
             )
 
             Spacer(Modifier.height(28.dp))
@@ -192,7 +167,7 @@ fun LoginScreen(
                     text = "Forgot Password?",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = NawanoPrimary200,
+                    color = AppPrimary,
                     modifier = Modifier.clickable { onNavigateToResetPassword() }
                 )
             }
@@ -213,146 +188,69 @@ fun LoginScreen(
 
             Spacer(Modifier.height(20.dp))
 
-            // Quick Demo Login (One-Tap & Test Creds)
+            // Easy Quick Demo Login Card (1-Tap Middleman vs Supplier Portal Access)
             Surface(
-                color = NawanoPrimary50,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, NawanoPrimary100),
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFFF4F4F0),
+                border = BorderStroke(1.dp, Color(0xFFE5E5DF)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Bolt,
-                            contentDescription = null,
-                            tint = NawanoPrimary200,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "Quick Demo Login",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NawanoPrimary200
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.quickDemoLogin(UserRole.OWNER, onLoginSuccess)
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, NawanoPrimary200),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = NawanoLightSurface,
-                                contentColor = NawanoPrimary200
-                            ),
-                            contentPadding = PaddingValues(horizontal = 6.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Middle Man", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.quickDemoLogin(UserRole.SUPPLIER, onLoginSuccess)
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, NawanoPrimary200),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = NawanoLightSurface,
-                                contentColor = NawanoPrimary200
-                            ),
-                            contentPadding = PaddingValues(horizontal = 6.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LocalShipping,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Supplier", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Quick Demo Auto-Fill (Tap to Test):",
+                        text = "EASY DEMO QUICK LOGIN",
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = NawanoTextSecondaryLight,
-                        textAlign = TextAlign.Center
+                        fontWeight = FontWeight.ExtraBold,
+                        color = AppTextSecondaryLight,
+                        letterSpacing = 0.8.sp
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Surface(
+                        // Middleman Button
+                        Button(
                             onClick = {
-                                email = "middleman@nawano.com"
-                                password = "password123"
+                                focusManager.clearFocus()
+                                viewModel.demoLogin(UserRole.OWNER, onLoginSuccess)
                             },
-                            shape = RoundedCornerShape(8.dp),
-                            color = NawanoPrimary200.copy(alpha = 0.1f),
-                            border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.3f)),
-                            modifier = Modifier.weight(1f)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF141413),
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
                         ) {
-                            Text(
-                                text = "🏢 Middleman HQ",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NawanoPrimary200,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
+                            Text("🏬 Middleman", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                         }
 
-                        Surface(
+                        // Supplier Button
+                        Button(
                             onClick = {
-                                email = "supplier@nawano.com"
-                                password = "password123"
+                                focusManager.clearFocus()
+                                viewModel.demoLogin(UserRole.SUPPLIER, onLoginSuccess)
                             },
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF10B981).copy(alpha = 0.1f),
-                            border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.3f)),
-                            modifier = Modifier.weight(1f)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AppPrimary,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
                         ) {
-                            Text(
-                                text = "🚚 Supplier Portal",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF059669),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
+                            Text("🚚 Supplier", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
 
             AuthOrDivider()
 

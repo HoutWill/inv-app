@@ -27,7 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.inventoryapp.data.local.entity.StockTransactionEntity
-import com.example.inventoryapp.ui.theme.NawanoPrimary200
+import com.example.inventoryapp.ui.theme.AppPrimary
 import com.example.inventoryapp.ui.theme.consumeBottomSheetNestedDismiss
 import com.example.inventoryapp.ui.theme.rememberSafeModalBottomSheetState
 import java.text.SimpleDateFormat
@@ -109,13 +109,13 @@ fun StockAuditLogsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = NawanoPrimary200.copy(alpha = 0.12f)
+                            color = AppPrimary.copy(alpha = 0.12f)
                         ) {
                             Text(
                                 text = "${transactions.size} records",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = NawanoPrimary200,
+                                color = AppPrimary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
@@ -242,7 +242,7 @@ fun StockAuditLogsScreen(
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NawanoPrimary200,
+                        focusedBorderColor = AppPrimary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                     )
                 )
@@ -271,7 +271,7 @@ fun StockAuditLogsScreen(
                             },
                             shape = RoundedCornerShape(14.dp),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NawanoPrimary200,
+                                selectedContainerColor = AppPrimary,
                                 selectedLabelColor = Color.White
                             )
                         )
@@ -431,13 +431,13 @@ fun StockTransactionHistoryDialog(
 
 @Composable
 private fun TransactionItemCard(transaction: StockTransactionEntity) {
-    val dateFormat = SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.getDefault())
-    val formattedDate = dateFormat.format(Date(transaction.timestamp))
+    val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.getDefault()) }
+    val formattedDate = remember(transaction.timestamp) { dateFormat.format(Date(transaction.timestamp)) }
 
     val (badgeText, badgeColor, icon) = when (transaction.transactionType) {
         "STOCK_IN" -> Triple("STOCK IN (+${transaction.quantityDelta})", Color(0xFF10B981), Icons.Default.ArrowUpward)
         "STOCK_OUT" -> Triple("STOCK OUT (${transaction.quantityDelta})", Color(0xFFEF4444), Icons.Default.ArrowDownward)
-        "NEW_ITEM" -> Triple("NEW ITEM (+${transaction.quantityDelta})", Color(0xFF2563EB), Icons.Default.AddCircle)
+        "NEW_ITEM" -> Triple("NEW ITEM (+${transaction.quantityDelta})", Color(0xFF7871F8), Icons.Default.AddCircle)
         else -> Triple("${transaction.transactionType} (${if (transaction.quantityDelta > 0) "+${transaction.quantityDelta}" else transaction.quantityDelta.toString()})", Color(0xFF8B5CF6), Icons.Default.Inventory)
     }
 

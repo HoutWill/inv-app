@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -46,6 +47,12 @@ import com.example.inventoryapp.data.local.entity.PurchaseOrderEntity
 import com.example.inventoryapp.data.local.entity.PurchaseOrderStatus
 import com.example.inventoryapp.data.local.entity.UserEntity
 import com.example.inventoryapp.data.repository.OrderWithItems
+import com.example.inventoryapp.ui.components.PortalEmptyState
+import com.example.inventoryapp.ui.components.PortalOverviewCardItem
+import com.example.inventoryapp.ui.components.PortalOverviewSwipeRow
+import com.example.inventoryapp.ui.components.PortalSearchBar
+import com.example.inventoryapp.ui.components.PortalSummaryItem
+import com.example.inventoryapp.ui.components.PortalSummaryStrip
 import com.example.inventoryapp.ui.dashboard.InventoryViewModel
 import com.example.inventoryapp.ui.dashboard.InventoryViewModelFactory
 import com.example.inventoryapp.ui.partner.ConnectPartnerBottomSheet
@@ -60,8 +67,7 @@ enum class SupplierScannerTarget {
     GENERAL_SCAN,
     CATALOG_SKU_SCAN,
     DISPATCH_TRACKING_SCAN,
-    PACKING_CHECKLIST_SCAN,
-    CREATE_ORDER_SKU_SCAN
+    PACKING_CHECKLIST_SCAN
 }
 
 /**
@@ -79,7 +85,6 @@ fun SupplierOrdersScreen(
     onConfirmOrder: (String, String?) -> Unit = { _, _ -> },
     onRejectOrder: (String, String) -> Unit = { _, _ -> },
     onMarkDelivered: (orderId: String, trackingNumber: String?, carrier: String?, estArrival: String?, totalWeight: String?, note: String?) -> Unit = { _, _, _, _, _, _ -> },
-    onCreateOrder: (title: String, quantity: Int, price: Double, estArrival: String) -> Unit = { _, _, _, _ -> },
     onUpdateOrder: (orderId: String, title: String, quantity: Int, price: Double) -> Unit = { _, _, _, _ -> },
     onDeleteOrder: (String) -> Unit = {},
     onAddProduct: (ProductEntity) -> Unit = {},
@@ -98,11 +103,16 @@ fun SupplierOrdersScreen(
     )
 
     val partnerUiState by effectiveViewModel.partnerUiState.collectAsState()
-    val incomingPartnerRequests by effectiveViewModel.observeIncomingRequests(user.id).collectAsState(initial = emptyList())
-    val sentPartnerRequests by effectiveViewModel.observeSentRequests(user.id).collectAsState(initial = emptyList())
-    val activePartnerConnections by effectiveViewModel.observeActiveConnections(user.id).collectAsState(initial = emptyList())
-    val pendingPartnerCount by effectiveViewModel.observePendingIncomingCount(user.id).collectAsState(initial = 0)
-    val supplierIssues by effectiveViewModel.supplierIssues.collectAsState()
+    val incomingRequestsFlow = remember(user.id) { effectiveViewModel.observeIncomingRequests(user.id) }
+    val sentRequestsFlow = remember(user.id) { effectiveViewModel.observeSentRequests(user.id) }
+    val activeConnectionsFlow = remember(user.id) { effectiveViewModel.observeActiveConnections(user.id) }
+    val pendingPartnerCountFlow = remember(user.id) { effectiveViewModel.observePendingIncomingCount(user.id) }
+    val incomingPartnerRequests by incomingRequestsFlow.collectAsState(initial = emptyList())
+    val sentPartnerRequests by sentRequestsFlow.collectAsState(initial = emptyList())
+    val activePartnerConnections by activeConnectionsFlow.collectAsState(initial = emptyList())
+    val pendingPartnerCount by pendingPartnerCountFlow.collectAsState(initial = 0)
+    val supplierIssuesFlow = remember(user.id) { effectiveViewModel.observeIssuesForSupplier(user.id) }
+    val supplierIssues by supplierIssuesFlow.collectAsState(initial = emptyList())
     val openIssuesCount by effectiveViewModel.openSupplierIssuesCount.collectAsState()
     val middlemanUsers by effectiveViewModel.middlemanUsers.collectAsState()
 
@@ -119,7 +129,6 @@ fun SupplierOrdersScreen(
     // Drawer, Modals & Dialogs State
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showNotificationSheet by remember { mutableStateOf(false) }
-    var showCreateDialog by remember { mutableStateOf(false) }
     var orderToEdit by remember { mutableStateOf<PurchaseOrderEntity?>(null) }
     var orderToDelete by remember { mutableStateOf<PurchaseOrderEntity?>(null) }
     var productToDelete by remember { mutableStateOf<ProductEntity?>(null) }
@@ -132,7 +141,6 @@ fun SupplierOrdersScreen(
     var scannedSkuForCatalog by remember { mutableStateOf("") }
     var scannedTrackingForDispatch by remember { mutableStateOf("") }
     var scannedSkuForPacking by remember { mutableStateOf<String?>(null) }
-    var scannedSkuForNewOrder by remember { mutableStateOf<String?>(null) }
 
     var searchQuery by remember { mutableStateOf("") }
     var isSortAscending by remember { mutableStateOf(false) }
@@ -179,19 +187,18 @@ fun SupplierOrdersScreen(
                 list.add(pic)
             }
         }
-        if (list.isEmpty()) {
-            list.addAll(listOf("Brandon Vaccaro", "David Kim"))
-        }
         list
     }
+
+    var showStatusDropdown by remember { mutableStateOf(false) }
 
     val filterTabsList = remember(orders.size, pendingCount, confirmedCount, inTransitCount, completedCount) {
         listOf(
             "All (${orders.size})",
-            "Incoming ($pendingCount)",
+            "Pending ($pendingCount)",
             "Confirmed ($confirmedCount)",
-            "In Delivery ($inTransitCount)",
-            "Completed ($completedCount)"
+            "Transit ($inTransitCount)",
+            "Done ($completedCount)"
         )
     }
 
@@ -209,10 +216,9 @@ fun SupplierOrdersScreen(
             if (selectedMiddlemanFilter == null) true
             else {
                 val filterVal = selectedMiddlemanFilter!!
-                val middlemanName = if (it.orderNumber.contains("0843")) "David Kim" else it.picSender.ifBlank { "Brandon Vaccaro" }
+                val middlemanName = it.picSender.ifBlank { "Unknown" }
                 middlemanName.contains(filterVal, ignoreCase = true) ||
-                    filterVal.contains(middlemanName, ignoreCase = true) ||
-                    (filterVal.contains("Anthony", ignoreCase = true) && it.ownerNote.contains("Nawano HQ", ignoreCase = true))
+                    filterVal.contains(middlemanName, ignoreCase = true)
             }
         }
 
@@ -295,18 +301,12 @@ fun SupplierOrdersScreen(
                         scannerTarget = SupplierScannerTarget.NONE
                         scannedSkuForPacking = clean
                     }
-                    SupplierScannerTarget.CREATE_ORDER_SKU_SCAN -> {
-                        scannerTarget = SupplierScannerTarget.NONE
-                        scannedSkuForNewOrder = clean
-                        showCreateDialog = true
-                    }
                     SupplierScannerTarget.NONE -> {}
                 }
             },
             onClose = {
                 when (scannerTarget) {
                     SupplierScannerTarget.CATALOG_SKU_SCAN -> showAddCatalogItemDialog = true
-                    SupplierScannerTarget.CREATE_ORDER_SKU_SCAN -> showCreateDialog = true
                     else -> {}
                 }
                 scannerTarget = SupplierScannerTarget.NONE
@@ -315,11 +315,11 @@ fun SupplierOrdersScreen(
         return
     }
 
-    val bgMain = if (isDarkTheme) NawanoDark400 else NawanoNeutral50
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val bgMain = if (isDarkTheme) AppDarkBackground else AppLightBackground
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -385,43 +385,27 @@ fun SupplierOrdersScreen(
                 .nestedScroll(nestedScrollConnection)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Modular Top App Bar with scroll-aware hide/reappear
-                AnimatedVisibility(
-                    visible = isBarsVisible,
-                    enter = slideInVertically(
-                        initialOffsetY = { -it },
-                        animationSpec = tween(220, easing = FastOutSlowInEasing)
-                    ) + expandVertically(
-                        animationSpec = tween(220, easing = FastOutSlowInEasing)
-                    ) + fadeIn(animationSpec = tween(200)),
-                    exit = slideOutVertically(
-                        targetOffsetY = { -it },
-                        animationSpec = tween(200, easing = FastOutSlowInEasing)
-                    ) + shrinkVertically(
-                        animationSpec = tween(200, easing = FastOutSlowInEasing)
-                    ) + fadeOut(animationSpec = tween(150))
-                ) {
-                    SupplierTopBar(
-                        userName = user.fullName.replace(" (Supplier)", ""),
-                        initials = initials,
-                        activeViewTab = activeViewTab,
-                        ordersCount = orders.size,
-                        catalogCount = products.size,
-                        shipmentsCount = inTransitCount,
-                        pendingNotificationCount = pendingCount + openIssuesCount,
-                        isDarkTheme = isDarkTheme,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        onOpenDrawer = { scope.launch { drawerState.open() } },
-                        onToggleTheme = onToggleTheme,
-                        onOpenNotifications = { showNotificationSheet = true },
-                        onOpenScanner = { scannerTarget = SupplierScannerTarget.GENERAL_SCAN },
-                        onQuickAdd = null,
-                        showTitleAndLogo = false,
-                        pendingPartnerRequestsCount = pendingPartnerCount,
-                        onOpenPartnerNetwork = { isPartnerRequestsOpen = true }
-                    )
-                }
+                // Pinned Top App Bar (avoids Column height-animation relayout jank during LazyColumn scroll)
+                SupplierTopBar(
+                    userName = user.fullName.replace(" (Supplier)", ""),
+                    initials = initials,
+                    activeViewTab = activeViewTab,
+                    ordersCount = orders.size,
+                    catalogCount = products.size,
+                    shipmentsCount = inTransitCount,
+                    pendingNotificationCount = pendingCount + openIssuesCount,
+                    isDarkTheme = isDarkTheme,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    onOpenDrawer = { scope.launch { drawerState.open() } },
+                    onToggleTheme = onToggleTheme,
+                    onOpenNotifications = { showNotificationSheet = true },
+                    onOpenScanner = { scannerTarget = SupplierScannerTarget.GENERAL_SCAN },
+                    onQuickAdd = null,
+                    showTitleAndLogo = false,
+                    pendingPartnerRequestsCount = pendingPartnerCount,
+                    onOpenPartnerNetwork = { isPartnerRequestsOpen = true }
+                )
 
                 // Main Content Switching by Tab
                 when (activeViewTab) {
@@ -434,120 +418,66 @@ fun SupplierOrdersScreen(
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                             contentPadding = PaddingValues(top = 10.dp, bottom = 170.dp)
                         ) {
-                            // 1. Modern Top Search Bar on Home
+                            // 1. Single Display-Only Hero Info Card (matches Middleman Home card, non-clickable)
                             item {
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isDarkTheme) Color(0xFF1E2235) else Color(0xFFF1F5F9),
-                                    border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF2E334D) else Color(0xFFE2E8F0)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = Color.Transparent
                                 ) {
-                                    Row(
+                                    Box(
                                         modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(horizontal = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Search,
-                                            contentDescription = "Search",
-                                            tint = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        BasicTextField(
-                                            value = searchQuery,
-                                            onValueChange = { searchQuery = it },
-                                            singleLine = true,
-                                            cursorBrush = SolidColor(NawanoPrimary200),
-                                            textStyle = TextStyle(
-                                                color = textPrimary,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Medium
-                                            ),
-                                            modifier = Modifier.weight(1f),
-                                            decorationBox = { innerTextField ->
-                                                if (searchQuery.isEmpty()) {
-                                                    Text(
-                                                        text = "Search orders, SKU, supplier...",
-                                                        color = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF94A3B8),
-                                                        fontSize = 14.sp
+                                            .fillMaxWidth()
+                                            .background(
+                                                Brush.linearGradient(
+                                                    colors = listOf(
+                                                        Color(0xFF6C63FF),
+                                                        Color(0xFF7B6EFF),
+                                                        Color(0xFF9B6DFF)
                                                     )
-                                                }
-                                                innerTextField()
-                                            }
-                                        )
-                                        if (searchQuery.isNotEmpty()) {
-                                            IconButton(
-                                                onClick = { searchQuery = "" },
-                                                modifier = Modifier.size(28.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Close,
-                                                    contentDescription = "Clear search",
-                                                    tint = textSecondary,
-                                                    modifier = Modifier.size(16.dp)
                                                 )
-                                            }
-                                        }
-                                        IconButton(
-                                            onClick = { scannerTarget = SupplierScannerTarget.GENERAL_SCAN },
-                                            modifier = Modifier.size(32.dp)
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_pos_barcode),
-                                                contentDescription = "Scan Barcode",
-                                                tint = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B),
-                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            .padding(20.dp)
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = "TOTAL ORDER VALUE",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White.copy(alpha = 0.85f),
+                                                letterSpacing = 0.5.sp
+                                            )
+                                            Spacer(Modifier.height(10.dp))
+                                            Text(
+                                                text = "$${String.format(Locale.US, "%,.2f", totalValue)}",
+                                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                                fontSize = 34.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.White,
+                                                letterSpacing = (-0.5).sp
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                text = "$pendingCount pending  ·  $inTransitCount transit  ·  ${middlemanDirectory.size} buyers",
+                                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Color.White.copy(alpha = 0.88f)
                                             )
                                         }
                                     }
                                 }
                             }
 
-                            // 2. Horizontal Metric Cards Row (Display-only summary metrics)
+                            // 2. Shared Search Bar with Barcode Scan (below hero card)
                             item {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    SupplierMetricCard(
-                                        value = "$totalOrders",
-                                        label = "Orders",
-                                        isDarkTheme = isDarkTheme
-                                    )
-                                    SupplierMetricCard(
-                                        value = "$openIssuesCount",
-                                        label = "Issues",
-                                        isDarkTheme = isDarkTheme,
-                                        accentColor = if (openIssuesCount > 0) Color(0xFFEF4444) else null
-                                    )
-                                    SupplierMetricCard(
-                                        value = "${middlemanDirectory.size}",
-                                        label = "Middlemen",
-                                        isDarkTheme = isDarkTheme,
-                                        accentColor = NawanoPrimary200
-                                    )
-                                    SupplierMetricCard(
-                                        value = "${products.size}",
-                                        label = "Catalog",
-                                        isDarkTheme = isDarkTheme
-                                    )
-                                    SupplierMetricCard(
-                                        value = "$inTransitCount",
-                                        label = "Shipments",
-                                        isDarkTheme = isDarkTheme
-                                    )
-                                    SupplierMetricCard(
-                                        value = "$${String.format(Locale.US, "%,.0f", totalValue)}",
-                                        label = "Value",
-                                        isDarkTheme = isDarkTheme
-                                    )
-                                }
+                                PortalSearchBar(
+                                    query = searchQuery,
+                                    onQueryChange = { searchQuery = it },
+                                    placeholder = "Search orders, SKU, buyer...",
+                                    isDarkTheme = isDarkTheme,
+                                    onScanClick = { scannerTarget = SupplierScannerTarget.GENERAL_SCAN }
+                                )
                             }
 
                             // 2b. Display-only Alert Summary for Open Middleman Issue Reports
@@ -596,194 +526,215 @@ fun SupplierOrdersScreen(
                                 }
                             }
 
-                            // 3. Activity Filter Chips Row (Clean 1-Word Filter Pills)
+                            // 3. Compact Dropdown Filter Row (Status + Middleman + Sort — no clipped scrolling chips)
                             item {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    filterTabsList.forEachIndexed { index, filterName ->
-                                        val isSelected = selectedFilterIndex == index
+                                    // Status Dropdown Pill
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        val activeStatusLabel = when (selectedFilterIndex) {
+                                            1 -> "Pending ($pendingCount)"
+                                            2 -> "Confirmed ($confirmedCount)"
+                                            3 -> "Transit ($inTransitCount)"
+                                            4 -> "Done ($completedCount)"
+                                            else -> "Status: All"
+                                        }
                                         Surface(
-                                            onClick = { selectedFilterIndex = index },
-                                            shape = CircleShape,
-                                            color = if (isSelected) Color(0xFF6C63FF) else cardBg,
-                                            border = if (isSelected) null else BorderStroke(1.dp, if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)),
-                                            shadowElevation = if (isSelected) 3.dp else 0.dp
+                                            onClick = { showStatusDropdown = true },
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (selectedFilterIndex != 0) M3PrimaryPurple.copy(alpha = 0.12f) else cardBg,
+                                            border = BorderStroke(1.dp, if (selectedFilterIndex != 0) M3PrimaryPurple else (if (isDarkTheme) AppDarkOutline else M3CardBorder)),
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Text(
-                                                text = filterName,
-                                                fontSize = 13.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) Color.White else textSecondary,
-                                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = activeStatusLabel,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (selectedFilterIndex != 0) M3PrimaryPurple else textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Default.ArrowDropDown,
+                                                    contentDescription = null,
+                                                    tint = textSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        DropdownMenu(
+                                            expanded = showStatusDropdown,
+                                            onDismissRequest = { showStatusDropdown = false },
+                                            modifier = Modifier.background(if (isDarkTheme) AppDarkSurface else Color.White)
+                                        ) {
+                                            filterTabsList.forEachIndexed { index, label ->
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            label,
+                                                            color = textPrimary,
+                                                            fontWeight = if (selectedFilterIndex == index) FontWeight.Bold else FontWeight.Normal
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        selectedFilterIndex = index
+                                                        showStatusDropdown = false
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Middlemen Dropdown Pill
+                                    Box(modifier = Modifier.weight(1.1f)) {
+                                        Surface(
+                                            onClick = { showMiddlemenDropdown = true },
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (selectedMiddlemanFilter != null) M3PrimaryPurple.copy(alpha = 0.12f) else cardBg,
+                                            border = BorderStroke(1.dp, if (selectedMiddlemanFilter != null) M3PrimaryPurple else (if (isDarkTheme) AppDarkOutline else M3CardBorder)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = selectedMiddlemanFilter ?: "Middlemen",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (selectedMiddlemanFilter != null) M3PrimaryPurple else textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Default.ArrowDropDown,
+                                                    contentDescription = null,
+                                                    tint = textSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        DropdownMenu(
+                                            expanded = showMiddlemenDropdown,
+                                            onDismissRequest = { showMiddlemenDropdown = false },
+                                            modifier = Modifier.background(if (isDarkTheme) AppDarkSurface else Color.White)
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("All Middlemen", color = textPrimary) },
+                                                onClick = {
+                                                    selectedMiddlemanFilter = null
+                                                    showMiddlemenDropdown = false
+                                                }
+                                            )
+                                            availableMiddlemen.forEach { middleman ->
+                                                DropdownMenuItem(
+                                                    text = { Text(middleman, color = textPrimary) },
+                                                    onClick = {
+                                                        selectedMiddlemanFilter = middleman
+                                                        showMiddlemenDropdown = false
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Sort Dropdown Pill
+                                    Box {
+                                        Surface(
+                                            onClick = { showSortDropdown = true },
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = cardBg,
+                                            border = BorderStroke(1.dp, if (isDarkTheme) AppDarkOutline else M3CardBorder)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.SwapVert,
+                                                    contentDescription = "Sort",
+                                                    tint = textSecondary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Text(
+                                                    text = if (isSortAscending) "Oldest" else "Recent",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = textPrimary
+                                                )
+                                            }
+                                        }
+                                        DropdownMenu(
+                                            expanded = showSortDropdown,
+                                            onDismissRequest = { showSortDropdown = false },
+                                            modifier = Modifier.background(if (isDarkTheme) AppDarkSurface else Color.White)
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("Recent", color = textPrimary) },
+                                                onClick = {
+                                                    isSortAscending = false
+                                                    showSortDropdown = false
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Oldest", color = textPrimary) },
+                                                onClick = {
+                                                    isSortAscending = true
+                                                    showSortDropdown = false
+                                                }
                                             )
                                         }
                                     }
                                 }
                             }
 
-                            // 4. Section Header: Orders (3) with Middleman & Sort Dropdown Pills
+                            // 4. Section Header: Orders (N)
                             item {
                                 val sectionTitle = when (selectedFilterIndex) {
-                                    1 -> "Incoming (${filteredOrders.size})"
+                                    1 -> "Pending (${filteredOrders.size})"
                                     2 -> "Confirmed (${filteredOrders.size})"
-                                    3 -> "In Delivery (${filteredOrders.size})"
-                                    4 -> "Completed (${filteredOrders.size})"
+                                    3 -> "Transit (${filteredOrders.size})"
+                                    4 -> "Done (${filteredOrders.size})"
                                     else -> "Orders (${filteredOrders.size})"
                                 }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = sectionTitle,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 18.sp,
-                                        color = textPrimary
-                                    )
-
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        // Middlemen Dropdown Pill
-                                        Box {
-                                            Surface(
-                                                onClick = { showMiddlemenDropdown = true },
-                                                shape = RoundedCornerShape(20.dp),
-                                                color = if (isDarkTheme) Color(0xFF1E2235) else Color(0xFFF1F5F9),
-                                                border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF2E334D) else Color(0xFFE2E8F0))
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Person,
-                                                        contentDescription = null,
-                                                        tint = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B),
-                                                        modifier = Modifier.size(15.dp)
-                                                    )
-                                                    Text(
-                                                        text = selectedMiddlemanFilter ?: "All Middlemen",
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.Medium,
-                                                        color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF334155)
-                                                    )
-                                                    Icon(
-                                                        imageVector = Icons.Default.ArrowDropDown,
-                                                        contentDescription = null,
-                                                        tint = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B),
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-                                            }
-
-                                            DropdownMenu(
-                                                expanded = showMiddlemenDropdown,
-                                                onDismissRequest = { showMiddlemenDropdown = false },
-                                                modifier = Modifier.background(if (isDarkTheme) NawanoDark200 else Color.White)
-                                            ) {
-                                                DropdownMenuItem(
-                                                    text = { Text("All Middlemen", color = textPrimary) },
-                                                    onClick = {
-                                                        selectedMiddlemanFilter = null
-                                                        showMiddlemenDropdown = false
-                                                    }
-                                                )
-                                                availableMiddlemen.forEach { middleman ->
-                                                    DropdownMenuItem(
-                                                        text = { Text(middleman, color = textPrimary) },
-                                                        onClick = {
-                                                            selectedMiddlemanFilter = middleman
-                                                            showMiddlemenDropdown = false
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        // Sort Dropdown Pill
-                                        Box {
-                                            Surface(
-                                                onClick = { showSortDropdown = true },
-                                                shape = RoundedCornerShape(20.dp),
-                                                color = if (isDarkTheme) Color(0xFF1E2235) else Color(0xFFF1F5F9),
-                                                border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF2E334D) else Color(0xFFE2E8F0))
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.SwapVert,
-                                                        contentDescription = null,
-                                                        tint = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B),
-                                                        modifier = Modifier.size(15.dp)
-                                                    )
-                                                    Text(
-                                                        text = if (isSortAscending) "Oldest" else "Recent",
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.Medium,
-                                                        color = if (isDarkTheme) Color(0xFFCBD5E1) else Color(0xFF334155)
-                                                    )
-                                                    Icon(
-                                                        imageVector = Icons.Default.ArrowDropDown,
-                                                        contentDescription = null,
-                                                        tint = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B),
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-                                            }
-
-                                            DropdownMenu(
-                                                expanded = showSortDropdown,
-                                                onDismissRequest = { showSortDropdown = false },
-                                                modifier = Modifier.background(if (isDarkTheme) NawanoDark200 else Color.White)
-                                            ) {
-                                                DropdownMenuItem(
-                                                    text = { Text("Recent", color = textPrimary) },
-                                                    onClick = {
-                                                        isSortAscending = false
-                                                        showSortDropdown = false
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text("Oldest", color = textPrimary) },
-                                                    onClick = {
-                                                        isSortAscending = true
-                                                        showSortDropdown = false
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                                Text(
+                                    text = sectionTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp,
+                                    color = textPrimary,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
                             }
 
                             // 5. Orders List Items
                             if (filteredOrders.isEmpty()) {
                                 item {
-                                    EmptyZeroState(
-                                        title = "No Incoming Goods",
-                                        subtitle = "There are no incoming goods requests matching this filter.",
+                                    PortalEmptyState(
                                         icon = Icons.Default.LocalShipping,
-                                        isDarkTheme = isDarkTheme,
-                                        actionLabel = "+ Create Restock Order",
-                                        onAction = { showCreateDialog = true }
+                                        title = "No orders yet",
+                                        subtitle = "Purchase order requests from connected middlemen will appear here.",
+                                        isDarkTheme = isDarkTheme
                                     )
                                 }
                             } else {
-                                items(filteredOrders, key = { it.id }) { order ->
+                                items(
+                                    items = filteredOrders,
+                                    key = { it.id },
+                                    contentType = { "supplier_order" }
+                                ) { order ->
                                     SupplierDashboardCard(
                                         order = order,
                                         isDarkTheme = isDarkTheme,
@@ -860,8 +811,24 @@ fun SupplierOrdersScreen(
                             orders = orders,
                             issues = supplierIssues,
                             pendingPartnerRequestsCount = pendingPartnerCount,
+                            incomingRequests = incomingPartnerRequests,
                             isDarkTheme = isDarkTheme,
                             onOpenConnectPartner = { isConnectPartnerOpen = true },
+                            onAcceptRequest = { connId ->
+                                effectiveViewModel.acceptConnection(connId) {
+                                    Toast.makeText(context, "Partner request accepted", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onDeclineRequest = { connId ->
+                                effectiveViewModel.declineConnection(connId) {
+                                    Toast.makeText(context, "Partner request declined", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onDisconnectPartner = { connId ->
+                                effectiveViewModel.disconnectPartner(connId) {
+                                    Toast.makeText(context, "Partner disconnected", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             onViewOrdersForMiddleman = { mmName ->
                                 selectedMiddlemanFilter = mmName
                                 selectedFilterIndex = 0
@@ -886,6 +853,16 @@ fun SupplierOrdersScreen(
                                 selectedMiddlemanFilter = mmName
                                 selectedFilterIndex = 0
                                 activeViewTab = 0
+                            },
+                            onViewOrderByNumber = { poNumber ->
+                                val match = orders.find { it.orderNumber.equals(poNumber, ignoreCase = true) }
+                                if (match != null) {
+                                    orderToViewDetails = match
+                                } else {
+                                    searchQuery = poNumber
+                                    selectedFilterIndex = 0
+                                    activeViewTab = 0
+                                }
                             }
                         )
                     }
@@ -907,75 +884,43 @@ fun SupplierOrdersScreen(
             }
 
 
-            // Floating Action Button (+ Add) positioned at bottom-right above the bottom navigation bar
-            // Only visible on Catalog tab (activeViewTab == 1); removed from primary landing/orders tab
-            AnimatedVisibility(
-                visible = isBarsVisible && activeViewTab == 1,
-                enter = scaleIn(animationSpec = tween(180)) + fadeIn(animationSpec = tween(150)),
-                exit = scaleOut(animationSpec = tween(180)) + fadeOut(animationSpec = tween(150)),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 20.dp, bottom = 96.dp)
-            ) {
-                FloatingActionButton(
-                    onClick = {
-                        if (activeViewTab == 1) {
-                            scannedSkuForCatalog = ""
-                            showAddCatalogItemDialog = true
-                        } else {
-                            showQuickAddChoiceSheet = true
-                        }
-                    },
-                    containerColor = NawanoPrimary200,
-                    contentColor = Color.White,
-                    shape = CircleShape,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = if (activeViewTab == 1) "Add Catalog Item" else "Quick Action",
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
+            // NOTE: Catalog tab (activeViewTab == 1) renders its own FAB inside CatalogItemsScreenComponent
+            // to avoid duplicate overlapping '+' buttons.
 
-            // Floating Bottom Navigation Dock with Central Elevated Scanner FAB
-            AnimatedVisibility(
-                visible = isBarsVisible,
-                enter = slideInVertically(
-                    initialOffsetY = { it },
-                    animationSpec = tween(220, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(200)),
-                exit = slideOutVertically(
-                    targetOffsetY = { it },
-                    animationSpec = tween(200, easing = FastOutSlowInEasing)
-                ) + fadeOut(animationSpec = tween(150)),
+            // Floating Bottom Navigation Dock with draw-phase hide/show on scroll
+            val supplierBarProgress by animateFloatAsState(
+                targetValue = if (isBarsVisible) 1f else 0f,
+                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                label = "SupplierBottomBarVisibility"
+            )
+            SupplierBottomBar(
+                activeViewTab = activeViewTab,
+                onTabSelected = { tab ->
+                    if (tab == 5) {
+                        issueMiddlemanFilter = null
+                    }
+                    activeViewTab = tab
+                    isBarsVisible = true
+                },
+                onScanClicked = {
+                    scannerTarget = SupplierScannerTarget.GENERAL_SCAN
+                },
+                openIssuesCount = openIssuesCount,
+                middlemenCount = middlemanDirectory.size,
+                onOpenMenu = {
+                    scope.launch { drawerState.open() }
+                },
+                isDarkTheme = isDarkTheme,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                SupplierBottomBar(
-                    activeViewTab = activeViewTab,
-                    onTabSelected = { tab ->
-                        if (tab == 5) {
-                            issueMiddlemanFilter = null
-                        }
-                        activeViewTab = tab
-                        isBarsVisible = true
-                    },
-                    onScanClicked = {
-                        scannerTarget = SupplierScannerTarget.GENERAL_SCAN
-                    },
-                    openIssuesCount = openIssuesCount,
-                    middlemenCount = middlemanDirectory.size,
-                    onOpenMenu = {
-                        scope.launch { drawerState.open() }
-                    },
-                    isDarkTheme = isDarkTheme
-                )
-            }
+                    .graphicsLayer {
+                        val p = supplierBarProgress
+                        alpha = p
+                        translationY = (1f - p) * size.height
+                    }
+            )
 
             // Left edge swipe zone to open navigation drawer without triggering Android system back
             DrawerEdgeSwipeZone(
@@ -997,6 +942,12 @@ fun SupplierOrdersScreen(
             onOpenIssues = {
                 issueMiddlemanFilter = null
                 activeViewTab = 5
+            },
+            onOpenOrder = { order ->
+                orderToViewDetails = order
+                scope.launch {
+                    detailedOrderWithItems = onLoadOrderDetails(order.id)
+                }
             },
             onDismiss = { showNotificationSheet = false }
         )
@@ -1151,29 +1102,6 @@ fun SupplierOrdersScreen(
         )
     }
 
-    // Modal 4: Create Order Bottom Sheet
-    if (showCreateDialog) {
-        CreateOrderBottomSheet(
-            products = products,
-            scannedSku = scannedSkuForNewOrder,
-            isDarkTheme = isDarkTheme,
-            onDismiss = {
-                showCreateDialog = false
-                scannedSkuForNewOrder = null
-            },
-            onRequestScanProduct = {
-                showCreateDialog = false
-                scannerTarget = SupplierScannerTarget.CREATE_ORDER_SKU_SCAN
-            },
-            onSave = { title, qty, price, arrival ->
-                onCreateOrder(title, qty, price, arrival)
-                showCreateDialog = false
-                scannedSkuForNewOrder = null
-                Toast.makeText(context, "Order issued to Middleman HQ!", Toast.LENGTH_SHORT).show()
-            }
-        )
-    }
-
     // Modal 5: Edit Order Dialog
     orderToEdit?.let { order ->
         EditOrderDialog(
@@ -1277,10 +1205,6 @@ fun SupplierOrdersScreen(
                 scannedSkuForCatalog = ""
                 showAddCatalogItemDialog = true
             },
-            onRestockOrder = {
-                showQuickAddChoiceSheet = false
-                showCreateDialog = true
-            },
             onScan = {
                 showQuickAddChoiceSheet = false
                 scannerTarget = SupplierScannerTarget.GENERAL_SCAN
@@ -1292,7 +1216,6 @@ fun SupplierOrdersScreen(
 /**
  * Bottom Sheet opened by the top-bar '+' button, giving instant access to:
  * - Add Wholesale Product to catalog
- * - Issue Restock Order to Middleman HQ
  * - Scan Item Barcode
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1301,12 +1224,11 @@ fun SupplierQuickActionSheet(
     isDarkTheme: Boolean = false,
     onDismiss: () -> Unit,
     onAddProduct: () -> Unit,
-    onRestockOrder: () -> Unit,
     onScan: () -> Unit
 ) {
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1314,7 +1236,7 @@ fun SupplierQuickActionSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = if (isDarkTheme) NawanoDarkOutline else Color(0xFFCBD5E1)
+                color = if (isDarkTheme) AppDarkOutline else Color(0xFFCBD5E1)
             )
         }
     ) {
@@ -1342,16 +1264,7 @@ fun SupplierQuickActionSheet(
                 onClick = onAddProduct
             )
 
-            // Action 2: Restock / Issue Inbound Order
-            QuickActionOptionCard(
-                title = "Issue Restock Order",
-                subtitle = "Create a restock shipment to Middleman HQ",
-                icon = Icons.Default.AddBusiness,
-                isDarkTheme = isDarkTheme,
-                onClick = onRestockOrder
-            )
-
-            // Action 3: Scan Barcode
+            // Action 2: Scan Barcode
             QuickActionOptionCard(
                 title = "Scan Barcode / SKU",
                 subtitle = "Scan physical item to look up, pack, or register",
@@ -1371,10 +1284,10 @@ private fun QuickActionOptionCard(
     isDarkTheme: Boolean,
     onClick: () -> Unit
 ) {
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val cardBg = if (isDarkTheme) NawanoDark400 else Color(0xFFF8FAFC)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val cardBg = if (isDarkTheme) AppDarkBackground else Color(0xFFF8FAFC)
 
     Surface(
         onClick = onClick,
@@ -1389,14 +1302,14 @@ private fun QuickActionOptionCard(
         ) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = NawanoPrimary200.copy(alpha = 0.15f),
+                color = AppPrimary.copy(alpha = 0.15f),
                 modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = NawanoPrimary200,
+                        tint = AppPrimary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -1438,11 +1351,11 @@ fun SupplierMetricCard(
     accentColor: Color? = null,
     modifier: Modifier = Modifier
 ) {
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
     val cardBorder = if (accentColor != null) accentColor.copy(alpha = 0.4f)
-        else if (isDarkTheme) NawanoDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    val textPrimary = accentColor ?: if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+        else if (isDarkTheme) AppDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val textPrimary = accentColor ?: if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1481,16 +1394,16 @@ fun EmptyZeroState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = cardBg,
         border = BorderStroke(1.dp, cardBorder),
-        shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 24.dp)
@@ -1502,7 +1415,7 @@ fun EmptyZeroState(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = NawanoPrimary200.copy(alpha = 0.5f),
+                tint = M3PrimaryPurple.copy(alpha = 0.65f),
                 modifier = Modifier.size(48.dp)
             )
             Spacer(Modifier.height(12.dp))
@@ -1522,20 +1435,20 @@ fun EmptyZeroState(
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = onAction,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = M3PrimaryPurple),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = actionLabel,
-                        fontSize = 12.sp,
+                        text = actionLabel.removePrefix("+").trim().removePrefix("+").trim(),
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
@@ -1557,9 +1470,9 @@ fun DeleteOrderBottomSheet(
     onDismiss: () -> Unit,
     onConfirmDelete: () -> Unit
 ) {
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -1570,7 +1483,7 @@ fun DeleteOrderBottomSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = if (isDarkTheme) NawanoDarkOutline else Color(0xFFCBD5E1)
+                color = if (isDarkTheme) AppDarkOutline else Color(0xFFCBD5E1)
             )
         },
         modifier = Modifier
@@ -1669,9 +1582,9 @@ fun DeleteProductBottomSheet(
     onDismiss: () -> Unit,
     onConfirmDelete: () -> Unit
 ) {
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -1682,7 +1595,7 @@ fun DeleteProductBottomSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = if (isDarkTheme) NawanoDarkOutline else Color(0xFFCBD5E1)
+                color = if (isDarkTheme) AppDarkOutline else Color(0xFFCBD5E1)
             )
         },
         modifier = Modifier

@@ -44,6 +44,12 @@ class OrderRepository(
     fun getOrdersForSupplier(supplierId: String): Flow<List<PurchaseOrderEntity>> =
         orderDao.getOrdersBySupplier(supplierId)
 
+    fun getOrdersForSupplierUser(userId: String): Flow<List<PurchaseOrderEntity>> =
+        orderDao.getOrdersBySupplierUser(userId)
+
+    fun getOrdersForMiddleman(middlemanId: String): Flow<List<PurchaseOrderEntity>> =
+        orderDao.getOrdersByMiddleman(middlemanId)
+
     fun getOrdersByStatuses(statuses: List<PurchaseOrderStatus>): Flow<List<PurchaseOrderEntity>> =
         orderDao.getOrdersByStatuses(statuses)
 
@@ -72,7 +78,10 @@ class OrderRepository(
         ownerNote: String = "",
         estArrival: String = "",
         paymentMethod: SupplierPaymentMethod = SupplierPaymentMethod.COD,
-        isPaidUpfront: Boolean = false
+        isPaidUpfront: Boolean = false,
+        middlemanId: String? = null,
+        supplierUserId: String? = null,
+        carrierName: String = ""
     ): Result<PurchaseOrderEntity> = withContext(Dispatchers.IO) {
         try {
             val count = System.currentTimeMillis() % 10000
@@ -102,7 +111,10 @@ class OrderRepository(
                 paymentStatus = if (paidImmediately) SupplierPaymentStatus.PAID else SupplierPaymentStatus.UNPAID,
                 paidAt = if (paidImmediately) now else null,
                 createdAt = now,
-                updatedAt = now
+                updatedAt = now,
+                middlemanId = middlemanId,
+                supplierUserId = supplierUserId,
+                carrierName = carrierName
             )
 
             val itemsWithOrderId = items.map { it.copy(orderId = orderId) }
@@ -183,7 +195,7 @@ class OrderRepository(
             val updated = order.copy(
                 status = PurchaseOrderStatus.DELIVERED,
                 trackingNumber = if (!trackingNumber.isNullOrBlank()) trackingNumber else order.trackingNumber,
-                picSender = if (!carrier.isNullOrBlank()) carrier else order.picSender,
+                carrierName = if (!carrier.isNullOrBlank()) carrier else order.carrierName,
                 estArrival = if (!estArrival.isNullOrBlank()) estArrival else order.estArrival,
                 totalWeight = if (!totalWeight.isNullOrBlank()) totalWeight else order.totalWeight,
                 supplierNote = if (!supplierNote.isNullOrBlank()) supplierNote else order.supplierNote,
@@ -247,6 +259,9 @@ class OrderRepository(
                 }
                 if (order.status == PurchaseOrderStatus.CANCELLED || order.status == PurchaseOrderStatus.REJECTED) {
                     throw IllegalStateException("Cannot receive a cancelled or rejected order")
+                }
+                if (order.status != PurchaseOrderStatus.DELIVERED && order.status != PurchaseOrderStatus.CONFIRMED) {
+                    throw IllegalStateException("Wait for the supplier to confirm or dispatch before receiving")
                 }
 
                 val items = orderDao.getItemsForOrderSync(orderId)
@@ -324,7 +339,8 @@ class OrderRepository(
 
                 // Update order status to RECEIVED
                 val now = System.currentTimeMillis()
-                val shouldSettlePayment = markPaymentPaidOnReceive && order.paymentStatus == SupplierPaymentStatus.UNPAID
+                val shouldSettlePayment = (markPaymentPaidOnReceive || order.paymentMethod == SupplierPaymentMethod.COD) &&
+                    order.paymentStatus == SupplierPaymentStatus.UNPAID
                 val updatedOrder = order.copy(
                     status = PurchaseOrderStatus.RECEIVED,
                     paymentStatus = if (shouldSettlePayment) SupplierPaymentStatus.PAID else order.paymentStatus,

@@ -41,4 +41,7 @@ interface SupplierIssueDao {
 
     @Query("DELETE FROM supplier_issues WHERE id = :id")
     suspend fun deleteIssue(id: String)
+
+    @Query("DELETE FROM supplier_issues")
+    suspend fun clearAllIssues()
 }

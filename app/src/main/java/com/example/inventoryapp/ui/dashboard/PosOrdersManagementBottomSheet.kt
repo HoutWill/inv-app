@@ -50,8 +50,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private val POS_HISTORY_DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault())
+}
+private val POS_PARKED_TIME_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
+}
+
 /**
- * Modern Nawano-styled Order Management & Payment History Modal Bottom Sheet:
+ * Modern App-styled Order Management & Payment History Modal Bottom Sheet:
  * Tab 0: Unpaid Tabs (COD & Pay Later debts with quick settlement)
  * Tab 1: Payment History (Searchable, filterable revenue summary & receipts)
  * Tab 2: Parked Carts (Held orders with resume to cart & delete)
@@ -91,12 +98,12 @@ fun PosOrdersManagementBottomSheet(
     var orderReceiptToView by remember { mutableStateOf<SalesOrderEntity?>(null) }
     var voidReason by remember { mutableStateOf("Customer returned / cancelled item") }
 
-    val sheetBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val innerBg = if (isDarkTheme) NawanoDark400 else Color(0xFFF8FAFC)
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val innerBg = if (isDarkTheme) AppDarkBackground else Color(0xFFF8FAFC)
     val cardBg = if (isDarkTheme) Color(0xFF161A2B) else Color.White
-    val borderCol = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val borderCol = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -124,7 +131,7 @@ fun PosOrdersManagementBottomSheet(
                 .imePadding()
                 .padding(horizontal = 20.dp)
         ) {
-            // Modern Nawano Header Bar
+            // Modern Header Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -146,7 +153,7 @@ fun PosOrdersManagementBottomSheet(
                         Spacer(Modifier.width(8.dp))
                     } else {
                         Surface(
-                            color = NawanoPrimary200.copy(alpha = 0.14f),
+                            color = AppPrimary.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.size(42.dp)
                         ) {
@@ -154,7 +161,7 @@ fun PosOrdersManagementBottomSheet(
                                 Icon(
                                     imageVector = if (selectedTab == 1) Icons.Outlined.History else Icons.AutoMirrored.Outlined.ReceiptLong,
                                     contentDescription = null,
-                                    tint = NawanoPrimary200,
+                                    tint = AppPrimary,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -233,7 +240,7 @@ fun PosOrdersManagementBottomSheet(
                                     Surface(
                                         onClick = { selectedTab = index },
                                         shape = RoundedCornerShape(12.dp),
-                                        color = if (isSelected) NawanoPrimary200 else Color.Transparent,
+                                        color = if (isSelected) AppPrimary else Color.Transparent,
                                         shadowElevation = if (isSelected) 2.dp else 0.dp,
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -402,8 +409,8 @@ fun PosOrdersManagementBottomSheet(
                 reasons.forEach { r ->
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (voidReason == r) NawanoPrimary200.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                        border = BorderStroke(1.dp, if (voidReason == r) NawanoPrimary200 else Color.Transparent),
+                        color = if (voidReason == r) AppPrimary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                        border = BorderStroke(1.dp, if (voidReason == r) AppPrimary else Color.Transparent),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { voidReason = r }
@@ -415,7 +422,7 @@ fun PosOrdersManagementBottomSheet(
                             RadioButton(
                                 selected = voidReason == r,
                                 onClick = { voidReason = r },
-                                colors = RadioButtonDefaults.colors(selectedColor = NawanoPrimary200)
+                                colors = RadioButtonDefaults.colors(selectedColor = AppPrimary)
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(text = r, fontSize = 13.sp)
@@ -473,9 +480,9 @@ private fun UnpaidTabsList(
     onSelectOrder: (SalesOrderEntity) -> Unit
 ) {
     val cardBg = if (isDarkTheme) Color(0xFF161A2B) else Color.White
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     if (orders.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -517,7 +524,7 @@ private fun UnpaidTabsList(
                                 text = CurrencyFormatter.format(tab.remainingAmountUsd, currency, exchangeRate),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Black,
-                                color = if (isOverdue) Color(0xFFDC2626) else NawanoPrimary200
+                                color = if (isOverdue) Color(0xFFDC2626) else AppPrimary
                             )
                         }
 
@@ -533,7 +540,7 @@ private fun UnpaidTabsList(
                             OutlinedButton(
                                 onClick = { onSettle(tab.id, PosPaymentMethod.ABA_KHQR) },
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.5f)),
+                                border = BorderStroke(1.dp, AppPrimary.copy(alpha = 0.5f)),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                 modifier = Modifier.height(34.dp)
                             ) {
@@ -573,10 +580,10 @@ private fun SalesHistoryList(
     var selectedFilter by remember { mutableStateOf("All") }
 
     val cardBg = if (isDarkTheme) Color(0xFF161A2B) else Color.White
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
+    val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
     val searchBg = if (isDarkTheme) Color(0xFF1E2235) else Color(0xFFF1F5F9)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     val filterOptions = listOf("All", "Paid", "ABA KHQR", "Cash", "Card", "Unpaid", "Refund/Void")
 
@@ -629,9 +636,9 @@ private fun SalesHistoryList(
                     .background(
                         Brush.linearGradient(
                             listOf(
-                                NawanoGradientStart,
-                                NawanoPrimary200,
-                                NawanoGradientEnd
+                                AppGradientStart,
+                                AppPrimary,
+                                AppGradientEnd
                             )
                         )
                     )
@@ -661,7 +668,7 @@ private fun SalesHistoryList(
             }
         }
 
-        // Sleek Modern Nawano Search Bar
+        // Sleek Modern Search Bar
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = searchBg,
@@ -687,7 +694,7 @@ private fun SalesHistoryList(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     singleLine = true,
-                    cursorBrush = SolidColor(NawanoPrimary200),
+                    cursorBrush = SolidColor(AppPrimary),
                     textStyle = TextStyle(
                         color = textPrimary,
                         fontSize = 13.5.sp,
@@ -756,14 +763,21 @@ private fun SalesHistoryList(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 20.dp)
             ) {
-                items(filteredOrders, key = { it.id }) { order ->
+                items(
+                    items = filteredOrders,
+                    key = { it.id },
+                    contentType = { "pos_order" }
+                ) { order ->
                     val isCancelled = order.paymentStatus == PosPaymentStatus.CANCELLED
-                    val dateFormat = SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault())
+                    val formattedDate = remember(order.createdAt) {
+                        val fmt = POS_HISTORY_DATE_FORMAT.get() ?: SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault())
+                        fmt.format(Date(order.createdAt))
+                    }
                     val (methodIcon, methodColor) = when (order.paymentMethod) {
                         PosPaymentMethod.ABA_KHQR -> Icons.Default.QrCode2 to Color(0xFF004F71)
                         PosPaymentMethod.CASH -> Icons.Outlined.Payments to Color(0xFF10B981)
                         PosPaymentMethod.CARD -> Icons.Outlined.CreditCard to Color(0xFF6366F1)
-                        PosPaymentMethod.SPLIT -> Icons.Outlined.CallSplit to NawanoPrimary200
+                        PosPaymentMethod.SPLIT -> Icons.Outlined.CallSplit to AppPrimary
                         else -> Icons.Outlined.LocalShipping to Color(0xFFF59E0B)
                     }
 
@@ -772,7 +786,7 @@ private fun SalesHistoryList(
                         shape = RoundedCornerShape(18.dp),
                         color = cardBg,
                         border = BorderStroke(1.dp, if (isCancelled) Color(0xFFEF4444).copy(alpha = 0.3f) else cardBorder),
-                        shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
+                        shadowElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -816,7 +830,7 @@ private fun SalesHistoryList(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(dateFormat.format(Date(order.createdAt)), fontSize = 10.5.sp, color = textSecondary.copy(alpha = 0.75f))
+                                Text(formattedDate, fontSize = 10.5.sp, color = textSecondary.copy(alpha = 0.75f))
                             }
 
                             Spacer(Modifier.width(8.dp))
@@ -826,7 +840,7 @@ private fun SalesHistoryList(
                                     text = CurrencyFormatter.format(order.totalAmountUsd, currency, exchangeRate),
                                     fontSize = 15.5.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = if (isCancelled) textSecondary else NawanoPrimary200
+                                    color = if (isCancelled) textSecondary else AppPrimary
                                 )
                                 Text(
                                     text = order.paymentMethod.name.replace('_', ' '),
@@ -853,9 +867,9 @@ private fun ParkedCartsList(
     onDelete: (String) -> Unit
 ) {
     val cardBg = if (isDarkTheme) Color(0xFF161A2B) else Color.White
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     if (parkedCarts.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -872,14 +886,21 @@ private fun ParkedCartsList(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 20.dp)
         ) {
-            items(parkedCarts, key = { it.id }) { cart ->
-                val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(cart.createdAt))
+            items(
+                items = parkedCarts,
+                key = { it.id },
+                contentType = { "parked_cart" }
+            ) { cart ->
+                val timeStr = remember(cart.createdAt) {
+                    val fmt = POS_PARKED_TIME_FORMAT.get() ?: SimpleDateFormat("hh:mm a", Locale.getDefault())
+                    fmt.format(Date(cart.createdAt))
+                }
 
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = cardBg,
                     border = BorderStroke(1.dp, cardBorder),
-                    shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
+                    shadowElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -909,7 +930,7 @@ private fun ParkedCartsList(
                                 text = CurrencyFormatter.format(cart.totalAmountUsd, currency, exchangeRate),
                                 fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Black,
-                                color = NawanoPrimary200
+                                color = AppPrimary
                             )
                         }
 
@@ -934,7 +955,7 @@ private fun ParkedCartsList(
                             Button(
                                 onClick = { onResume(cart) },
                                 shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+                                colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                                 modifier = Modifier.height(34.dp)
                             ) {
@@ -1000,7 +1021,7 @@ private fun OrderDetailsView(
                     }
                     Text("Created: ${dateFormat.format(Date(order.createdAt))}", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (order.splitDetails.isNotBlank()) {
-                        Text("Split Breakdown: ${order.splitDetails}", fontSize = 12.sp, color = NawanoPrimary200, fontWeight = FontWeight.Medium)
+                        Text("Split Breakdown: ${order.splitDetails}", fontSize = 12.sp, color = AppPrimary, fontWeight = FontWeight.Medium)
                     }
                     if (isCancelled && order.cancelReason.isNotBlank()) {
                         Text("Void Reason: ${order.cancelReason}", fontSize = 12.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
@@ -1059,7 +1080,7 @@ private fun OrderDetailsView(
                     if (order.taxAmountUsd > 0.0) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("VAT (10%)", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("+${CurrencyFormatter.format(order.taxAmountUsd, currency, exchangeRate)}", fontSize = 12.5.sp, color = NawanoPrimary200, fontWeight = FontWeight.Bold)
+                            Text("+${CurrencyFormatter.format(order.taxAmountUsd, currency, exchangeRate)}", fontSize = 12.5.sp, color = AppPrimary, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -1067,7 +1088,7 @@ private fun OrderDetailsView(
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Grand Total", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text(CurrencyFormatter.format(order.totalAmountUsd, currency, exchangeRate), fontSize = 17.sp, fontWeight = FontWeight.Black, color = NawanoPrimary200)
+                        Text(CurrencyFormatter.format(order.totalAmountUsd, currency, exchangeRate), fontSize = 17.sp, fontWeight = FontWeight.Black, color = AppPrimary)
                     }
 
                     if (order.refundedAmountUsd > 0.0) {

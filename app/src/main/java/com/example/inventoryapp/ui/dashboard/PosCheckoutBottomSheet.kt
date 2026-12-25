@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,7 +54,9 @@ import com.example.inventoryapp.data.remote.payway.PayWayQrResult
 import com.example.inventoryapp.ui.theme.*
 import com.example.inventoryapp.util.AppCurrency
 import com.example.inventoryapp.util.CurrencyFormatter
+import com.example.inventoryapp.util.GeneratedCodeImage
 import com.example.inventoryapp.util.ProductImageHelper
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -85,6 +88,8 @@ fun PosCheckoutBottomSheet(
     paywayMerchantId: String = "ec000002",
     paywayApiKey: String = "",
     paywayIsSandbox: Boolean = true,
+    paymentQrUri: String = "",
+    paymentQrLabel: String = "POS STORE",
     onDismiss: () -> Unit,
     onConfirmSale: (
         paymentMethod: PosPaymentMethod,
@@ -123,19 +128,29 @@ fun PosCheckoutBottomSheet(
     var dueDaysOption by remember { mutableIntStateOf(14) }
     var note by remember { mutableStateOf("") }
 
-    // Tax & Discount Engine Calculations
+    // Tax & Discount Engine Calculations (Per-Item + Bill-Level)
     val computedSubtotalUsd = if (cartItems.isNotEmpty()) {
         cartItems.sumOf { it.first.sellingPrice * it.second }
     } else {
         totalAmountUsd
     }
 
+    var itemDiscounts by remember { mutableStateOf<Map<String, LineItemDiscount>>(emptyMap()) }
+    var isPerItemDiscountMode by remember { mutableStateOf(false) }
     var discountType by remember { mutableStateOf("NONE") } // "NONE", "PERCENT_5", "PERCENT_10", "PERCENT_15", "PERCENT_20", "PERCENT_CUSTOM", "FIXED"
     var customDiscountValueText by remember { mutableStateOf("") }
     var isVatEnabled by remember { mutableStateOf(false) }
 
-    val discountAmountUsd = remember(computedSubtotalUsd, discountType, customDiscountValueText) {
-        when (discountType) {
+    val itemDiscountsTotalUsd = remember(cartItems, itemDiscounts, isPerItemDiscountMode) {
+        if (!isPerItemDiscountMode) 0.0
+        else cartItems.sumOf { (prod, qty) ->
+            itemDiscounts[prod.id]?.computeUsd(prod.sellingPrice * qty) ?: 0.0
+        }
+    }
+
+    val billDiscountAmountUsd = remember(computedSubtotalUsd, discountType, customDiscountValueText, isPerItemDiscountMode) {
+        if (isPerItemDiscountMode) 0.0
+        else when (discountType) {
             "PERCENT_5" -> computedSubtotalUsd * 0.05
             "PERCENT_10" -> computedSubtotalUsd * 0.10
             "PERCENT_15" -> computedSubtotalUsd * 0.15
@@ -152,7 +167,16 @@ fun PosCheckoutBottomSheet(
         }
     }
 
-    val discountValue = when (discountType) {
+    val discountAmountUsd = (if (isPerItemDiscountMode) itemDiscountsTotalUsd else billDiscountAmountUsd)
+        .coerceAtMost(computedSubtotalUsd)
+
+    val effectiveDiscountType = if (isPerItemDiscountMode) {
+        if (itemDiscountsTotalUsd > 0.0) "ITEM" else "NONE"
+    } else discountType
+
+    val discountValue = if (isPerItemDiscountMode) {
+        itemDiscountsTotalUsd
+    } else when (discountType) {
         "PERCENT_5" -> 5.0
         "PERCENT_10" -> 10.0
         "PERCENT_15" -> 15.0
@@ -341,8 +365,8 @@ fun PosCheckoutBottomSheet(
                 // Total Pill
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = NawanoPrimary200.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.35f))
+                    color = AppPrimary.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, AppPrimary.copy(alpha = 0.35f))
                 ) {
                     Box(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -352,7 +376,7 @@ fun PosCheckoutBottomSheet(
                             text = CurrencyFormatter.format(finalTotalUsd, currency, exchangeRate),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NawanoPrimary200
+                            color = AppPrimary
                         )
                     }
                 }
@@ -381,6 +405,24 @@ fun PosCheckoutBottomSheet(
                     PosCheckoutStep.ITEM_SUMMARY -> {
                         ItemSummaryView(
                             cartItems = cartItems,
+                            isPerItemDiscountMode = isPerItemDiscountMode,
+                            onDiscountModeChange = { perItem ->
+                                isPerItemDiscountMode = perItem
+                                if (perItem) {
+                                    discountType = "NONE"
+                                    customDiscountValueText = ""
+                                } else {
+                                    itemDiscounts = emptyMap()
+                                }
+                            },
+                            itemDiscounts = itemDiscounts,
+                            onItemDiscountChange = { productId, discount ->
+                                itemDiscounts = if (discount == null || discount.valueText.isBlank()) {
+                                    itemDiscounts - productId
+                                } else {
+                                    itemDiscounts + (productId to discount)
+                                }
+                            },
                             subtotalUsd = computedSubtotalUsd,
                             discountType = discountType,
                             onDiscountTypeChange = { discountType = it },
@@ -426,10 +468,8 @@ fun PosCheckoutBottomSheet(
                                     totalAmountUsd = finalTotalUsd,
                                     currency = currency,
                                     exchangeRate = exchangeRate,
-                                    merchantId = paywayMerchantId,
-                                    apiKey = paywayApiKey,
-                                    isSandbox = paywayIsSandbox,
-                                    itemsSummary = itemsSummary,
+                                    paymentQrUri = paymentQrUri,
+                                    paymentQrLabel = paymentQrLabel,
                                     isProcessing = isProcessing,
                                     onConfirmPaid = {
                                         if (!isProcessing) {
@@ -441,7 +481,7 @@ fun PosCheckoutBottomSheet(
                                                 null,
                                                 note,
                                                 computedSubtotalUsd,
-                                                discountType,
+                                                effectiveDiscountType,
                                                 discountValue,
                                                 discountAmountUsd,
                                                 taxRate,
@@ -468,7 +508,7 @@ fun PosCheckoutBottomSheet(
                                                 null,
                                                 note,
                                                 computedSubtotalUsd,
-                                                discountType,
+                                                effectiveDiscountType,
                                                 discountValue,
                                                 discountAmountUsd,
                                                 taxRate,
@@ -495,7 +535,7 @@ fun PosCheckoutBottomSheet(
                                                 null,
                                                 note,
                                                 computedSubtotalUsd,
-                                                discountType,
+                                                effectiveDiscountType,
                                                 discountValue,
                                                 discountAmountUsd,
                                                 taxRate,
@@ -522,7 +562,7 @@ fun PosCheckoutBottomSheet(
                                                 null,
                                                 note,
                                                 computedSubtotalUsd,
-                                                discountType,
+                                                effectiveDiscountType,
                                                 discountValue,
                                                 discountAmountUsd,
                                                 taxRate,
@@ -551,7 +591,7 @@ fun PosCheckoutBottomSheet(
                                                 null,
                                                 note,
                                                 computedSubtotalUsd,
-                                                discountType,
+                                                effectiveDiscountType,
                                                 discountValue,
                                                 discountAmountUsd,
                                                 taxRate,
@@ -587,7 +627,7 @@ fun PosCheckoutBottomSheet(
                                                 dueTimestamp,
                                                 note,
                                                 computedSubtotalUsd,
-                                                discountType,
+                                                effectiveDiscountType,
                                                 discountValue,
                                                 discountAmountUsd,
                                                 taxRate,
@@ -614,7 +654,7 @@ fun PosCheckoutBottomSheet(
                                                 null,
                                                 note,
                                                 computedSubtotalUsd,
-                                                discountType,
+                                                effectiveDiscountType,
                                                 discountValue,
                                                 discountAmountUsd,
                                                 taxRate,
@@ -646,9 +686,32 @@ fun PosCheckoutBottomSheet(
  * Displays all cart items with images, unit prices, quantity steppers, and line totals.
  * Includes prominent CTA to confirm summary and advance to payment selection.
  */
+private data class LineItemDiscount(
+    val isPercent: Boolean = true,
+    val valueText: String = ""
+) {
+    fun computeUsd(lineSubtotal: Double): Double {
+        val v = valueText.toDoubleOrNull() ?: return 0.0
+        if (v <= 0.0 || lineSubtotal <= 0.0) return 0.0
+        return if (isPercent) lineSubtotal * (v.coerceIn(0.0, 100.0) / 100.0)
+        else v.coerceIn(0.0, lineSubtotal)
+    }
+
+    fun shortLabel(): String {
+        val v = valueText.toDoubleOrNull() ?: return ""
+        if (v <= 0.0) return ""
+        val numStr = if (v % 1.0 == 0.0) v.toInt().toString() else String.format(Locale.US, "%.2f", v)
+        return if (isPercent) "-$numStr%" else "-$$numStr"
+    }
+}
+
 @Composable
 private fun ItemSummaryView(
     cartItems: List<Pair<ProductEntity, Int>>,
+    isPerItemDiscountMode: Boolean,
+    onDiscountModeChange: (Boolean) -> Unit,
+    itemDiscounts: Map<String, LineItemDiscount>,
+    onItemDiscountChange: (String, LineItemDiscount?) -> Unit,
     subtotalUsd: Double,
     discountType: String,
     onDiscountTypeChange: (String) -> Unit,
@@ -665,6 +728,7 @@ private fun ItemSummaryView(
     onProceedToPayment: () -> Unit
 ) {
     val totalPieces = cartItems.sumOf { it.second }
+    var expandedDiscountItemId by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -712,117 +776,263 @@ private fun ItemSummaryView(
                 )
 
                 cartItems.forEach { (product, qty) ->
-                    val lineTotalUsd = product.sellingPrice * qty
+                    val rawLineTotalUsd = product.sellingPrice * qty
+                    val itemDisc = if (isPerItemDiscountMode) itemDiscounts[product.id] else null
+                    val itemDiscUsd = itemDisc?.computeUsd(rawLineTotalUsd) ?: 0.0
+                    val lineTotalUsd = (rawLineTotalUsd - itemDiscUsd).coerceAtLeast(0.0)
+                    val isDiscExpanded = isPerItemDiscountMode && expandedDiscountItemId == product.id
 
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDiscExpanded || itemDiscUsd > 0.0) M3PrimaryPurple.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Product Image
-                            val imageModel = remember(product.sku, product.name, product.category, product.imageUri) {
-                                ProductImageHelper.getProductImageModel(
-                                    sku = product.sku,
-                                    name = product.name,
-                                    category = product.category,
-                                    imageUri = product.imageUri
-                                )
-                            }
-                            AsyncImage(
-                                model = imageModel,
-                                contentDescription = product.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(50.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                            )
-
-                            Spacer(Modifier.width(12.dp))
-
-                            // Name & Unit Price
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = product.name,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = "${CurrencyFormatter.format(product.sellingPrice, currency, exchangeRate)} / ${product.unit.ifBlank { "unit" }}",
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            // Stepper Controls
+                        Column {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                // Product Image
+                                val imageModel = remember(product.sku, product.name, product.category, product.imageUri) {
+                                    ProductImageHelper.getProductImageModel(
+                                        sku = product.sku,
+                                        name = product.name,
+                                        category = product.category,
+                                        imageUri = product.imageUri
+                                    )
+                                }
+                                AsyncImage(
+                                    model = imageModel,
+                                    contentDescription = product.name,
+                                    contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(28.dp)
-                                        .clickable { onUpdateQuantity(product, qty - 1) }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = if (qty == 1) Icons.Default.DeleteOutline else Icons.Default.Remove,
-                                            contentDescription = "Reduce",
-                                            tint = if (qty == 1) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(15.dp)
-                                        )
+                                        .size(50.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+
+                                Spacer(Modifier.width(12.dp))
+
+                                // Name, Unit Price & Per-Item Discount Chip
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = product.name,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "${CurrencyFormatter.format(product.sellingPrice, currency, exchangeRate)} / ${product.unit.ifBlank { "unit" }}",
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (isPerItemDiscountMode) {
+                                        Spacer(Modifier.height(4.dp))
+                                        val discBadgeLabel = itemDisc?.shortLabel().orEmpty().ifBlank { "Add discount" }
+                                        Surface(
+                                            onClick = {
+                                                expandedDiscountItemId = if (isDiscExpanded) null else product.id
+                                            },
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (itemDiscUsd > 0.0) M3StatusDoneBg else M3TonalBlueSurface
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.LocalOffer,
+                                                    contentDescription = null,
+                                                    tint = if (itemDiscUsd > 0.0) M3StatusDoneFg else M3PrimaryPurple,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Text(
+                                                    text = discBadgeLabel,
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (itemDiscUsd > 0.0) M3StatusDoneFg else M3PrimaryPurple
+                                                )
+                                            }
+                                        }
                                     }
                                 }
 
-                                Text(
-                                    text = "$qty",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp)
-                                )
-
-                                Surface(
-                                    shape = CircleShape,
-                                    color = NawanoPrimary200.copy(alpha = if (qty < product.quantity) 1f else 0.4f),
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clickable(enabled = qty < product.quantity) {
-                                            onUpdateQuantity(product, qty + 1)
-                                        }
+                                // Stepper Controls
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Add,
-                                            contentDescription = "Increase",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(15.dp)
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clickable { onUpdateQuantity(product, qty - 1) }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (qty == 1) Icons.Default.DeleteOutline else Icons.Default.Remove,
+                                                contentDescription = "Reduce",
+                                                tint = if (qty == 1) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        text = "$qty",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp)
+                                    )
+
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = AppPrimary.copy(alpha = if (qty < product.quantity) 1f else 0.4f),
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clickable(enabled = qty < product.quantity) {
+                                                onUpdateQuantity(product, qty + 1)
+                                            }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.Add,
+                                                contentDescription = "Increase",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(Modifier.width(10.dp))
+
+                                // Line Total (shows original struck through when item discount applied)
+                                Column(horizontalAlignment = Alignment.End) {
+                                    if (itemDiscUsd > 0.0) {
+                                        Text(
+                                            text = CurrencyFormatter.format(rawLineTotalUsd, currency, exchangeRate),
+                                            fontSize = 10.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textDecoration = TextDecoration.LineThrough
                                         )
                                     }
+                                    Text(
+                                        text = CurrencyFormatter.format(lineTotalUsd, currency, exchangeRate),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (itemDiscUsd > 0.0) M3StatusDoneFg else AppPrimary
+                                    )
                                 }
                             }
 
-                            Spacer(Modifier.width(12.dp))
+                            // Expandable Inline Per-Item Discount Editor
+                            AnimatedVisibility(visible = isDiscExpanded) {
+                                val current = itemDisc ?: LineItemDiscount()
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(MaterialTheme.colorScheme.surface)
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        // % | $ Toggle
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = M3TonalBlueSurface
+                                        ) {
+                                            Row(modifier = Modifier.padding(2.dp)) {
+                                                listOf(true to "%", false to "$").forEach { (pctMode, sym) ->
+                                                    val active = current.isPercent == pctMode
+                                                    Surface(
+                                                        onClick = {
+                                                            onItemDiscountChange(product.id, current.copy(isPercent = pctMode))
+                                                        },
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        color = if (active) M3PrimaryPurple else Color.Transparent
+                                                    ) {
+                                                        Text(
+                                                            text = sym,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (active) Color.White else M3PrimaryPurple,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
 
-                            // Line Total
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = CurrencyFormatter.format(lineTotalUsd, currency, exchangeRate),
-                                    fontSize = 14.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NawanoPrimary200
-                                )
+                                        OutlinedTextField(
+                                            value = current.valueText,
+                                            onValueChange = { txt ->
+                                                val clean = txt.filter { it.isDigit() || it == '.' }
+                                                onItemDiscountChange(product.id, current.copy(valueText = clean))
+                                            },
+                                            placeholder = {
+                                                Text(
+                                                    if (current.isPercent) "0%" else "$0.00",
+                                                    fontSize = 12.5.sp
+                                                )
+                                            },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        if (current.valueText.isNotBlank()) {
+                                            TextButton(
+                                                onClick = { onItemDiscountChange(product.id, null) },
+                                                contentPadding = PaddingValues(horizontal = 8.dp)
+                                            ) {
+                                                Text("Clear", fontSize = 12.sp, color = M3StatusErrorFg, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+
+                                    // Quick Preset Chips
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("5", "10", "20").forEach { preset ->
+                                            val active = current.isPercent && current.valueText == preset
+                                            Surface(
+                                                onClick = {
+                                                    onItemDiscountChange(
+                                                        product.id,
+                                                        LineItemDiscount(isPercent = true, valueText = preset)
+                                                    )
+                                                },
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = if (active) M3PrimaryPurple else M3TonalBlueSurface
+                                            ) {
+                                                Text(
+                                                    text = "$preset%",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (active) Color.White else M3PrimaryPurple,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -834,7 +1044,7 @@ private fun ItemSummaryView(
                 // TAX & DISCOUNT ENGINE
                 // -----------------------------------------------------------
 
-                // 1. Discount Selector Card
+                // 1. Unified Discount Card (Whole Bill | Per Item toggle — one discount at a time)
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
@@ -851,28 +1061,28 @@ private fun ItemSummaryView(
                                 Icon(
                                     imageVector = Icons.Outlined.LocalOffer,
                                     contentDescription = null,
-                                    tint = NawanoPrimary200,
+                                    tint = AppPrimary,
                                     modifier = Modifier.size(17.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "DISCOUNT & PROMOTION",
+                                    text = "DISCOUNT",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = NawanoPrimary200,
+                                    color = AppPrimary,
                                     letterSpacing = 0.8.sp
                                 )
                             }
                             if (discountAmountUsd > 0.0) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFF10B981).copy(alpha = 0.15f)
+                                    color = M3StatusDoneBg
                                 ) {
                                     Text(
                                         text = "-${CurrencyFormatter.format(discountAmountUsd, currency, exchangeRate)}",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF059669),
+                                        color = M3StatusDoneFg,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
@@ -881,64 +1091,107 @@ private fun ItemSummaryView(
 
                         Spacer(Modifier.height(8.dp))
 
-                        // Preset chips row
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        // Mode Toggle: Whole Bill | Per Item
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = M3TonalBlueSurface,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            val discountPresets = listOf(
-                                "NONE" to "None",
-                                "PERCENT_5" to "5%",
-                                "PERCENT_10" to "10%",
-                                "PERCENT_15" to "15%",
-                                "PERCENT_20" to "20%",
-                                "PERCENT_CUSTOM" to "Custom %",
-                                "FIXED" to "Flat $"
-                            )
-
-                            discountPresets.forEach { (typeKey, label) ->
-                                val isSelected = discountType == typeKey
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (isSelected) NawanoPrimary200 else MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isSelected) NawanoPrimary200 else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-                                    ),
-                                    modifier = Modifier.clickable { onDiscountTypeChange(typeKey) }
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
+                            Row(modifier = Modifier.padding(3.dp)) {
+                                listOf(false to "Whole Bill", true to "Per Item").forEach { (perItem, label) ->
+                                    val selected = isPerItemDiscountMode == perItem
+                                    Surface(
+                                        onClick = {
+                                            onDiscountModeChange(perItem)
+                                            expandedDiscountItemId = null
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (selected) M3PrimaryPurple else Color.Transparent,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (selected) Color.White else M3PrimaryPurple
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        // Custom discount input when Custom % or Fixed $ is selected
-                        if (discountType == "PERCENT_CUSTOM" || discountType == "FIXED") {
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = customDiscountText,
-                                onValueChange = { onCustomDiscountTextChange(it.filter { c -> c.isDigit() || c == '.' }) },
-                                label = { Text(if (discountType == "PERCENT_CUSTOM") "Enter Discount Percentage (%)" else "Enter Discount Amount ($)") },
-                                leadingIcon = {
-                                    Text(
-                                        text = if (discountType == "PERCENT_CUSTOM") "%" else "$",
-                                        fontWeight = FontWeight.Bold,
-                                        color = NawanoPrimary200
-                                    )
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
+                        Spacer(Modifier.height(8.dp))
+
+                        if (isPerItemDiscountMode) {
+                            Text(
+                                text = "Tap 'Add discount' on any item above to apply % or $ off.",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        } else {
+                            // Preset chips row for Whole Bill discount
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val discountPresets = listOf(
+                                    "NONE" to "None",
+                                    "PERCENT_5" to "5%",
+                                    "PERCENT_10" to "10%",
+                                    "PERCENT_15" to "15%",
+                                    "PERCENT_20" to "20%",
+                                    "PERCENT_CUSTOM" to "Custom %",
+                                    "FIXED" to "Flat $"
+                                )
+
+                                discountPresets.forEach { (typeKey, label) ->
+                                    val isSelected = discountType == typeKey
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isSelected) AppPrimary else MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isSelected) AppPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                        ),
+                                        modifier = Modifier.clickable { onDiscountTypeChange(typeKey) }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (discountType == "PERCENT_CUSTOM" || discountType == "FIXED") {
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = customDiscountText,
+                                    onValueChange = { onCustomDiscountTextChange(it.filter { c -> c.isDigit() || c == '.' }) },
+                                    label = { Text(if (discountType == "PERCENT_CUSTOM") "Enter Discount Percentage (%)" else "Enter Discount Amount ($)") },
+                                    leadingIcon = {
+                                        Text(
+                                            text = if (discountType == "PERCENT_CUSTOM") "%" else "$",
+                                            fontWeight = FontWeight.Bold,
+                                            color = AppPrimary
+                                        )
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }
@@ -963,14 +1216,14 @@ private fun ItemSummaryView(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = NawanoPrimary200.copy(alpha = 0.12f),
+                                color = AppPrimary.copy(alpha = 0.12f),
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Outlined.ReceiptLong,
                                         contentDescription = null,
-                                        tint = NawanoPrimary200,
+                                        tint = AppPrimary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -987,7 +1240,7 @@ private fun ItemSummaryView(
                                     text = if (isVatEnabled) "+${CurrencyFormatter.format(taxAmountUsd, currency, exchangeRate)} tax added"
                                            else "Standard Value Added Tax",
                                     fontSize = 11.sp,
-                                    color = if (isVatEnabled) NawanoPrimary200 else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (isVatEnabled) AppPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -997,7 +1250,7 @@ private fun ItemSummaryView(
                             onCheckedChange = onToggleVat,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
-                                checkedTrackColor = NawanoPrimary200
+                                checkedTrackColor = AppPrimary
                             )
                         )
                     }
@@ -1063,7 +1316,7 @@ private fun ItemSummaryView(
                                     text = "+${CurrencyFormatter.format(taxAmountUsd, currency, exchangeRate)}",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = NawanoPrimary200
+                                    color = AppPrimary
                                 )
                             }
                         }
@@ -1108,7 +1361,7 @@ private fun ItemSummaryView(
                                 text = CurrencyFormatter.format(finalTotalUsd, currency, exchangeRate),
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.Black,
-                                color = NawanoPrimary200
+                                color = AppPrimary
                             )
                         }
                     }
@@ -1126,7 +1379,7 @@ private fun ItemSummaryView(
                     onClick = onProceedToPayment,
                     enabled = cartItems.isNotEmpty(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+                    colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -1285,7 +1538,7 @@ private fun PaymentSelectionView(
                     text = CurrencyFormatter.format(totalAmountUsd, currency, exchangeRate),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NawanoPrimary200
+                    color = AppPrimary
                 )
             }
         }
@@ -1358,13 +1611,13 @@ private fun SplitPaymentView(
                     }
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isFullyPaid) Color(0xFF10B981).copy(alpha = 0.15f) else NawanoPrimary200.copy(alpha = 0.15f)
+                        color = if (isFullyPaid) Color(0xFF10B981).copy(alpha = 0.15f) else AppPrimary.copy(alpha = 0.15f)
                     ) {
                         Text(
                             text = if (isFullyPaid) "FULLY TENDERED" else "PARTIALLY PAID",
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isFullyPaid) Color(0xFF059669) else NawanoPrimary200,
+                            color = if (isFullyPaid) Color(0xFF059669) else AppPrimary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
@@ -1380,7 +1633,7 @@ private fun SplitPaymentView(
                         .fillMaxWidth()
                         .height(8.dp)
                         .clip(RoundedCornerShape(4.dp)),
-                    color = if (isFullyPaid) Color(0xFF10B981) else NawanoPrimary200,
+                    color = if (isFullyPaid) Color(0xFF10B981) else AppPrimary,
                     trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                 )
 
@@ -1439,7 +1692,7 @@ private fun SplitPaymentView(
                                     PosPaymentMethod.CARD -> Color(0xFF0E5268)
                                     PosPaymentMethod.ALIPAY -> Color(0xFF1677FF)
                                     PosPaymentMethod.WECHAT -> Color(0xFF07C160)
-                                    else -> NawanoPrimary200
+                                    else -> AppPrimary
                                 },
                                 modifier = Modifier.size(28.dp)
                             ) {
@@ -1494,7 +1747,7 @@ private fun SplitPaymentView(
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-                border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.25f)),
+                border = BorderStroke(1.dp, AppPrimary.copy(alpha = 0.25f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -1505,7 +1758,7 @@ private fun SplitPaymentView(
                         text = "ADD SPLIT TENDER",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NawanoPrimary200,
+                        color = AppPrimary,
                         letterSpacing = 0.8.sp
                     )
 
@@ -1527,10 +1780,10 @@ private fun SplitPaymentView(
                             val isSelected = selectedMethodForNewTender == m
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) NawanoPrimary200 else MaterialTheme.colorScheme.surface,
+                                color = if (isSelected) AppPrimary else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isSelected) NawanoPrimary200 else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                    if (isSelected) AppPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
                                 ),
                                 modifier = Modifier.clickable { selectedMethodForNewTender = m }
                             ) {
@@ -1550,7 +1803,7 @@ private fun SplitPaymentView(
                         value = tenderAmountInput,
                         onValueChange = { tenderAmountInput = it.filter { c -> c.isDigit() || c == '.' } },
                         label = { Text("Tender Amount ($)") },
-                        leadingIcon = { Text("$", fontWeight = FontWeight.Bold, color = NawanoPrimary200) },
+                        leadingIcon = { Text("$", fontWeight = FontWeight.Bold, color = AppPrimary) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
@@ -1566,7 +1819,7 @@ private fun SplitPaymentView(
                         },
                         enabled = inputVal > 0.0 && remainingDueUsd > 0.0,
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+                        colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp)
@@ -1629,139 +1882,35 @@ private fun AbaKhqrPaymentView(
     totalAmountUsd: Double,
     currency: AppCurrency = AppCurrency.USD,
     exchangeRate: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE,
-    merchantId: String = "ec000002",
-    apiKey: String = "",
-    isSandbox: Boolean = true,
-    itemsSummary: String = "Nawano POS Order",
+    paymentQrUri: String = "",
+    paymentQrLabel: String = "POS STORE",
     isProcessing: Boolean,
     onConfirmPaid: () -> Unit
 ) {
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-
-    var qrResult by remember { mutableStateOf<PayWayQrResult?>(null) }
-    var isLoadingQr by remember { mutableStateOf(true) }
-    var secondsRemaining by remember { mutableIntStateOf(180) } // 3 minutes
-    var isCheckingStatus by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
-    var isPaymentApproved by remember { mutableStateOf(false) }
-
-    fun loadQr() {
-        isLoadingQr = true
-        statusMessage = null
-        secondsRemaining = 180
-        coroutineScope.launch {
-            val amount = if (currency == AppCurrency.KHR) {
-                CurrencyFormatter.toKhr(totalAmountUsd, exchangeRate).toDouble()
-            } else {
-                totalAmountUsd
-            }
-            val res = AbaPaywayService.generateKhqr(
-                merchantId = merchantId,
-                apiKey = apiKey,
-                isSandbox = isSandbox,
-                amount = amount,
-                currency = currency.name,
-                itemsSummary = itemsSummary.ifBlank { "POS Cart Order" }
-            )
-            qrResult = res
-            isLoadingQr = false
-        }
-    }
-
-    LaunchedEffect(totalAmountUsd, currency, merchantId, isSandbox) {
-        loadQr()
-    }
-
-    // Countdown Timer
-    LaunchedEffect(isLoadingQr, secondsRemaining) {
-        if (!isLoadingQr && secondsRemaining > 0 && !isPaymentApproved) {
-            delay(1000)
-            secondsRemaining -= 1
-        }
-    }
-
-    // Automated Polling every 4 seconds if API key is present
-    LaunchedEffect(qrResult?.tranId, apiKey, isPaymentApproved) {
-        val tranId = qrResult?.tranId
-        if (apiKey.isNotBlank() && tranId != null && !isPaymentApproved) {
-            while (secondsRemaining > 0 && !isPaymentApproved) {
-                delay(4000)
-                val check = AbaPaywayService.checkTransaction(merchantId, apiKey, isSandbox, tranId)
-                if (check.isApproved) {
-                    isPaymentApproved = true
-                    statusMessage = "Payment Approved! Completing sale..."
-                    delay(1200)
-                    onConfirmPaid()
-                    break
-                }
-            }
-        }
-    }
-
-    val qrBitmap = remember(qrResult?.qrImageBase64) {
-        decodeBase64ToBitmap(qrResult?.qrImageBase64)
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Mode indicator pill
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(bottom = 8.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isSandbox) NawanoPrimary200.copy(alpha = 0.15f) else Color(0xFF10B981).copy(alpha = 0.15f)
-            ) {
-                Text(
-                    text = if (isSandbox) "ABA PAYWAY SANDBOX" else "ABA PAYWAY LIVE",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (isSandbox) NawanoPrimary200 else Color(0xFF10B981),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
-            if (qrResult?.isLiveApi == true) {
-                Spacer(Modifier.width(6.dp))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF10B981).copy(alpha = 0.15f)
-                ) {
-                    Text(
-                        text = "● CONNECTED",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF10B981),
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                    )
-                }
-            }
-        }
-
-        // KHQR Authentic Card
+        // Simple KHQR Card showing the shop's uploaded QR image
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = Color.White,
-            shadowElevation = 4.dp,
-            modifier = Modifier.width(260.dp)
+            shadowElevation = 2.dp,
+            border = BorderStroke(1.dp, M3CardBorder),
+            modifier = Modifier.width(280.dp)
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // KHQR Red Header
                 Surface(
                     color = Color(0xFFE11D48),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -1775,202 +1924,112 @@ private fun AbaKhqrPaymentView(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "NAWANO POS",
-                    fontSize = 11.sp,
+                    text = paymentQrLabel.ifBlank { "POS STORE" },
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1E293B)
+                    color = M3TextPrimary
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = CurrencyFormatter.format(totalAmountUsd, currency, exchangeRate),
-                    fontSize = 16.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Black,
-                    color = Color(0xFF0F172A)
+                    color = M3TextPrimary
                 )
                 val equiv = CurrencyFormatter.formatEquivalentOnly(totalAmountUsd, currency, exchangeRate)
                 if (equiv.isNotBlank()) {
                     Text(
                         text = "≈ $equiv",
-                        fontSize = 11.sp,
-                        color = Color(0xFF64748B),
+                        fontSize = 12.sp,
+                        color = M3TextMuted,
                         fontWeight = FontWeight.Medium
                     )
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
 
-                // QR Graphic Display
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFF0F172A),
-                    modifier = Modifier.size(150.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, M3CardBorder),
+                    modifier = Modifier.size(216.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (isLoadingQr) {
-                            CircularProgressIndicator(color = NawanoPrimary200, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
-                        } else if (qrBitmap != null) {
-                            Image(
-                                bitmap = qrBitmap,
-                                contentDescription = "ABA KHQR Code",
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(6.dp),
-                                contentScale = ContentScale.Fit
-                            )
-                        } else {
-                            // Standard high-contrast vector KHQR representation
-                            Icon(
-                                imageVector = Icons.Default.QrCode2,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(130.dp)
-                            )
-                            // Center ABA Bank emblem
-                            Surface(
-                                shape = CircleShape,
-                                color = Color(0xFF005B82),
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("ABA", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                qrResult?.tranId?.let { id ->
-                    Text(
-                        text = "Ref: #$id",
-                        fontSize = 9.sp,
-                        fontFamily = FontFamily.Monospace,
-                        color = Color(0xFF94A3B8)
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                val minutes = secondsRemaining / 60
-                val seconds = secondsRemaining % 60
-                val timeStr = String.format(Locale.US, "%02d:%02d", minutes, seconds)
-                Text(
-                    text = if (secondsRemaining > 0) "Expires in $timeStr" else "Expired",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (secondsRemaining > 30) Color(0xFFE11D48) else Color(0xFFDC2626),
-                    modifier = Modifier.padding(bottom = 10.dp)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Open in ABA Mobile Button (App-to-App Deeplink)
-        qrResult?.deeplink?.let { dl ->
-            OutlinedButton(
-                onClick = {
-                    try {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(dl))
-                        context.startActivity(intent)
-                    } catch (_: Exception) {
-                        try {
-                            val storeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.ABA.Mobile"))
-                            context.startActivity(storeIntent)
-                        } catch (_: Exception) {}
-                    }
-                },
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color(0xFF005E7B).copy(alpha = 0.5f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF005E7B)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(42.dp)
-            ) {
-                Icon(Icons.Default.PhoneAndroid, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Open in ABA Mobile App", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-
-        // Status Feedback (if checking)
-        if (statusMessage != null) {
-            Text(
-                text = statusMessage ?: "",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isPaymentApproved) Color(0xFF10B981) else NawanoPrimary200,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(6.dp))
-        }
-
-        // Action Buttons Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Check status on demand
-            OutlinedButton(
-                onClick = {
-                    val tranId = qrResult?.tranId
-                    if (tranId != null && apiKey.isNotBlank()) {
-                        isCheckingStatus = true
-                        statusMessage = "Checking with ABA PayWay..."
-                        coroutineScope.launch {
-                            val check = AbaPaywayService.checkTransaction(merchantId, apiKey, isSandbox, tranId)
-                            isCheckingStatus = false
-                            if (check.isApproved) {
-                                isPaymentApproved = true
-                                statusMessage = "Payment Approved! Completing sale..."
-                                delay(1000)
-                                onConfirmPaid()
-                            } else {
-                                statusMessage = "Status: ${check.statusMessage}"
-                            }
-                        }
-                    } else if (secondsRemaining <= 0) {
-                        loadQr()
-                    } else {
-                        statusMessage = "Simulated QR active (tap Confirm to finalize)"
-                    }
-                },
-                enabled = !isCheckingStatus && !isProcessing,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .weight(0.38f)
-                    .height(48.dp)
-            ) {
-                if (isCheckingStatus) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else {
-                    Text(if (secondsRemaining <= 0) "Refresh" else "Check", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            // Confirm Paid
-            Button(
-                onClick = onConfirmPaid,
-                enabled = !isProcessing,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
-                modifier = Modifier
-                    .weight(0.62f)
-                    .height(48.dp)
-            ) {
-                if (isProcessing) {
-                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "Confirm Paid",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
+                    if (paymentQrUri.isNotBlank()) {
+                        AsyncImage(
+                            model = paymentQrUri,
+                            contentDescription = "Payment QR Code",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(8.dp)
                         )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .background(M3TonalBlueSurface, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.QrCode2,
+                                    contentDescription = null,
+                                    tint = M3PrimaryPurple,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "No payment QR set",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = M3TextPrimary
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Add your QR image in Settings → Payment QR",
+                                fontSize = 11.5.sp,
+                                color = M3TextMuted,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
+
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        // Single direct Confirm Paid button — no API verification needed
+        Button(
+            onClick = onConfirmPaid,
+            enabled = !isProcessing,
+            shape = RoundedCornerShape(999.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = M3PrimaryPurple),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+        ) {
+            if (isProcessing) {
+                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Confirm Paid",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
@@ -2733,7 +2792,7 @@ private fun CreditDebitCardPaymentView(
                     Icon(
                         imageVector = Icons.Default.Sensors,
                         contentDescription = null,
-                        tint = NawanoPrimary200,
+                        tint = AppPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                     Column {
@@ -2766,7 +2825,7 @@ private fun CreditDebitCardPaymentView(
                     },
                     enabled = !isProcessing && !isNfcSimulating,
                     shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+                    colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     if (isNfcSimulating) {
@@ -2862,7 +2921,7 @@ private fun CreditDebitCardPaymentView(
             onClick = onConfirmPaid,
             enabled = !isProcessing && (rawCardNumber.length >= 12 || isNfcSimulating),
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+            colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -2940,7 +2999,7 @@ private fun AlipayPaymentView(
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "NAWANO POS",
+                    text = "POS STORE",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF1E293B)
@@ -2961,24 +3020,29 @@ private fun AlipayPaymentView(
                 Spacer(Modifier.height(10.dp))
 
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFF0A192F),
-                    modifier = Modifier.size(150.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    modifier = Modifier.size(168.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.QrCode2,
-                            contentDescription = "Alipay QR Code",
-                            tint = Color.White,
-                            modifier = Modifier.size(130.dp)
+                        GeneratedCodeImage(
+                            content = "alipay://qr?merchant=POS_STORE&usd=${String.format(Locale.US, "%.2f", totalAmountUsd)}&cny=${String.format(Locale.US, "%.2f", cnyAmount)}",
+                            isQr = true,
+                            quietPadding = 6.dp,
+                            widthPx = 512,
+                            heightPx = 512,
+                            errorCorrection = ErrorCorrectionLevel.H,
+                            modifier = Modifier.fillMaxSize()
                         )
                         Surface(
                             shape = CircleShape,
                             color = Color(0xFF1677FF),
+                            border = BorderStroke(2.dp, Color.White),
                             modifier = Modifier.size(28.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text("支", fontSize = 14.sp, fontWeight = FontWeight.Black, color = Color.White)
+                                Text("支", fontSize = 13.sp, fontWeight = FontWeight.Black, color = Color.White)
                             }
                         }
                     }
@@ -3136,7 +3200,7 @@ private fun WeChatPaymentView(
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "NAWANO POS",
+                    text = "POS STORE",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF1E293B)
@@ -3157,20 +3221,25 @@ private fun WeChatPaymentView(
                 Spacer(Modifier.height(10.dp))
 
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFF062C18),
-                    modifier = Modifier.size(150.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    modifier = Modifier.size(168.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.QrCode2,
-                            contentDescription = "WeChat Pay QR Code",
-                            tint = Color.White,
-                            modifier = Modifier.size(130.dp)
+                        GeneratedCodeImage(
+                            content = "weixin://wxpay/bizpayurl?merchant=POS_STORE&usd=${String.format(Locale.US, "%.2f", totalAmountUsd)}&cny=${String.format(Locale.US, "%.2f", cnyAmount)}",
+                            isQr = true,
+                            quietPadding = 6.dp,
+                            widthPx = 512,
+                            heightPx = 512,
+                            errorCorrection = ErrorCorrectionLevel.H,
+                            modifier = Modifier.fillMaxSize()
                         )
                         Surface(
                             shape = CircleShape,
                             color = Color(0xFF07C160),
+                            border = BorderStroke(2.dp, Color.White),
                             modifier = Modifier.size(28.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {

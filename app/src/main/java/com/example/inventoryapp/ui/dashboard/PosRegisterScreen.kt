@@ -36,14 +36,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Size
 import com.example.inventoryapp.data.local.entity.ProductEntity
 import com.example.inventoryapp.ui.theme.*
 import com.example.inventoryapp.util.AppCurrency
 import com.example.inventoryapp.util.CurrencyFormatter
 import com.example.inventoryapp.util.ProductImageHelper
-import java.text.NumberFormat
 import java.util.Locale
+
+private val POS_CATEGORIES = listOf("All", "Beverages", "Meat", "Seafood", "Produce", "Packaging", "Other")
 
 @Composable
 private fun PosTopBarActionPill(
@@ -57,19 +64,19 @@ private fun PosTopBarActionPill(
 ) {
     val containerColor = when {
         isActive && count > 0 -> accentColor.copy(alpha = if (isDarkTheme) 0.18f else 0.12f)
-        isActive -> NawanoPrimary200.copy(alpha = if (isDarkTheme) 0.16f else 0.08f)
-        isDarkTheme -> NawanoDarkCard
-        else -> NawanoLightSurface
+        isActive -> AppPrimary.copy(alpha = if (isDarkTheme) 0.16f else 0.08f)
+        isDarkTheme -> AppDarkCard
+        else -> AppLightSurface
     }
     val borderColor = when {
         isActive && count > 0 -> accentColor.copy(alpha = 0.45f)
-        isActive -> NawanoPrimary200.copy(alpha = 0.30f)
-        isDarkTheme -> NawanoDarkOutline
-        else -> NawanoLightOutline
+        isActive -> AppPrimary.copy(alpha = 0.30f)
+        isDarkTheme -> AppDarkOutline
+        else -> AppLightOutline
     }
     val iconTint = when {
         isActive && count > 0 -> accentColor
-        isActive -> NawanoPrimary200
+        isActive -> AppPrimary
         else -> MaterialTheme.colorScheme.onSurface
     }
 
@@ -141,8 +148,6 @@ fun PosRegisterScreen(
     var selectedCategory by remember { mutableStateOf("All") }
     var selectedSubcategory by remember { mutableStateOf("All") }
 
-    val categories = listOf("All", "Beverages", "Meat", "Seafood", "Produce", "Packaging", "Other")
-
     // Dynamic subcategories based on taxonomy
     val subcategories = remember(selectedCategory) {
         if (selectedCategory == "All") {
@@ -153,8 +158,7 @@ fun PosRegisterScreen(
         }
     }
 
-    // Filter products (Prioritize mockup featured items in exact screenshot order when on All)
-    val preferredSkus = listOf("BOX-1001", "TOFU-0501", "WGY-0801", "CRB-0603")
+    // Filter products by search/category/subcategory.
     val filteredProducts = remember(products, searchQuery, selectedCategory, selectedSubcategory) {
         products.filter { product ->
             val matchesQuery = searchQuery.isBlank() ||
@@ -173,28 +177,22 @@ fun PosRegisterScreen(
             }
 
             matchesQuery && matchesCategory && matchesSubcategory
-        }.sortedWith { a, b ->
-            val idxA = preferredSkus.indexOf(a.sku)
-            val idxB = preferredSkus.indexOf(b.sku)
-            when {
-                idxA != -1 && idxB != -1 -> idxA.compareTo(idxB)
-                idxA != -1 -> -1
-                idxB != -1 -> 1
-                else -> 0
-            }
         }
     }
 
-    // Calculate Cart Totals
+    val productsById = remember(products) { products.associateBy { it.id } }
+
+    // Calculate Cart Totals (O(1) product lookup per cart entry)
     val totalCartItems = cart.values.sum()
-    val cartBottomOffset by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (isBottomBarVisible) 104.dp else 14.dp,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
-        label = "CartBottomOffset"
+    val density = LocalDensity.current
+    val bottomShiftPx = with(density) { 90.dp.toPx() }
+    val cartBottomProgress by animateFloatAsState(
+        targetValue = if (isBottomBarVisible) 0f else 1f,
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
+        label = "CartBottomShift"
     )
     val totalAmountUsd = cart.entries.sumOf { (prodId, qty) ->
-        val prod = products.find { it.id == prodId }
-        (prod?.sellingPrice ?: 0.0) * qty
+        (productsById[prodId]?.sellingPrice ?: 0.0) * qty
     }
 
     Box(
@@ -216,8 +214,8 @@ fun PosRegisterScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = if (isDarkTheme) NawanoDarkCard else Color(0xFFF1F5F9),
-                    border = BorderStroke(1.dp, if (isDarkTheme) NawanoDarkOutline else NawanoLightOutline),
+                    color = if (isDarkTheme) AppDarkCard else Color(0xFFF1F5F9),
+                    border = BorderStroke(1.dp, if (isDarkTheme) AppDarkOutline else AppLightOutline),
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp)
@@ -272,14 +270,14 @@ fun PosRegisterScreen(
                         Surface(
                             onClick = onOpenScanner,
                             shape = RoundedCornerShape(10.dp),
-                            color = NawanoPrimary200.copy(alpha = if (isDarkTheme) 0.22f else 0.10f),
+                            color = AppPrimary.copy(alpha = if (isDarkTheme) 0.22f else 0.10f),
                             modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Outlined.QrCodeScanner,
                                     contentDescription = "Scan Barcode",
-                                    tint = NawanoPrimary200,
+                                    tint = AppPrimary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -292,7 +290,7 @@ fun PosRegisterScreen(
                     icon = Icons.AutoMirrored.Outlined.ReceiptLong,
                     contentDescription = "Orders & Payment History",
                     count = totalUnpaid,
-                    accentColor = if (totalUnpaid > 0) Color(0xFFF59E0B) else NawanoPrimary200,
+                    accentColor = if (totalUnpaid > 0) Color(0xFFF59E0B) else AppPrimary,
                     isActive = totalUnpaid > 0 || salesHistoryCount > 0,
                     isDarkTheme = isDarkTheme,
                     onClick = {
@@ -308,7 +306,7 @@ fun PosRegisterScreen(
                     icon = if (totalCartItems > 0) Icons.Filled.ShoppingCart else Icons.Outlined.ShoppingCart,
                     contentDescription = "Shopping Cart",
                     count = totalCartItems,
-                    accentColor = if (totalCartItems > 0) Color(0xFFEF4444) else NawanoPrimary200,
+                    accentColor = if (totalCartItems > 0) Color(0xFFEF4444) else AppPrimary,
                     isActive = totalCartItems > 0,
                     isDarkTheme = isDarkTheme,
                     onClick = {
@@ -333,7 +331,7 @@ fun PosRegisterScreen(
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                categories.forEach { cat ->
+                POS_CATEGORIES.forEach { cat ->
                     val isSelected = selectedCategory == cat
                     Surface(
                         onClick = {
@@ -341,10 +339,10 @@ fun PosRegisterScreen(
                             selectedSubcategory = "All"
                         },
                         shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) NawanoPrimary200 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        color = if (isSelected) AppPrimary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         border = BorderStroke(
                             1.dp,
-                            if (isSelected) NawanoPrimary200 else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                            if (isSelected) AppPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
                         )
                     ) {
                         Text(
@@ -373,17 +371,17 @@ fun PosRegisterScreen(
                         Surface(
                             onClick = { selectedSubcategory = sub },
                             shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) NawanoPrimary200.copy(alpha = 0.18f) else Color.Transparent,
+                            color = if (isSelected) AppPrimary.copy(alpha = 0.18f) else Color.Transparent,
                             border = BorderStroke(
                                 1.dp,
-                                if (isSelected) NawanoPrimary200 else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                if (isSelected) AppPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
                             )
                         ) {
                             Text(
                                 text = sub,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) NawanoPrimary200 else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isSelected) AppPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
@@ -430,7 +428,11 @@ fun PosRegisterScreen(
                         }
                     )
                 ) {
-                    items(filteredProducts, key = { it.id }) { product ->
+                    items(
+                        items = filteredProducts,
+                        key = { it.id },
+                        contentType = { "pos_product" }
+                    ) { product ->
                         val currentQtyInCart = cart[product.id] ?: 0
                         PosProductCard(
                             product = product,
@@ -455,21 +457,24 @@ fun PosRegisterScreen(
             }
         }
 
-        // Docked Floating Cart Summary Bar (Positioned cleanly ABOVE InventoryBottomBar so nav stays usable)
+        // Docked Floating Cart Summary Bar (Draw-phase translation avoids recomposition while scrolling)
         AnimatedVisibility(
             visible = totalCartItems > 0 && !isCartMinimized,
             enter = slideInVertically(
                 initialOffsetY = { it },
-                animationSpec = tween(220, easing = FastOutSlowInEasing)
-            ) + fadeIn(animationSpec = tween(200)),
+                animationSpec = tween(200, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(180)),
             exit = slideOutVertically(
                 targetOffsetY = { it },
-                animationSpec = tween(200, easing = FastOutSlowInEasing)
+                animationSpec = tween(180, easing = FastOutSlowInEasing)
             ) + fadeOut(animationSpec = tween(150)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = cartBottomOffset)
+                .padding(start = 16.dp, end = 16.dp, bottom = 104.dp)
+                .graphicsLayer {
+                    translationY = cartBottomProgress * bottomShiftPx
+                }
         ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -483,7 +488,7 @@ fun PosRegisterScreen(
                         .fillMaxWidth()
                         .background(
                             Brush.linearGradient(
-                                colors = listOf(NawanoGradientStart, NawanoPrimary200)
+                                colors = listOf(AppGradientStart, AppPrimary)
                             )
                         )
                         .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -582,12 +587,12 @@ fun PosRegisterScreen(
                                     text = "Checkout",
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = NawanoPrimary200
+                                    color = AppPrimary
                                 )
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = null,
-                                    tint = NawanoPrimary200,
+                                    tint = AppPrimary,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -623,12 +628,15 @@ fun PosRegisterScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(end = 16.dp, bottom = cartBottomOffset)
+                .padding(end = 16.dp, bottom = 104.dp)
+                .graphicsLayer {
+                    translationY = cartBottomProgress * bottomShiftPx
+                }
         ) {
             Surface(
                 onClick = { onToggleCartMinimized?.invoke() },
                 shape = RoundedCornerShape(20.dp),
-                color = NawanoPrimary200,
+                color = AppPrimary,
                 shadowElevation = 8.dp,
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
             ) {
@@ -691,6 +699,7 @@ private fun PosProductCard(
     val textPrimary = if (isDarkTheme) Color.White else Color(0xFF1E293B)
     val textSecondary = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B)
 
+    val context = LocalContext.current
     val imageModel = remember(product.sku, product.name, product.category, product.imageUri) {
         ProductImageHelper.getProductImageModel(
             sku = product.sku,
@@ -698,6 +707,16 @@ private fun PosProductCard(
             category = product.category,
             imageUri = product.imageUri
         )
+    }
+    val imageRequest = remember(context, imageModel) {
+        imageModel?.let {
+            ImageRequest.Builder(context)
+                .data(it)
+                .size(Size(256, 256))
+                .allowHardware(true)
+                .crossfade(false)
+                .build()
+        }
     }
 
     Surface(
@@ -721,7 +740,7 @@ private fun PosProductCard(
                     .background(if (isDarkTheme) Color(0xFF0F1424) else Color(0xFFF1F5F9))
             ) {
                 AsyncImage(
-                    model = imageModel,
+                    model = imageRequest,
                     contentDescription = product.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -838,13 +857,13 @@ private fun PosProductCard(
                 },
                 enabled = !isOutOfStock,
                 shape = RoundedCornerShape(10.dp),
-                color = NawanoPrimary200.copy(alpha = if (isDarkTheme) 0.12f else 0.08f),
+                color = AppPrimary.copy(alpha = if (isDarkTheme) 0.12f else 0.08f),
                 border = BorderStroke(
                     1.dp,
                     if (isOutOfStock) {
                         if (isDarkTheme) Color(0xFF2E334D) else Color(0xFFE2E8F0)
                     } else {
-                        NawanoPrimary200.copy(alpha = 0.5f)
+                        AppPrimary.copy(alpha = 0.5f)
                     }
                 ),
                 modifier = Modifier
@@ -867,7 +886,7 @@ private fun PosProductCard(
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = null,
-                            tint = NawanoPrimary200,
+                            tint = AppPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(5.dp))
@@ -875,7 +894,7 @@ private fun PosProductCard(
                             text = if (quantityInCart > 0) "Add to Cart ($quantityInCart)" else "Add to Cart",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NawanoPrimary200
+                            color = AppPrimary
                         )
                     }
                 }

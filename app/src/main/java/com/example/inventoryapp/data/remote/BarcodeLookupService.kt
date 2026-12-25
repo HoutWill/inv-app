@@ -164,7 +164,7 @@ object BarcodeLookupService {
                 requestMethod = "GET"
                 connectTimeout = 4000
                 readTimeout = 4000
-                setRequestProperty("User-Agent", "NawanoInventoryApp/1.0 (Android)")
+                setRequestProperty("User-Agent", "InventoryApp/1.0 (Android)")
                 setRequestProperty("Accept", "application/json")
             }
 

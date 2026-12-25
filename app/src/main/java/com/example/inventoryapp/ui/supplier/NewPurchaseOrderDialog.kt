@@ -77,11 +77,11 @@ fun NewPurchaseOrderDialog(
         paymentMethod: SupplierPaymentMethod
     ) -> Unit
 ) {
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
-    val surfaceColor = if (isDarkTheme) NawanoDark200 else Color.White
-    val cardColor = if (isDarkTheme) NawanoDarkCard else Color(0xFFF8FAFC)
-    val outlineColor = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val surfaceColor = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardColor = if (isDarkTheme) AppDarkCard else Color(0xFFF8FAFC)
+    val outlineColor = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
 
     var currentStep by remember { mutableStateOf(PoCheckoutStep.ORDER_DETAILS) }
     var selectedSupplier by remember {
@@ -176,7 +176,7 @@ fun NewPurchaseOrderDialog(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = if (isDarkTheme) NawanoDarkOutline else Color(0xFFCBD5E1)
+                color = if (isDarkTheme) AppDarkOutline else Color(0xFFCBD5E1)
             )
         },
         modifier = Modifier
@@ -240,14 +240,14 @@ fun NewPurchaseOrderDialog(
                 // Total Pill
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = NawanoPrimary200.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.35f))
+                    color = AppPrimary.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, AppPrimary.copy(alpha = 0.35f))
                 ) {
                     Text(
                         text = "$${String.format(Locale.US, "%,.2f", totalAmountUsd)}",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NawanoPrimary200,
+                        color = AppPrimary,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
                 }
@@ -294,7 +294,7 @@ fun NewPurchaseOrderDialog(
                                             onClick = { isDropdownExpanded = !isDropdownExpanded },
                                             shape = RoundedCornerShape(14.dp),
                                             color = cardColor,
-                                            border = BorderStroke(1.dp, if (isDropdownExpanded) NawanoPrimary200 else outlineColor),
+                                            border = BorderStroke(1.dp, if (isDropdownExpanded) AppPrimary else outlineColor),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Row(
@@ -317,11 +317,11 @@ fun NewPurchaseOrderDialog(
 
                                                         Surface(
                                                             shape = CircleShape,
-                                                            color = NawanoPrimary200.copy(alpha = 0.14f),
+                                                            color = AppPrimary.copy(alpha = 0.14f),
                                                             modifier = Modifier.size(34.dp)
                                                         ) {
                                                             Box(contentAlignment = Alignment.Center) {
-                                                                Text(initials, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = NawanoPrimary200)
+                                                                Text(initials, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = AppPrimary)
                                                             }
                                                         }
                                                         Column {
@@ -337,7 +337,7 @@ fun NewPurchaseOrderDialog(
                                                 Icon(
                                                     imageVector = if (isDropdownExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                                     contentDescription = "Select Supplier",
-                                                    tint = NawanoPrimary200,
+                                                    tint = AppPrimary,
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                             }
@@ -355,7 +355,7 @@ fun NewPurchaseOrderDialog(
                                                 DropdownMenuItem(
                                                     text = {
                                                         Column {
-                                                            Text(s.name, fontSize = 13.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium, color = if (isSelected) NawanoPrimary200 else textPrimary)
+                                                            Text(s.name, fontSize = 13.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium, color = if (isSelected) AppPrimary else textPrimary)
                                                             if (s.contactName.isNotBlank()) {
                                                                 Text(s.contactName, fontSize = 10.5.sp, color = textSecondary)
                                                             }
@@ -409,8 +409,8 @@ fun NewPurchaseOrderDialog(
                                                         }
                                                     },
                                                     shape = RoundedCornerShape(10.dp),
-                                                    color = if (isAlreadyInDraft) NawanoPrimary200.copy(alpha = 0.14f) else cardColor,
-                                                    border = BorderStroke(1.dp, if (isAlreadyInDraft) NawanoPrimary200 else outlineColor)
+                                                    color = if (isAlreadyInDraft) AppPrimary.copy(alpha = 0.14f) else cardColor,
+                                                    border = BorderStroke(1.dp, if (isAlreadyInDraft) AppPrimary else outlineColor)
                                                 ) {
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
@@ -419,7 +419,7 @@ fun NewPurchaseOrderDialog(
                                                         Icon(
                                                             imageVector = if (isAlreadyInDraft) Icons.Default.Check else Icons.Default.Add,
                                                             contentDescription = "Add",
-                                                            tint = NawanoPrimary200,
+                                                            tint = AppPrimary,
                                                             modifier = Modifier.size(14.dp)
                                                         )
                                                         Spacer(Modifier.width(5.dp))
@@ -455,7 +455,7 @@ fun NewPurchaseOrderDialog(
                                             text = if (showCustomItemForm) "Hide Custom" else "+ Custom Item",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = NawanoPrimary200,
+                                            color = AppPrimary,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
                                                 .clickable { showCustomItemForm = !showCustomItemForm }
@@ -544,7 +544,7 @@ fun NewPurchaseOrderDialog(
                                                         )
                                                         Surface(
                                                             shape = CircleShape,
-                                                            color = NawanoPrimary200,
+                                                            color = AppPrimary,
                                                             modifier = Modifier
                                                                 .size(28.dp)
                                                                 .clickable {
@@ -563,7 +563,7 @@ fun NewPurchaseOrderDialog(
                                                         text = "$${String.format(Locale.US, "%.2f", lineTotal)}",
                                                         fontSize = 13.5.sp,
                                                         fontWeight = FontWeight.ExtraBold,
-                                                        color = NawanoPrimary200
+                                                        color = AppPrimary
                                                     )
                                                 }
                                             }
@@ -575,7 +575,7 @@ fun NewPurchaseOrderDialog(
                                         Surface(
                                             shape = RoundedCornerShape(14.dp),
                                             color = cardColor,
-                                            border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.4f)),
+                                            border = BorderStroke(1.dp, AppPrimary.copy(alpha = 0.4f)),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(top = 4.dp)
@@ -584,7 +584,7 @@ fun NewPurchaseOrderDialog(
                                                 modifier = Modifier.padding(12.dp),
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                Text("Add Unlisted / Custom Item", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = NawanoPrimary200)
+                                                Text("Add Unlisted / Custom Item", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = AppPrimary)
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     OutlinedTextField(
                                                         value = newSku,
@@ -643,7 +643,7 @@ fun NewPurchaseOrderDialog(
                                                             }
                                                         },
                                                         shape = RoundedCornerShape(10.dp),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+                                                        colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                                                         modifier = Modifier
                                                             .height(50.dp)
                                                             .align(Alignment.CenterVertically)
@@ -674,8 +674,8 @@ fun NewPurchaseOrderDialog(
                                             Surface(
                                                 onClick = { estArrival = option },
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = if (selected) NawanoPrimary200 else cardColor,
-                                                border = BorderStroke(1.dp, if (selected) NawanoPrimary200 else outlineColor),
+                                                color = if (selected) AppPrimary else cardColor,
+                                                border = BorderStroke(1.dp, if (selected) AppPrimary else outlineColor),
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 Text(
@@ -713,7 +713,7 @@ fun NewPurchaseOrderDialog(
                                 Button(
                                     onClick = { currentStep = PoCheckoutStep.PAYMENT_SELECTION },
                                     enabled = selectedSupplier != null && draftItems.isNotEmpty(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+                                    colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -864,7 +864,7 @@ fun NewPurchaseOrderDialog(
                                         modifier = Modifier
                                             .size(46.dp)
                                             .clip(CircleShape)
-                                            .background(NawanoPrimary200),
+                                            .background(AppPrimary),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(Icons.Outlined.EventNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
@@ -907,7 +907,7 @@ fun NewPurchaseOrderDialog(
                                         text = "$${String.format(Locale.US, "%,.2f", totalAmountUsd)}",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Black,
-                                        color = NawanoPrimary200
+                                        color = AppPrimary
                                     )
                                 }
                             }
@@ -1010,12 +1010,12 @@ fun NewPurchaseOrderDialog(
                                     }
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("Payment Option", fontSize = 13.sp, color = textSecondary)
-                                        Text(selectedPaymentMethod.label, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = NawanoPrimary200)
+                                        Text(selectedPaymentMethod.label, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = AppPrimary)
                                     }
                                     HorizontalDivider(color = outlineColor)
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Text("Total Payable", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = textPrimary)
-                                        Text("$${String.format(Locale.US, "%,.2f", totalAmountUsd)}", fontSize = 20.sp, fontWeight = FontWeight.Black, color = NawanoPrimary200)
+                                        Text("$${String.format(Locale.US, "%,.2f", totalAmountUsd)}", fontSize = 20.sp, fontWeight = FontWeight.Black, color = AppPrimary)
                                     }
                                 }
                             }
@@ -1025,7 +1025,7 @@ fun NewPurchaseOrderDialog(
                             Button(
                                 onClick = { submitOrder() },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (selectedPaymentMethod == SupplierPaymentMethod.COD) Color(0xFFF59E0B) else NawanoPrimary200
+                                    containerColor = if (selectedPaymentMethod == SupplierPaymentMethod.COD) Color(0xFFF59E0B) else AppPrimary
                                 ),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier

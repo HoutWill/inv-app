@@ -75,7 +75,7 @@ data class DayExpenseSalesPoint(
 )
 
 /**
- * Clean & Minimal Nawano Statistics Screen (Behance: 174422339).
+ * Clean & Minimal Statistics Screen (Behance: 174422339).
  * Features:
  * - Minimal Dropdown Selector (replaces cluttered segmented bars and custom rows).
  * - Exact daily sales count under chart days ("Mon 09 • 2 sales").
@@ -425,9 +425,9 @@ fun StatisticsScreen(
         else -> "In Progress"
     }
     val targetStatusColor = when {
-        targetPercentage >= 100 -> NawanoEmerald
-        targetPercentage >= 75 -> NawanoPrimary200
-        else -> NawanoRose
+        targetPercentage >= 100 -> AppEmerald
+        targetPercentage >= 75 -> AppPrimary
+        else -> AppRose
     }
 
     // ABC Categorization from real inventory products
@@ -501,7 +501,7 @@ fun StatisticsScreen(
                         Icon(
                             imageVector = Icons.Default.CalendarToday,
                             contentDescription = null,
-                            tint = NawanoPrimary200,
+                            tint = AppPrimary,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -543,7 +543,7 @@ fun StatisticsScreen(
                         },
                         leadingIcon = {
                             if (dateFilterType == DateFilterType.ALL_TIME) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = NawanoPrimary200, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Check, contentDescription = null, tint = AppPrimary, modifier = Modifier.size(16.dp))
                             }
                         }
                     )
@@ -555,7 +555,7 @@ fun StatisticsScreen(
                         },
                         leadingIcon = {
                             if (dateFilterType == DateFilterType.TODAY) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = NawanoPrimary200, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Check, contentDescription = null, tint = AppPrimary, modifier = Modifier.size(16.dp))
                             }
                         }
                     )
@@ -567,7 +567,7 @@ fun StatisticsScreen(
                         },
                         leadingIcon = {
                             if (dateFilterType == DateFilterType.THIS_WEEK) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = NawanoPrimary200, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Check, contentDescription = null, tint = AppPrimary, modifier = Modifier.size(16.dp))
                             }
                         }
                     )
@@ -579,7 +579,7 @@ fun StatisticsScreen(
                         },
                         leadingIcon = {
                             if (dateFilterType == DateFilterType.THIS_MONTH) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = NawanoPrimary200, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Check, contentDescription = null, tint = AppPrimary, modifier = Modifier.size(16.dp))
                             }
                         }
                     )
@@ -591,7 +591,7 @@ fun StatisticsScreen(
                             showDatePickerSheet = true
                         },
                         leadingIcon = {
-                            Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = NawanoPrimary200, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = AppPrimary, modifier = Modifier.size(16.dp))
                         }
                     )
                 }
@@ -644,7 +644,7 @@ fun StatisticsScreen(
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = "Edit Target",
-                                tint = NawanoPrimary200,
+                                tint = AppPrimary,
                                 modifier = Modifier.size(11.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
@@ -652,7 +652,7 @@ fun StatisticsScreen(
                                 text = "Target",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = NawanoPrimary200
+                                color = AppPrimary
                             )
                         }
                     }
@@ -736,7 +736,7 @@ fun StatisticsScreen(
 
                             drawArc(
                                 brush = Brush.sweepGradient(
-                                    listOf(NawanoPrimary200, NawanoGradientEnd, NawanoPrimary200)
+                                    listOf(AppPrimary, AppGradientEnd, AppPrimary)
                                 ),
                                 startAngle = -90f,
                                 sweepAngle = 360f * targetProgress,
@@ -773,9 +773,9 @@ fun StatisticsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    MetricMiniPill(label = "Units Sold", value = "$itemsSold", color = NawanoPrimary200)
-                    MetricMiniPill(label = "Low Stock", value = "$lowStockCount", color = NawanoAmber)
-                    MetricMiniPill(label = "Out of Stock", value = "$outOfStockCount", color = NawanoRose)
+                    MetricMiniPill(label = "Units Sold", value = "$itemsSold", color = AppPrimary)
+                    MetricMiniPill(label = "Low Stock", value = "$lowStockCount", color = AppAmber)
+                    MetricMiniPill(label = "Out of Stock", value = "$outOfStockCount", color = AppRose)
                 }
             }
         }
@@ -818,12 +818,12 @@ fun StatisticsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(NawanoPrimary200))
+                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(AppPrimary))
                             Spacer(modifier = Modifier.width(3.dp))
                             Text("Spend", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(NawanoPrimary100))
+                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(AppPrimaryLight))
                             Spacer(modifier = Modifier.width(3.dp))
                             Text("Sales", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -864,7 +864,7 @@ fun StatisticsScreen(
                             Icon(
                                 imageVector = if (expenseSortDescending) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
                                 contentDescription = "Sort",
-                                tint = NawanoPrimary200,
+                                tint = AppPrimary,
                                 modifier = Modifier.size(10.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
@@ -924,7 +924,7 @@ fun StatisticsScreen(
                     text = "Guide ?",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = NawanoPrimary200
+                    color = AppPrimary
                 )
             }
         }
@@ -967,7 +967,7 @@ fun StatisticsScreen(
     // =========================================================================
 
     if (showDatePickerSheet) {
-        NawanoDatePickerBottomSheet(
+        DatePickerBottomSheet(
             selectedDate = selectedCalendar,
             transactions = transactions,
             onDateSelected = { clickedCal ->
@@ -1000,7 +1000,7 @@ fun StatisticsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NawanoDatePickerBottomSheet(
+private fun DatePickerBottomSheet(
     selectedDate: Calendar,
     transactions: List<StockTransactionEntity>,
     onDateSelected: (Calendar) -> Unit,
@@ -1058,7 +1058,7 @@ private fun NawanoDatePickerBottomSheet(
                         text = "Today",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = NawanoPrimary200,
+                        color = AppPrimary,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -1104,7 +1104,7 @@ private fun NawanoDatePickerBottomSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            NawanoInteractiveCalendarGrid(
+            InteractiveCalendarGrid(
                 viewMonth = currentViewMonth,
                 selectedDate = selectedDate,
                 transactions = transactions,
@@ -1132,7 +1132,7 @@ private fun NawanoDatePickerBottomSheet(
 // =========================================================================
 
 @Composable
-private fun NawanoInteractiveCalendarGrid(
+private fun InteractiveCalendarGrid(
     viewMonth: Calendar,
     selectedDate: Calendar,
     transactions: List<StockTransactionEntity>,
@@ -1221,8 +1221,8 @@ private fun NawanoInteractiveCalendarGrid(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (isSelected) NawanoPrimary200 else Color.Transparent,
-                                border = if (isToday && !isSelected) BorderStroke(1.dp, NawanoPrimary200) else null,
+                                color = if (isSelected) AppPrimary else Color.Transparent,
+                                border = if (isToday && !isSelected) BorderStroke(1.dp, AppPrimary) else null,
                                 modifier = Modifier.size(26.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -1242,7 +1242,7 @@ private fun NawanoInteractiveCalendarGrid(
                                     modifier = Modifier
                                         .size(3.dp)
                                         .clip(CircleShape)
-                                        .background(if (isSelected) NawanoPrimary200 else NawanoEmerald)
+                                        .background(if (isSelected) AppPrimary else AppEmerald)
                                 )
                             } else {
                                 Spacer(modifier = Modifier.height(3.dp))
@@ -1285,7 +1285,7 @@ private fun MinimalExpenseRowItem(expense: ExpenseReportItem) {
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(NawanoRose)
+                        .background(AppRose)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
@@ -1311,7 +1311,7 @@ private fun MinimalExpenseRowItem(expense: ExpenseReportItem) {
                     text = "-$${String.format(Locale.US, "%,.2f", expense.totalExpense)}",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = NawanoRose
+                    color = AppRose
                 )
                 Text(
                     text = "+${expense.quantity} pcs",
@@ -1373,7 +1373,7 @@ private fun SetTargetDialog(
                 value = targetInput,
                 onValueChange = { targetInput = it.filter { char -> char.isDigit() } },
                 label = { Text("Target Amount ($)") },
-                prefix = { Text("$ ", fontWeight = FontWeight.Bold, color = NawanoPrimary200) },
+                prefix = { Text("$ ", fontWeight = FontWeight.Bold, color = AppPrimary) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(12.dp),
@@ -1393,7 +1393,7 @@ private fun SetTargetDialog(
                     Surface(
                         onClick = { targetInput = preset.toString() },
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isSelected) NawanoPrimary200 else MaterialTheme.colorScheme.surfaceVariant
+                        color = if (isSelected) AppPrimary else MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Text(
                             text = "$${String.format(Locale.US, "%,d", preset)}",
@@ -1427,7 +1427,7 @@ private fun SetTargetDialog(
                     },
                     modifier = Modifier.weight(1.3f).height(46.dp),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200)
+                    colors = ButtonDefaults.buttonColors(containerColor = AppPrimary)
                 ) {
                     Text("Save", fontWeight = FontWeight.Bold)
                 }
@@ -1485,7 +1485,7 @@ private fun AbcAnalysisGuideDialog(onDismiss: () -> Unit) {
 
             AbcGuideClassCard(
                 tier = "Class A",
-                badgeColor = NawanoPrimary200,
+                badgeColor = AppPrimary,
                 percentage = "~80% Value • 20% Items",
                 description = "High value, essential revenue drivers. Requires strict tracking and priority restocking."
             )
@@ -1494,7 +1494,7 @@ private fun AbcAnalysisGuideDialog(onDismiss: () -> Unit) {
 
             AbcGuideClassCard(
                 tier = "Class B",
-                badgeColor = NawanoAmber,
+                badgeColor = AppAmber,
                 percentage = "~15% Value • 30% Items",
                 description = "Moderate value items with predictable demand. Managed with automated reorders."
             )
@@ -1513,7 +1513,7 @@ private fun AbcAnalysisGuideDialog(onDismiss: () -> Unit) {
             Button(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+                colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                 modifier = Modifier.fillMaxWidth().height(46.dp)
             ) {
                 Text("Got It", fontWeight = FontWeight.Bold)
@@ -1634,7 +1634,7 @@ private fun WeeklyBarChartCanvas(points: List<DayExpenseSalesPoint>) {
                 val spendHeight = chartHeight * point.spendFraction
                 val spendLeft = centerX - barWidth - 1.5.dp.toPx()
                 drawRoundRect(
-                    color = NawanoPrimary200,
+                    color = AppPrimary,
                     topLeft = Offset(spendLeft, chartHeight - spendHeight),
                     size = Size(barWidth, spendHeight),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx())
@@ -1644,7 +1644,7 @@ private fun WeeklyBarChartCanvas(points: List<DayExpenseSalesPoint>) {
                 val salesHeight = chartHeight * point.salesFraction
                 val salesLeft = centerX + 1.5.dp.toPx()
                 drawRoundRect(
-                    color = NawanoPrimary100,
+                    color = AppPrimaryLight,
                     topLeft = Offset(salesLeft, chartHeight - salesHeight),
                     size = Size(barWidth, salesHeight),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx())
@@ -1668,7 +1668,7 @@ private fun WeeklyBarChartCanvas(points: List<DayExpenseSalesPoint>) {
                         text = point.dayLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (point.isHighlighted) FontWeight.Bold else FontWeight.Normal,
-                        color = if (point.isHighlighted) NawanoPrimary200 else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (point.isHighlighted) AppPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp,
                         textAlign = TextAlign.Center
                     )
@@ -1676,7 +1676,7 @@ private fun WeeklyBarChartCanvas(points: List<DayExpenseSalesPoint>) {
                         text = point.dateLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (point.isHighlighted) FontWeight.ExtraBold else FontWeight.Medium,
-                        color = if (point.isHighlighted) NawanoPrimary200 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        color = if (point.isHighlighted) AppPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         fontSize = 9.sp,
                         textAlign = TextAlign.Center
                     )
@@ -1684,7 +1684,7 @@ private fun WeeklyBarChartCanvas(points: List<DayExpenseSalesPoint>) {
                         text = "${point.salesCount} ${if (point.salesCount == 1) "sale" else "sales"}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (point.isHighlighted) FontWeight.Bold else FontWeight.Normal,
-                        color = if (point.isHighlighted) NawanoPrimary200 else MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        color = if (point.isHighlighted) AppPrimary else MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                         fontSize = 8.sp,
                         maxLines = 1,
                         textAlign = TextAlign.Center
@@ -1698,8 +1698,8 @@ private fun WeeklyBarChartCanvas(points: List<DayExpenseSalesPoint>) {
 @Composable
 private fun AbcAnalysisCard(item: AbcItemData) {
     val badgeBg = when (item.classification) {
-        "Class A" -> NawanoPrimary200
-        "Class B" -> NawanoAmber
+        "Class A" -> AppPrimary
+        "Class B" -> AppAmber
         else -> Color(0xFF06B6D4)
     }
 
@@ -1708,7 +1708,7 @@ private fun AbcAnalysisCard(item: AbcItemData) {
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             1.dp,
-            if (item.isAlert) NawanoRose.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            if (item.isAlert) AppRose.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
         ),
         shadowElevation = 1.dp,
         modifier = Modifier.width(138.dp)
@@ -1760,7 +1760,7 @@ private fun AbcAnalysisCard(item: AbcItemData) {
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = null,
-                        tint = NawanoRose,
+                        tint = AppRose,
                         modifier = Modifier.size(11.dp)
                     )
                     Spacer(modifier = Modifier.width(2.dp))
@@ -1770,7 +1770,7 @@ private fun AbcAnalysisCard(item: AbcItemData) {
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,
-                    color = if (item.isAlert) NawanoRose else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (item.isAlert) AppRose else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

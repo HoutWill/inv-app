@@ -156,7 +156,7 @@ fun UpcomingItemsBottomSheet(
                         },
                         shape = RoundedCornerShape(20.dp),
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NawanoPrimary200,
+                            selectedContainerColor = AppPrimary,
                             selectedLabelColor = Color.White
                         )
                     )
@@ -185,14 +185,14 @@ fun UpcomingItemsBottomSheet(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = NawanoEmerald.copy(alpha = 0.15f),
+                            color = AppEmerald.copy(alpha = 0.15f),
                             modifier = Modifier.size(54.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.CheckCircle,
                                     contentDescription = null,
-                                    tint = NawanoEmerald,
+                                    tint = AppEmerald,
                                     modifier = Modifier.size(28.dp)
                                 )
                             }
@@ -316,7 +316,7 @@ private fun UpcomingItemRow(
                         Button(
                             onClick = { onRequestSupply?.invoke() },
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+                            colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(32.dp)
                         ) {
@@ -338,7 +338,7 @@ private fun UpcomingItemRow(
                     Button(
                         onClick = onRestock,
                         shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = if (canRequest) Color(0xFF10B981) else NawanoPrimary200),
+                        colors = ButtonDefaults.buttonColors(containerColor = if (canRequest) Color(0xFF10B981) else AppPrimary),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier.height(32.dp)
                     ) {

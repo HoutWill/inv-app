@@ -18,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -73,37 +74,54 @@ fun StockInDetailBottomSheet(
     val (statusLabel, statusBg, statusFg) = when (order.status) {
         PurchaseOrderStatus.PENDING -> Triple(
             "Incoming",
-            if (isDarkTheme) Color(0xFF78350F).copy(alpha = 0.4f) else Color(0xFFFEF3C7),
-            if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
+            if (isDarkTheme) Color(0xFF78350F).copy(alpha = 0.4f) else M3StatusPendingBg,
+            if (isDarkTheme) Color(0xFFFBBF24) else M3StatusPendingFg
         )
-        PurchaseOrderStatus.CONFIRMED, PurchaseOrderStatus.DELIVERED -> Triple(
+        PurchaseOrderStatus.CONFIRMED -> Triple(
             "Confirmed",
-            if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.4f) else Color(0xFFE0E7FF),
-            if (isDarkTheme) Color(0xFF818CF8) else Color(0xFF4338CA)
+            if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.4f) else M3StatusConfirmedBg,
+            if (isDarkTheme) Color(0xFFA5B4FC) else M3StatusConfirmedFg
+        )
+        PurchaseOrderStatus.DELIVERED -> Triple(
+            "Transit",
+            if (isDarkTheme) Color(0xFF3B2E7E).copy(alpha = 0.4f) else M3StatusTransitBg,
+            if (isDarkTheme) Color(0xFFC4B5FD) else M3StatusTransitFg
         )
         PurchaseOrderStatus.RECEIVED -> Triple(
-            "Completed",
-            if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.4f) else Color(0xFFD1FAE5),
-            if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669)
+            "Received",
+            if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.4f) else M3StatusDoneBg,
+            if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
         )
         PurchaseOrderStatus.REJECTED -> Triple(
             "Rejected",
-            if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.4f) else Color(0xFFFEE2E2),
-            if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626)
+            if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.4f) else M3StatusErrorBg,
+            if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
         )
         PurchaseOrderStatus.CANCELLED -> Triple(
             "Cancelled",
-            if (isDarkTheme) Color(0xFF374151).copy(alpha = 0.4f) else Color(0xFFF3F4F6),
-            if (isDarkTheme) Color(0xFF9CA3AF) else Color(0xFF4B5563)
+            if (isDarkTheme) Color(0xFF374151).copy(alpha = 0.4f) else M3StatusErrorBg,
+            if (isDarkTheme) Color(0xFF9CA3AF) else M3StatusErrorFg
         )
     }
+
+    val cardBg = if (isDarkTheme) AppDarkCard else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textMuted = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = if (isDarkTheme) NawanoDark200 else MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        containerColor = if (isDarkTheme) AppDarkSurface else M3BgLight,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                width = 36.dp,
+                height = 4.dp,
+                color = if (isDarkTheme) textMuted.copy(alpha = 0.4f) else M3DragHandle
+            )
+        },
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
@@ -125,14 +143,14 @@ fun StockInDetailBottomSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = CircleShape,
-                        color = NawanoPrimary200.copy(alpha = 0.15f),
+                        color = AppPrimary.copy(alpha = 0.15f),
                         modifier = Modifier.size(38.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.Inventory2,
                                 contentDescription = null,
-                                tint = NawanoPrimary200,
+                                tint = AppPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -155,23 +173,23 @@ fun StockInDetailBottomSheet(
 
                 IconButton(
                     onClick = { animateDismiss() },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = textMuted
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Primary PO Overview Card
+            // Primary PO Overview Card (Single grouped metadata card)
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = if (isDarkTheme) NawanoDarkCard else Color(0xFFF8FAFC),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                color = cardBg,
+                border = BorderStroke(1.dp, cardBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -180,7 +198,7 @@ fun StockInDetailBottomSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // PO Number with Copy Button
+                        // PO Number with Copy Button (Blue link accent)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.weight(1f, fill = false)
@@ -189,29 +207,28 @@ fun StockInDetailBottomSheet(
                                 text = order.orderNumber,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = M3SecondaryBlue
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
                             IconButton(
                                 onClick = {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     clipboard.setPrimaryClip(ClipData.newPlainText("PO Number", order.orderNumber))
                                     Toast.makeText(context, "Copied ${order.orderNumber}", Toast.LENGTH_SHORT).show()
                                 },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,
                                     contentDescription = "Copy PO Number",
-                                    tint = NawanoPrimary200,
+                                    tint = M3SecondaryBlue,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
 
-                        // Status Badge
+                        // Status Badge (full pill)
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = CircleShape,
                             color = statusBg
                         ) {
                             Text(
@@ -225,7 +242,7 @@ fun StockInDetailBottomSheet(
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                    HorizontalDivider(color = cardBorder)
                     Spacer(modifier = Modifier.height(12.dp))
 
                     // Secondary Details Grid: Supplier, PIC, ETA, Total Units
@@ -257,7 +274,7 @@ fun StockInDetailBottomSheet(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = order.picSender.ifBlank { "Brandon Vaccaro" },
+                                text = order.picSender.ifBlank { "Unassigned" },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -371,7 +388,7 @@ fun StockInDetailBottomSheet(
                     text = "Total: $${String.format(Locale.US, "%.2f", order.totalAmount)}",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = NawanoPrimary200
+                    color = AppPrimary
                 )
             }
 
@@ -463,71 +480,54 @@ fun StockInDetailBottomSheet(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Action Buttons based on order lifecycle
+            // Action Buttons based on order lifecycle (NO payment buttons inside Stock In Details)
             when (order.status) {
-                PurchaseOrderStatus.PENDING -> {
-                    Button(
-                        onClick = {
-                            onAcceptOrder(order.id)
-                            animateDismiss()
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+                PurchaseOrderStatus.CONFIRMED,
+                PurchaseOrderStatus.DELIVERED -> {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(52.dp)
+                            .background(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(M3PrimaryPurple, M3SecondaryBlue)
+                                ),
+                                shape = CircleShape
+                            )
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Accept Order",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-                }
-                PurchaseOrderStatus.CONFIRMED, PurchaseOrderStatus.DELIVERED -> {
-                    Button(
-                        onClick = {
-                            onReceiveOrder(order.id)
-                            animateDismiss()
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Inventory,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        val isCodOrder = order.paymentMethod == SupplierPaymentMethod.COD && order.paymentStatus == SupplierPaymentStatus.UNPAID
-                        Text(
-                            text = if (isCodOrder) {
-                                "Pay COD & Receive (+${order.totalQuantity} units)"
-                            } else {
-                                "Receive & Stock In (+${order.totalQuantity} units)"
+                        Button(
+                            onClick = {
+                                onReceiveOrder(order.id)
+                                animateDismiss()
                             },
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = Color.White
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Accept Order",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
                     }
                 }
                 PurchaseOrderStatus.RECEIVED -> {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.35f) else Color(0xFFD1FAE5),
+                        shape = CircleShape,
+                        color = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.35f) else M3StatusDoneBg,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -537,15 +537,15 @@ fun StockInDetailBottomSheet(
                                 Icon(
                                     imageVector = Icons.Default.CheckCircle,
                                     contentDescription = null,
-                                    tint = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669),
+                                    tint = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Stock Received & Added to Inventory",
+                                    text = "Accepted & stocked",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669)
+                                    color = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
                                 )
                             }
                         }
@@ -554,81 +554,39 @@ fun StockInDetailBottomSheet(
                 else -> {
                     OutlinedButton(
                         onClick = { animateDismiss() },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                     ) {
-                        Text("Close", fontWeight = FontWeight.Bold)
+                        Text("Close", fontWeight = FontWeight.Bold, color = textPrimary)
                     }
                 }
             }
 
-            if (onPaySupplier != null &&
-                order.paymentStatus == SupplierPaymentStatus.UNPAID &&
-                order.status != PurchaseOrderStatus.CANCELLED &&
-                order.status != PurchaseOrderStatus.REJECTED
-            ) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            onPaySupplier(order.id, SupplierPaymentMethod.COD)
-                            animateDismiss()
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.6f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD97706)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    ) {
-                        Icon(Icons.Outlined.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Pay COD", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            onPaySupplier(order.id, SupplierPaymentMethod.ABA_KHQR)
-                            animateDismiss()
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.55f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NawanoPrimary200),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    ) {
-                        Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Pay KHQR", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-                }
-            }
-
+            // Subtle issue reporting link available before and after acceptance
             if (onReportIssue != null && order.status != PurchaseOrderStatus.CANCELLED) {
                 Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = {
-                        onReportIssue()
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.55f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ReportProblem,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Report Issue to Supplier", fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { onReportIssue() }) {
+                        Icon(
+                            imageVector = Icons.Outlined.ReportProblem,
+                            contentDescription = null,
+                            tint = M3SecondaryBlue,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Report item issue",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = M3SecondaryBlue
+                        )
+                    }
                 }
             }
         }

@@ -2,7 +2,7 @@
 <resources>
     <!-- Stable base theme that works across all API levels 24-36 without dependency crashes -->
     <style name="Theme.InventoryApp" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">@color/nawano_primary</item>
-        <item name="android:windowBackground">@color/nawano_primary</item>
+        <item name="android:statusBarColor">@color/app_primary</item>
+        <item name="android:windowBackground">@color/app_primary</item>
     </style>
 </resources>

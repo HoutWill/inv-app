@@ -7,10 +7,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -26,42 +24,87 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.data.local.entity.SupplierEntity
+import com.example.inventoryapp.data.local.entity.SupplierIssueEntity
 import com.example.inventoryapp.ui.theme.*
 import java.util.Locale
 
+/**
+ * Suppliers Directory & Connected Ordering Flow Screen.
+ * Features:
+ * - Top Bar with title ("Suppliers (N)"), Reports pill button with live count badge, and Connect pill button.
+ * - Search by supplier name, contact, code, or city.
+ * - Side-by-side Dual Dropdown Filters: Category & Order Status.
+ * - Compact Supplier Cards: Overflow menu (Edit, Report Issue, Remove), category pill, open order count badge, catalog count, and single "Order" CTA button.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SuppliersManagementScreen(
     suppliers: List<SupplierEntity>,
+    openOrdersMap: Map<String, Int> = emptyMap(),
+    submittedReports: List<SupplierIssueEntity> = emptyList(),
     onBack: () -> Unit,
     onSaveSupplier: (SupplierEntity) -> Unit,
     onToggleSupplierActive: (String, Boolean) -> Unit,
     onDeleteSupplier: ((SupplierEntity) -> Unit)? = null,
     onNewPurchaseOrder: (SupplierEntity) -> Unit,
     onReportIssue: ((SupplierEntity) -> Unit)? = null,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
     onOpenConnectPartner: (() -> Unit)? = null,
-    pendingPartnerRequestsCount: Int = 0,
+    onClearAllSuppliers: (() -> Unit)? = null,
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
     modifier: Modifier = Modifier
 ) {
-    val bgMain = if (isDarkTheme) NawanoDark400 else NawanoNeutral50
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val bgMain = if (isDarkTheme) AppDarkBackground else M3BgLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     var searchQuery by remember { mutableStateOf("") }
+    var selectedCategoryFilter by remember { mutableStateOf("All Categories") }
+    var selectedStatusFilter by remember { mutableStateOf("All Partners") }
+    var isCategoryDropdownOpen by remember { mutableStateOf(false) }
+    var isStatusDropdownOpen by remember { mutableStateOf(false) }
+
     var showAddEditDialog by remember { mutableStateOf(false) }
+    var showReportsSheet by remember { mutableStateOf(false) }
+    var showClearAllConfirm by remember { mutableStateOf(false) }
+    var isTopMenuOpen by remember { mutableStateOf(false) }
     var editingSupplier by remember { mutableStateOf<SupplierEntity?>(null) }
     var supplierToDelete by remember { mutableStateOf<SupplierEntity?>(null) }
 
-    val filteredSuppliers = remember(suppliers, searchQuery) {
+    val categoryOptions = listOf("All Categories", "Food & Beverage", "Hardware", "Seafood", "Pantry", "Produce")
+    val statusOptions = listOf("All Partners", "Open Orders", "No Open Orders")
+
+    val filteredSuppliers = remember(suppliers, searchQuery, selectedCategoryFilter, selectedStatusFilter, openOrdersMap) {
         suppliers.filter { s ->
-            searchQuery.isBlank() ||
+            val matchesQuery = searchQuery.isBlank() ||
                     s.name.contains(searchQuery, ignoreCase = true) ||
                     s.contactName.contains(searchQuery, ignoreCase = true) ||
-                    s.email.contains(searchQuery, ignoreCase = true)
+                    s.email.contains(searchQuery, ignoreCase = true) ||
+                    s.address.contains(searchQuery, ignoreCase = true) ||
+                    s.id.contains(searchQuery, ignoreCase = true)
+
+            val matchesCategory = selectedCategoryFilter == "All Categories" ||
+                    s.note.contains(selectedCategoryFilter, ignoreCase = true) ||
+                    (selectedCategoryFilter == "Seafood" && s.name.contains("Seafood", ignoreCase = true))
+
+            val openCount = openOrdersMap[s.id] ?: 0
+            val matchesStatus = when (selectedStatusFilter) {
+                "Open Orders" -> openCount > 0
+                "No Open Orders" -> openCount == 0
+                else -> true
+            }
+
+            matchesQuery && matchesCategory && matchesStatus
         }
+    }
+
+    if (showReportsSheet) {
+        SubmittedReportsBottomSheet(
+            reports = submittedReports,
+            isDarkTheme = isDarkTheme,
+            onDismiss = { showReportsSheet = false }
+        )
     }
 
     Scaffold(
@@ -70,7 +113,7 @@ fun SuppliersManagementScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Suppliers Directory",
+                        text = "Suppliers (${suppliers.size})",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = textPrimary
@@ -86,46 +129,109 @@ fun SuppliersManagementScreen(
                     }
                 },
                 actions = {
-                    if (onOpenConnectPartner != null) {
-                        IconButton(onClick = onOpenConnectPartner) {
-                            BadgedBox(
-                                badge = {
-                                    if (pendingPartnerRequestsCount > 0) {
-                                        Badge(
-                                            containerColor = NawanoRose,
-                                            contentColor = Color.White
-                                        ) {
-                                            Text(text = "$pendingPartnerRequestsCount")
-                                        }
-                                    }
+                    // Reports Pill Button with live badge
+                    Surface(
+                        onClick = { showReportsSheet = true },
+                        shape = RoundedCornerShape(999.dp),
+                        color = M3StatusErrorBg
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ReportProblem,
+                                contentDescription = "Reports",
+                                tint = Color(0xFFEF4444),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Reports",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFEF4444)
+                            )
+                            if (submittedReports.isNotEmpty()) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(0xFFEF4444)
+                                ) {
+                                    Text(
+                                        text = "${submittedReports.size}",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
                                 }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.width(8.dp))
+
+                    // Connect Pill Button (Connect by ID/Phone)
+                    if (onOpenConnectPartner != null) {
+                        Surface(
+                            onClick = onOpenConnectPartner,
+                            shape = RoundedCornerShape(999.dp),
+                            color = AppPrimary,
+                            contentColor = Color.White
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.PersonAdd,
-                                    contentDescription = "Connect Supplier",
-                                    tint = NawanoPrimary200
+                                    contentDescription = "Connect",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Connect",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
                                 )
                             }
                         }
                     }
+
+                    if (onClearAllSuppliers != null) {
+                        Box {
+                            IconButton(onClick = { isTopMenuOpen = true }, modifier = Modifier.size(36.dp)) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "Options",
+                                    tint = textPrimary
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = isTopMenuOpen,
+                                onDismissRequest = { isTopMenuOpen = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Clear All Suppliers", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold) },
+                                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp)) },
+                                    onClick = {
+                                        isTopMenuOpen = false
+                                        showClearAllConfirm = true
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.width(4.dp))
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = bgMain
                 )
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    editingSupplier = null
-                    showAddEditDialog = true
-                },
-                containerColor = NawanoPrimary200,
-                contentColor = Color.White,
-                shape = CircleShape
-            ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "Add Supplier")
-            }
         }
     ) { innerPadding ->
         Column(
@@ -133,13 +239,13 @@ fun SuppliersManagementScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Search Bar
+            // Search Input Field
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search supplier by name or contact...", color = textSecondary) },
+                placeholder = { Text("Search supplier name, contact, or city...", color = textSecondary) },
                 leadingIcon = {
                     Icon(imageVector = Icons.Default.Search, contentDescription = null, tint = textSecondary)
                 },
@@ -150,11 +256,12 @@ fun SuppliersManagementScreen(
                         }
                     }
                 },
+                singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = textPrimary,
                     unfocusedTextColor = textPrimary,
-                    focusedBorderColor = NawanoPrimary200,
+                    focusedBorderColor = AppPrimary,
                     unfocusedBorderColor = cardBorder,
                     focusedContainerColor = cardBg,
                     unfocusedContainerColor = cardBg
@@ -162,86 +269,107 @@ fun SuppliersManagementScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Add / Connect Supplier by ID/Phone banner
-            if (onOpenConnectPartner != null) {
-                Surface(
-                    onClick = onOpenConnectPartner,
-                    shape = RoundedCornerShape(14.dp),
-                    color = cardBg,
-                    border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+            // Dual Dropdown Filters Side-by-Side: [ Category ˅ ] [ Order Status ˅ ]
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Category Dropdown
+                Box(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        onClick = { isCategoryDropdownOpen = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = cardBg,
+                        border = BorderStroke(1.dp, cardBorder),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = NawanoPrimary50,
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.PersonAdd,
-                                        contentDescription = null,
-                                        tint = NawanoPrimary200,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                            Text(
+                                text = selectedCategoryFilter,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = isCategoryDropdownOpen,
+                        onDismissRequest = { isCategoryDropdownOpen = false }
+                    ) {
+                        categoryOptions.forEach { cat ->
+                            DropdownMenuItem(
+                                text = { Text(cat, fontSize = 13.sp) },
+                                onClick = {
+                                    selectedCategoryFilter = cat
+                                    isCategoryDropdownOpen = false
                                 }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f, fill = false)) {
-                                Text(
-                                    text = "Connect Supplier by ID or Phone",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "Search Unique ID (SUP-XXXX) or Phone to connect",
-                                    fontSize = 11.sp,
-                                    color = textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            )
                         }
+                    }
+                }
 
-                        if (pendingPartnerRequestsCount > 0) {
-                            Spacer(Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = NawanoRose,
-                                modifier = Modifier.padding(end = 4.dp)
-                            ) {
-                                Text(
-                                    text = "$pendingPartnerRequestsCount pending",
-                                    color = Color.White,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
+                // Order Status Dropdown
+                Box(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        onClick = { isStatusDropdownOpen = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = cardBg,
+                        border = BorderStroke(1.dp, cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = selectedStatusFilter,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
+                    }
 
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = NawanoPrimary200,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    DropdownMenu(
+                        expanded = isStatusDropdownOpen,
+                        onDismissRequest = { isStatusDropdownOpen = false }
+                    ) {
+                        statusOptions.forEach { st ->
+                            DropdownMenuItem(
+                                text = { Text(st, fontSize = 13.sp) },
+                                onClick = {
+                                    selectedStatusFilter = st
+                                    isStatusDropdownOpen = false
+                                }
+                            )
+                        }
                     }
                 }
             }
 
+            // Suppliers List
             if (filteredSuppliers.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -253,8 +381,8 @@ fun SuppliersManagementScreen(
                         Icon(
                             imageVector = Icons.Outlined.LocalShipping,
                             contentDescription = null,
-                            tint = NawanoPrimary200.copy(alpha = 0.5f),
-                            modifier = Modifier.size(64.dp)
+                            tint = textSecondary,
+                            modifier = Modifier.size(54.dp)
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
@@ -263,29 +391,25 @@ fun SuppliersManagementScreen(
                             fontWeight = FontWeight.Bold,
                             color = textPrimary
                         )
-                        Text(
-                            text = "Tap the + button below to add your first supplier.",
-                            fontSize = 13.sp,
-                            color = textSecondary
-                        )
                     }
                 }
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 80.dp)
                 ) {
                     items(filteredSuppliers, key = { it.id }) { supplier ->
-                        SupplierCard(
+                        val openOrdersCount = openOrdersMap[supplier.id] ?: 0
+                        CompactSupplierCard(
                             supplier = supplier,
+                            openOrdersCount = openOrdersCount,
                             isDarkTheme = isDarkTheme,
                             onEdit = {
                                 editingSupplier = supplier
                                 showAddEditDialog = true
                             },
-                            onToggleActive = { onToggleSupplierActive(supplier.id, !supplier.isActive) },
                             onDelete = onDeleteSupplier?.let { { supplierToDelete = supplier } },
-                            onNewOrder = { onNewPurchaseOrder(supplier) },
+                            onOrder = { onNewPurchaseOrder(supplier) },
                             onReportIssue = onReportIssue?.let { handler -> { handler(supplier) } }
                         )
                     }
@@ -306,19 +430,17 @@ fun SuppliersManagementScreen(
         )
     }
 
-    // Delete Supplier Confirmation Modal Bottom Sheet
+    // Delete Supplier Confirmation Modal
     if (supplierToDelete != null) {
         val target = supplierToDelete!!
         val deleteSheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { supplierToDelete = null },
             sheetState = deleteSheetState,
-            containerColor = if (isDarkTheme) NawanoDark200 else Color.White,
+            containerColor = if (isDarkTheme) AppDarkSurface else Color.White,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             dragHandle = {
-                BottomSheetDefaults.DragHandle(
-                    color = if (isDarkTheme) NawanoDarkOutline else Color(0xFFCBD5E1)
-                )
+                BottomSheetDefaults.DragHandle(color = textSecondary.copy(alpha = 0.4f))
             }
         ) {
             Column(
@@ -331,13 +453,13 @@ fun SuppliersManagementScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Delete '${target.name}'?",
+                    text = "Remove '${target.name}'?",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = textPrimary
                 )
                 Text(
-                    text = "This removes the supplier from your directory. Existing purchase orders will keep their recorded supplier name.",
+                    text = "This removes the supplier from your directory.",
                     fontSize = 13.5.sp,
                     color = textSecondary
                 )
@@ -364,7 +486,69 @@ fun SuppliersManagementScreen(
                     ) {
                         Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Delete Supplier", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Remove Supplier", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    // Clear All Suppliers Confirmation Modal
+    if (showClearAllConfirm) {
+        val clearSheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showClearAllConfirm = false },
+            sheetState = clearSheetState,
+            containerColor = if (isDarkTheme) AppDarkSurface else Color.White,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(color = textSecondary.copy(alpha = 0.4f))
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Clear All Suppliers?",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textPrimary
+                )
+                Text(
+                    text = "This will remove all ${suppliers.size} suppliers from your directory. You can reconnect suppliers anytime.",
+                    fontSize = 13.5.sp,
+                    color = textSecondary
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showClearAllConfirm = false },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        Text("Cancel", color = textSecondary)
+                    }
+                    Button(
+                        onClick = {
+                            onClearAllSuppliers?.invoke()
+                            showClearAllConfirm = false
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1.3f).height(48.dp)
+                    ) {
+                        Icon(Icons.Default.DeleteForever, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Clear All", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -372,173 +556,207 @@ fun SuppliersManagementScreen(
     }
 }
 
+/**
+ * Compact Supplier Card according to Section 4:
+ * - Avatar, Name, ⋯ Overflow Menu (Edit Supplier Details, Report an Issue, Remove Supplier)
+ * - Contact · City · Code
+ * - Category pill + Open Order Count Badge (only if openOrders > 0)
+ * - Bottom row: Catalog count + single "Order" button.
+ */
 @Composable
-private fun SupplierCard(
+private fun CompactSupplierCard(
     supplier: SupplierEntity,
+    openOrdersCount: Int,
     isDarkTheme: Boolean = false,
     onEdit: () -> Unit,
-    onToggleActive: () -> Unit,
     onDelete: (() -> Unit)? = null,
-    onNewOrder: () -> Unit,
+    onOrder: () -> Unit,
     onReportIssue: (() -> Unit)? = null
 ) {
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val dividerColor = if (isDarkTheme) NawanoDarkOutline.copy(alpha = 0.6f) else Color(0xFFF1F5F9)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    var isMenuExpanded by remember { mutableStateOf(false) }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = cardBg,
-        shadowElevation = if (isDarkTheme) 0.dp else 1.5.dp,
         border = BorderStroke(1.dp, cardBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            // Row 1: Avatar + Name + ⋯ Menu
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(if (supplier.isActive) Color(0xFFEF4444) else Color(0xFF94A3B8)),
-                        contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = AppPrimary,
+                        modifier = Modifier.size(38.dp)
                     ) {
-                        Text(
-                            text = supplier.name.take(1).uppercase(),
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = supplier.name.take(2).uppercase(),
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
+
+                    Spacer(Modifier.width(10.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = supplier.name,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = textPrimary
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (supplier.contactName.isNotBlank()) {
-                            Text(
-                                text = "Contact: ${supplier.contactName}",
-                                fontSize = 13.sp,
-                                color = textSecondary
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "${supplier.contactName.ifBlank { "Partner" }} · ${supplier.address.ifBlank { "Phnom Penh" }} · ${supplier.id.take(8).uppercase()}",
+                            fontSize = 11.5.sp,
+                            color = textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // ⋯ Overflow Menu
+                Box {
+                    IconButton(
+                        onClick = { isMenuExpanded = true },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreHoriz,
+                            contentDescription = "Options",
+                            tint = textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = isMenuExpanded,
+                        onDismissRequest = { isMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Edit Supplier Details") },
+                            leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            onClick = {
+                                isMenuExpanded = false
+                                onEdit()
+                            }
+                        )
+                        if (onReportIssue != null) {
+                            DropdownMenuItem(
+                                text = { Text("Report an Issue") },
+                                leadingIcon = { Icon(Icons.Outlined.ReportProblem, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp)) },
+                                onClick = {
+                                    isMenuExpanded = false
+                                    onReportIssue()
+                                }
+                            )
+                        }
+                        if (onDelete != null) {
+                            DropdownMenuItem(
+                                text = { Text("Remove Supplier", color = Color(0xFFEF4444)) },
+                                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp)) },
+                                onClick = {
+                                    isMenuExpanded = false
+                                    onDelete()
+                                }
                             )
                         }
                     }
                 }
+            }
 
-                val activeBg = if (supplier.isActive) {
-                    if (isDarkTheme) Color(0xFF10B981).copy(alpha = 0.2f) else Color(0xFFD1FAE5)
-                } else {
-                    if (isDarkTheme) NawanoDarkCard else Color(0xFFF1F5F9)
-                }
-                val activeFg = if (supplier.isActive) {
-                    if (isDarkTheme) Color(0xFF34D399) else Color(0xFF047857)
-                } else {
-                    if (isDarkTheme) NawanoTextSecondaryDark else Color(0xFF64748B)
-                }
+            Spacer(Modifier.height(8.dp))
 
+            // Row 2: Category Pill + Open Order Count Badge
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = activeBg,
-                    modifier = Modifier.clickable { onToggleActive() }
+                    shape = RoundedCornerShape(6.dp),
+                    color = AppPrimaryContainer
                 ) {
                     Text(
-                        text = if (supplier.isActive) "Active" else "Inactive",
-                        fontSize = 11.sp,
+                        text = if (supplier.note.isNotBlank()) supplier.note else "Food & Beverage",
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = activeFg,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        color = AppPrimary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
-            }
 
-            if (supplier.phone.isNotBlank() || supplier.email.isNotBlank() || supplier.address.isNotBlank()) {
-                Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = dividerColor)
-                Spacer(Modifier.height(8.dp))
-
-                if (supplier.phone.isNotBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.Phone, contentDescription = null, tint = textSecondary, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(text = supplier.phone, fontSize = 12.sp, color = textSecondary)
-                    }
-                }
-                if (supplier.email.isNotBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.Email, contentDescription = null, tint = textSecondary, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(text = supplier.email, fontSize = 12.sp, color = textSecondary)
-                    }
-                }
-                if (supplier.address.isNotBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.LocationOn, contentDescription = null, tint = textSecondary, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(text = supplier.address, fontSize = 12.sp, color = textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (openOrdersCount > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFFEA580C).copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = "$openOrdersCount open order${if (openOrdersCount > 1) "s" else ""}",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFEA580C),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
                     }
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = cardBorder)
+            Spacer(Modifier.height(10.dp))
+
+            // Row 3: Catalog Count + Single "Order" Button
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (onReportIssue != null) {
-                    TextButton(onClick = onReportIssue) {
-                        Icon(
-                            imageVector = Icons.Outlined.ReportProblem,
-                            contentDescription = null,
-                            tint = Color(0xFFEF4444),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(text = "Report", fontSize = 13.sp, color = Color(0xFFEF4444), fontWeight = FontWeight.SemiBold)
-                    }
-                    Spacer(Modifier.width(4.dp))
-                }
+                Text(
+                    text = "12 items available in catalog",
+                    fontSize = 12.sp,
+                    color = textSecondary
+                )
 
-                if (onDelete != null) {
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = "Delete Supplier",
-                            tint = Color(0xFFEF4444),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                TextButton(onClick = onEdit) {
-                    Icon(imageVector = Icons.Outlined.Edit, contentDescription = null, tint = textSecondary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(text = "Edit", fontSize = 13.sp, color = textSecondary)
-                }
-
-                Spacer(Modifier.width(8.dp))
-
+                // Single "Order" Button
                 Button(
-                    onClick = onNewOrder,
+                    onClick = onOrder,
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppPrimary,
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.height(34.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.AddShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(
+                        imageVector = Icons.Default.AddShoppingCart,
+                        contentDescription = "Order",
+                        modifier = Modifier.size(14.dp)
+                    )
                     Spacer(Modifier.width(6.dp))
-                    Text(text = "Create PO", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Order",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -553,83 +771,41 @@ fun SupplierAddEditDialog(
     onDismiss: () -> Unit,
     onConfirm: (SupplierEntity) -> Unit
 ) {
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
-    val surfaceColor = if (isDarkTheme) NawanoDark200 else Color.White
-    val cardColor = if (isDarkTheme) NawanoDarkCard else Color(0xFFF8FAFC)
-    val outlineColor = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-
-    var name by remember { mutableStateOf(supplier?.name ?: "") }
-    var contactName by remember { mutableStateOf(supplier?.contactName ?: "") }
-    var phone by remember { mutableStateOf(supplier?.phone ?: "") }
-    var email by remember { mutableStateOf(supplier?.email ?: "") }
-    var address by remember { mutableStateOf(supplier?.address ?: "") }
-    var note by remember { mutableStateOf(supplier?.note ?: "") }
-    var validationError by remember { mutableStateOf<String?>(null) }
-
-    val tfColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = textPrimary,
-        unfocusedTextColor = textPrimary,
-        focusedBorderColor = NawanoPrimary200,
-        unfocusedBorderColor = outlineColor,
-        focusedContainerColor = cardColor,
-        unfocusedContainerColor = cardColor,
-        focusedLabelColor = NawanoPrimary200,
-        unfocusedLabelColor = textSecondary
-    )
+    var name by remember(supplier) { mutableStateOf(supplier?.name ?: "") }
+    var contactName by remember(supplier) { mutableStateOf(supplier?.contactName ?: "") }
+    var phone by remember(supplier) { mutableStateOf(supplier?.phone ?: "") }
+    var email by remember(supplier) { mutableStateOf(supplier?.email ?: "") }
+    var address by remember(supplier) { mutableStateOf(supplier?.address ?: "") }
+    var note by remember(supplier) { mutableStateOf(supplier?.note ?: "") }
 
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = surfaceColor,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(
-                color = if (isDarkTheme) NawanoDarkOutline else Color(0xFFCBD5E1)
-            )
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(top = 40.dp)
-            .imePadding()
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (supplier == null) "Add New Supplier" else "Edit Supplier",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = textPrimary
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = textSecondary)
-                }
-            }
+            Text(
+                text = if (supplier == null) "Add Supplier" else "Edit Supplier Details",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
 
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Company Name *") },
+                label = { Text("Supplier Name *") },
                 singleLine = true,
-                colors = tfColors,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                modifier = Modifier.fillMaxWidth()
             )
 
             OutlinedTextField(
@@ -637,116 +813,61 @@ fun SupplierAddEditDialog(
                 onValueChange = { contactName = it },
                 label = { Text("Contact Person") },
                 singleLine = true,
-                colors = tfColors,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                modifier = Modifier.fillMaxWidth()
             )
 
-            OutlinedTextField(
-                value = phone,
-                onValueChange = { phone = it },
-                label = { Text("Phone Number") },
-                singleLine = true,
-                colors = tfColors,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
-            )
-
-            OutlinedTextField(
-                value = email,
-                onValueChange = { email = it },
-                label = { Text("Email Address") },
-                singleLine = true,
-                colors = tfColors,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
-            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("Phone") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Email") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
             OutlinedTextField(
                 value = address,
                 onValueChange = { address = it },
-                label = { Text("Physical / Warehouse Address") },
-                colors = tfColors,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                label = { Text("City / Address") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
             )
 
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
-                label = { Text("Category / Special Notes") },
-                colors = tfColors,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                label = { Text("Category / Note") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
             )
 
-            if (validationError != null) {
-                Text(
-                    text = validationError!!,
-                    color = Color(0xFFEF4444),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                ) {
-                    Text("Cancel", color = textSecondary)
-                }
-
-                Button(
-                    onClick = {
-                        val cleanName = name.trim()
-                        val cleanEmail = email.trim()
-                        if (cleanName.isBlank()) {
-                            validationError = "Company name is required."
-                            return@Button
-                        }
-                        if (cleanEmail.isNotBlank() && !cleanEmail.contains("@")) {
-                            validationError = "Please enter a valid email address."
-                            return@Button
-                        }
-                        validationError = null
-                        val toSave = supplier?.copy(
-                            name = cleanName,
+            Button(
+                onClick = {
+                    if (name.isNotBlank()) {
+                        val updated = (supplier ?: SupplierEntity(name = name)).copy(
+                            name = name.trim(),
                             contactName = contactName.trim(),
                             phone = phone.trim(),
-                            email = cleanEmail,
+                            email = email.trim(),
                             address = address.trim(),
-                            note = note.trim()
-                        ) ?: SupplierEntity(
-                            name = cleanName,
-                            contactName = contactName.trim(),
-                            phone = phone.trim(),
-                            email = cleanEmail,
-                            address = address.trim(),
-                            note = note.trim()
+                            note = note.trim(),
+                            updatedAt = System.currentTimeMillis()
                         )
-                        onConfirm(toSave)
-                    },
-                    enabled = name.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
-                    modifier = Modifier
-                        .weight(1.5f)
-                        .height(48.dp)
-                ) {
-                    Text(
-                        text = if (supplier == null) "Create Supplier" else "Save Changes",
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                        onConfirm(updated)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(if (supplier == null) "Save Supplier" else "Update Supplier", fontWeight = FontWeight.Bold)
             }
         }
     }

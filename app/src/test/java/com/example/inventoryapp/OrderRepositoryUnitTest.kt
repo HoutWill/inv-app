@@ -27,6 +27,10 @@ class FakePurchaseOrderDao : PurchaseOrderDao {
     override fun getAllOrders(): Flow<List<PurchaseOrderEntity>> = MutableStateFlow(orders.values.toList())
     override fun getOrdersBySupplier(supplierId: String): Flow<List<PurchaseOrderEntity>> =
         MutableStateFlow(orders.values.filter { it.supplierId == supplierId })
+    override fun getOrdersBySupplierUser(userId: String): Flow<List<PurchaseOrderEntity>> =
+        MutableStateFlow(orders.values.filter { it.supplierUserId == userId || (it.supplierUserId == null && it.supplierId == userId) })
+    override fun getOrdersByMiddleman(middlemanId: String): Flow<List<PurchaseOrderEntity>> =
+        MutableStateFlow(orders.values.filter { it.middlemanId == middlemanId })
     override fun getOrdersByStatus(status: PurchaseOrderStatus): Flow<List<PurchaseOrderEntity>> =
         MutableStateFlow(orders.values.filter { it.status == status })
     override fun getOrdersByStatuses(statuses: List<PurchaseOrderStatus>): Flow<List<PurchaseOrderEntity>> =
@@ -193,7 +197,13 @@ class OrderRepositoryUnitTest {
         assertEquals(SupplierPaymentMethod.COD, created.paymentMethod)
         assertEquals(SupplierPaymentStatus.UNPAID, created.paymentStatus)
 
-        val receiveRes = repository.receiveOrder(created.id, markPaymentPaidOnReceive = true)
+        assertTrue(repository.confirmOrder(created.id).isSuccess)
+        assertTrue(repository.markDelivered(created.id, carrier = "Express Van").isSuccess)
+        val delivered = orderDao.getOrderById(created.id)
+        assertEquals("Sam", delivered?.picSender)
+        assertEquals("Express Van", delivered?.carrierName)
+
+        val receiveRes = repository.receiveOrder(created.id)
         assertTrue(receiveRes.isSuccess)
         val updated = orderDao.getOrderById(created.id)
         assertEquals(PurchaseOrderStatus.RECEIVED, updated?.status)
