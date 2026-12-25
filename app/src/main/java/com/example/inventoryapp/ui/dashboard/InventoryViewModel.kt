@@ -37,6 +37,7 @@ import com.example.inventoryapp.util.AppCurrency
 import com.example.inventoryapp.util.CurrencyFormatter
 import com.example.inventoryapp.util.StockNotificationHelper
 import android.content.Context
+import java.util.Calendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -104,12 +105,15 @@ data class DashboardUiState(
     val totalSkus: Int = 0,
     val totalItemsCount: Int = 0,
     val totalInventoryValue: Double = 0.0,
+    val totalSalesToday: Double = 0.0,
     val lowStockCount: Int = 0,
     val selectedCurrency: AppCurrency = AppCurrency.KHR,
     val exchangeRateUsdToKhr: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE,
     val paywayMerchantId: String = "ec000002",
     val paywayApiKey: String = "",
     val paywayIsSandbox: Boolean = true,
+    val paymentQrUri: String = "",
+    val paymentQrLabel: String = "POS STORE",
     val isLoading: Boolean = false
 )
 
@@ -156,66 +160,17 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
     val parkedCartsCount: StateFlow<Int> = database.parkedCartDao().getParkedCartsCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    init {
-        viewModelScope.launch(Dispatchers.IO) {
-            val count = database.salesOrderDao().getUnpaidOrdersCount().first()
-            if (count == 0) {
-                val now = System.currentTimeMillis()
-                val dayMs = 24 * 60 * 60 * 1000L
-                val sampleTabs = listOf(
-                    SalesOrderEntity(
-                        invoiceNumber = "INV-TAB-001",
-                        customerName = "Sokha Pich",
-                        customerPhone = "012 998 776",
-                        totalAmountUsd = 45.00,
-                        totalAmountKhr = (45.00 * 4050).toLong(),
-                        paidAmountUsd = 0.0,
-                        remainingAmountUsd = 45.00,
-                        paymentStatus = PosPaymentStatus.UNPAID,
-                        paymentMethod = PosPaymentMethod.PAY_LATER,
-                        dueDate = now - (2 * dayMs),
-                        itemsSummary = "2x Coca-Cola Original, 1x Red Bull",
-                        itemCount = 3,
-                        createdAt = now - (9 * dayMs),
-                        note = "Neighborhood shop customer tab"
-                    ),
-                    SalesOrderEntity(
-                        invoiceNumber = "INV-TAB-002",
-                        customerName = "Chhay Lim",
-                        customerPhone = "098 776 543",
-                        totalAmountUsd = 12.50,
-                        totalAmountKhr = (12.50 * 4050).toLong(),
-                        paidAmountUsd = 0.0,
-                        remainingAmountUsd = 12.50,
-                        paymentStatus = PosPaymentStatus.UNPAID,
-                        paymentMethod = PosPaymentMethod.PAY_LATER,
-                        dueDate = now + (3 * dayMs),
-                        itemsSummary = "5x Dasani Water 500ml",
-                        itemCount = 5,
-                        createdAt = now - (4 * dayMs),
-                        note = "Regular delivery order"
-                    ),
-                    SalesOrderEntity(
-                        invoiceNumber = "INV-TAB-003",
-                        customerName = "Visal Meng",
-                        customerPhone = "087 112 233",
-                        totalAmountUsd = 84.00,
-                        totalAmountKhr = (84.00 * 4050).toLong(),
-                        paidAmountUsd = 0.0,
-                        remainingAmountUsd = 84.00,
-                        paymentStatus = PosPaymentStatus.UNPAID,
-                        paymentMethod = PosPaymentMethod.PAY_LATER,
-                        dueDate = now + (12 * dayMs),
-                        itemsSummary = "1x A5 Wagyu Beef, 2x Orangina",
-                        itemCount = 3,
-                        createdAt = now - (2 * dayMs),
-                        note = "Weekend dinner banquet tab"
-                    )
-                )
-                sampleTabs.forEach { database.salesOrderDao().insertOrder(it) }
-            }
-        }
-    }
+    val allProducts: StateFlow<List<ProductEntity>> = repository.allProducts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun observeOrdersForSupplierUser(userId: String): Flow<List<PurchaseOrderEntity>> =
+        orderRepository.getOrdersForSupplierUser(userId)
+
+    fun observeOrdersForMiddleman(middlemanId: String): Flow<List<PurchaseOrderEntity>> =
+        orderRepository.getOrdersForMiddleman(middlemanId)
+
+    fun observeIssuesForSupplier(supplierId: String): Flow<List<SupplierIssueEntity>> =
+        supplierIssueRepository.observeIssuesForSupplier(supplierId)
 
     fun processPosSale(
         items: List<Pair<ProductEntity, Int>>,
@@ -707,7 +662,7 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
                         UserEntity(
                             id = userId,
                             fullName = fullName,
-                            email = "middleman@nawano.com",
+                            email = "",
                             passwordHash = "",
                             role = UserRole.OWNER,
                             uniqueCode = uniqueCode,
@@ -784,6 +739,27 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
         prefs.getBoolean("payway_is_sandbox", true)
     )
     val paywayIsSandbox: StateFlow<Boolean> = _paywayIsSandbox.asStateFlow()
+
+    private val _paymentQrUri = MutableStateFlow(
+        prefs.getString("payment_qr_uri", "") ?: ""
+    )
+    val paymentQrUri: StateFlow<String> = _paymentQrUri.asStateFlow()
+
+    private val _paymentQrLabel = MutableStateFlow(
+        prefs.getString("payment_qr_label", "POS STORE") ?: "POS STORE"
+    )
+    val paymentQrLabel: StateFlow<String> = _paymentQrLabel.asStateFlow()
+
+    fun setPaymentQr(imageUri: String, label: String) {
+        val cleanUri = imageUri.trim()
+        val cleanLabel = label.trim().ifBlank { "POS STORE" }
+        _paymentQrUri.value = cleanUri
+        _paymentQrLabel.value = cleanLabel
+        prefs.edit()
+            .putString("payment_qr_uri", cleanUri)
+            .putString("payment_qr_label", cleanLabel)
+            .apply()
+    }
 
     fun setPaywayConfig(merchantId: String, apiKey: String, isSandbox: Boolean) {
         val cleanMerchant = merchantId.trim().ifBlank { "ec000002" }
@@ -945,35 +921,62 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
             totalInventoryValue = products.sumOf { it.quantity * it.sellingPrice },
             lowStockCount = products.count { it.quantity <= it.reorderLevel }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     private val paywayConfigFlow = combine(
         _paywayMerchantId,
         _paywayApiKey,
-        _paywayIsSandbox
-    ) { mId, key, sandbox -> Triple(mId, key, sandbox) }
+        _paywayIsSandbox,
+        _paymentQrUri,
+        _paymentQrLabel
+    ) { mId, key, sandbox, qrUri, qrLabel -> PaymentSettingsSnapshot(mId, key, sandbox, qrUri, qrLabel) }
+
+    private data class PaymentSettingsSnapshot(
+        val merchantId: String,
+        val apiKey: String,
+        val isSandbox: Boolean,
+        val qrUri: String,
+        val qrLabel: String
+    )
 
     val uiState: StateFlow<DashboardUiState> = combine(
         baseDashboardFlow,
         _selectedCurrency,
         _exchangeRateUsdToKhr,
-        paywayConfigFlow
-    ) { base, currency, rate, (mId, key, sandbox) ->
+        paywayConfigFlow,
+        allSalesOrders
+    ) { base, currency, rate, paySettings, sales ->
+        val todayStart = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val salesToday = sales
+            .filter { it.createdAt >= todayStart && it.paymentStatus != PosPaymentStatus.CANCELLED }
+            .sumOf { it.totalAmountUsd }
+
         base.copy(
+            totalSalesToday = salesToday,
             selectedCurrency = currency,
             exchangeRateUsdToKhr = rate,
-            paywayMerchantId = mId,
-            paywayApiKey = key,
-            paywayIsSandbox = sandbox
+            paywayMerchantId = paySettings.merchantId,
+            paywayApiKey = paySettings.apiKey,
+            paywayIsSandbox = paySettings.isSandbox,
+            paymentQrUri = paySettings.qrUri,
+            paymentQrLabel = paySettings.qrLabel
         )
-    }.catch { e ->
-        Log.e("InventoryViewModel", "Error in uiState combine flow", e)
-        emit(DashboardUiState(isLoading = false))
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = DashboardUiState(isLoading = true)
-    )
+    }.flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .catch { e ->
+            Log.e("InventoryViewModel", "Error in uiState combine flow", e)
+            emit(DashboardUiState(isLoading = false))
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = DashboardUiState(isLoading = true)
+        )
 
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
@@ -1146,6 +1149,30 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun clearAllSuppliers(onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            supplierRepository.clearAllSuppliers()
+            onComplete()
+        }
+    }
+
+    fun clearAllProjectData(onComplete: () -> Unit = {}) {
+        viewModelScope.launch(Dispatchers.IO) {
+            database.productDao().clearAllProducts()
+            database.stockTransactionDao().clearAllTransactions()
+            database.supplierDao().clearAllSuppliers()
+            database.purchaseOrderDao().clearAllOrders()
+            database.purchaseOrderDao().clearAllOrderItems()
+            database.partnerConnectionDao().clearAllConnections()
+            database.salesOrderDao().clearAllOrders()
+            database.parkedCartDao().clearAllParkedCarts()
+            database.supplierIssueDao().clearAllIssues()
+            withContext(Dispatchers.Main) {
+                onComplete()
+            }
+        }
+    }
+
     fun createPurchaseOrder(
         supplier: SupplierEntity,
         title: String,
@@ -1155,6 +1182,9 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
         estArrival: String,
         paymentMethod: SupplierPaymentMethod = SupplierPaymentMethod.COD,
         isPaidUpfront: Boolean = false,
+        middlemanId: String? = null,
+        supplierUserId: String? = supplier.id.takeIf { it.isNotBlank() && it != "supplier_unassigned" },
+        carrierName: String = "",
         onComplete: (PurchaseOrderEntity?) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -1167,7 +1197,10 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
                 ownerNote = ownerNote,
                 estArrival = estArrival,
                 paymentMethod = paymentMethod,
-                isPaidUpfront = isPaidUpfront
+                isPaidUpfront = isPaidUpfront,
+                middlemanId = middlemanId,
+                supplierUserId = supplierUserId,
+                carrierName = carrierName
             )
             onComplete(result.getOrNull())
         }
@@ -1184,15 +1217,17 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun confirmOrder(orderId: String, note: String? = null) {
+    fun confirmOrder(orderId: String, note: String? = null, onResult: (Result<Unit>) -> Unit = {}) {
         viewModelScope.launch {
-            orderRepository.confirmOrder(orderId, note)
+            val result = orderRepository.confirmOrder(orderId, note)
+            withContext(Dispatchers.Main) { onResult(result) }
         }
     }
 
-    fun rejectOrder(orderId: String, reason: String) {
+    fun rejectOrder(orderId: String, reason: String, onResult: (Result<Unit>) -> Unit = {}) {
         viewModelScope.launch {
-            orderRepository.rejectOrder(orderId, reason)
+            val result = orderRepository.rejectOrder(orderId, reason)
+            withContext(Dispatchers.Main) { onResult(result) }
         }
     }
 
@@ -1207,7 +1242,7 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
     ) {
         viewModelScope.launch {
             orderRepository.markDelivered(orderId, trackingNumber, carrier, estArrival, totalWeight, supplierNote)
-            onComplete()
+            withContext(Dispatchers.Main) { onComplete() }
         }
     }
 

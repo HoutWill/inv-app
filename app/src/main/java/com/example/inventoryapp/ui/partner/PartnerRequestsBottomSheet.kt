@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -23,19 +22,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.data.local.entity.PartnerConnectionWithUser
 import com.example.inventoryapp.data.local.entity.UserEntity
-import com.example.inventoryapp.data.local.entity.UserRole
 import com.example.inventoryapp.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,17 +50,20 @@ fun PartnerRequestsBottomSheet(
     onDismiss: () -> Unit,
     isDarkTheme: Boolean = false
 ) {
-    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Incoming, 1: Sent, 2: Connected
+    var isDropdownExpanded by remember { mutableStateOf(false) }
+
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
-    val myPartnerCode = currentUser.uniqueCode.ifBlank { currentUser.id.take(8).uppercase() }
+    val myPartnerCode = currentUser.uniqueCode.ifBlank { "MID-1001" }
 
-    val bgCard = if (isDarkTheme) NawanoDark200 else Color.White
-    val bgInner = if (isDarkTheme) NawanoDark400 else NawanoNeutral50
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
-    val borderCol = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
+    val bgCard = if (isDarkTheme) AppDarkSurface else Color.White
+    val bgInner = if (isDarkTheme) AppDarkBackground else Color(0xFFF8FAFC)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else Color(0xFF0F172A)
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else Color(0xFF64748B)
+    val borderCol = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val chipBg = if (isDarkTheme) AppDarkBackground else Color(0xFFF1F5F9)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -73,123 +73,130 @@ fun PartnerRequestsBottomSheet(
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
-                width = 44.dp,
-                height = 5.dp,
-                color = textSecondary.copy(alpha = 0.4f)
+                width = 38.dp,
+                height = 4.dp,
+                color = textSecondary.copy(alpha = 0.35f)
             )
         },
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(top = 20.dp)
+            .padding(top = 12.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.86f)
+                .fillMaxHeight(0.85f)
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(horizontal = 20.dp)
         ) {
-            // Header
+            // Header Row: Title & Subtitle + (+ Add) Pill Button + (X) Dismiss Button
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Partner Network",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = textPrimary,
+                        letterSpacing = (-0.3).sp
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Share your ID or add a partner",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textSecondary
+                    )
+                }
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // + Add Pill Button
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = NawanoPrimary200.copy(alpha = 0.14f),
-                        modifier = Modifier.size(40.dp)
+                        onClick = {
+                            onDismiss()
+                            onOpenAddPartner()
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (isDarkTheme) AppPrimary else Color.Black,
+                        contentColor = Color.White
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
                             Icon(
-                                imageVector = Icons.Outlined.Hub,
-                                contentDescription = null,
-                                tint = NawanoPrimary200,
-                                modifier = Modifier.size(21.dp)
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Add Partner",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Add",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Partner Network",
-                            fontSize = 18.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Manage connections & requests",
-                            fontSize = 11.5.sp,
-                            color = textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+
+                    // Close (X) Button
+                    Surface(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        color = chipBg,
+                        border = BorderStroke(1.dp, borderCol),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = textPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
-                }
-
-                Spacer(Modifier.width(8.dp))
-
-                FilledTonalButton(
-                    onClick = {
-                        onDismiss()
-                        onOpenAddPartner()
-                    },
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = NawanoPrimary200,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(text = "Connect", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-
-            // Your Partner ID Gradient Card
+            // Your Partner ID Card
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.Transparent,
-                shadowElevation = if (isDarkTheme) 0.dp else 3.dp,
+                shape = RoundedCornerShape(20.dp),
+                color = bgCard,
+                border = BorderStroke(1.dp, borderCol),
+                shadowElevation = if (isDarkTheme) 0.dp else 0.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(NawanoGradientStart, NawanoPrimary200, NawanoGradientEnd)
-                            )
-                        )
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "YOUR PARTNER ID",
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White.copy(alpha = 0.78f),
-                            letterSpacing = 0.7.sp
+                            text = "Your Partner ID",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = textSecondary
                         )
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             text = myPartnerCode,
-                            fontSize = 16.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
+                            color = textPrimary,
+                            letterSpacing = 0.5.sp
                         )
                     }
 
@@ -198,69 +205,27 @@ fun PartnerRequestsBottomSheet(
                             clipboardManager.setText(AnnotatedString(myPartnerCode))
                             Toast.makeText(context, "Copied Partner ID: $myPartnerCode", Toast.LENGTH_SHORT).show()
                         },
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color.White.copy(alpha = 0.22f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
+                        shape = RoundedCornerShape(12.dp),
+                        color = chipBg,
+                        border = BorderStroke(1.dp, borderCol)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.ContentCopy,
                                 contentDescription = "Copy Partner ID",
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
+                                tint = textPrimary,
+                                modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = "Copy ID",
-                                fontSize = 11.5.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = textPrimary
                             )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // Tab Selector
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = bgInner,
-                border = BorderStroke(1.dp, borderCol),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(modifier = Modifier.padding(4.dp)) {
-                    val tabs = listOf(
-                        "Incoming (${incomingRequests.size})",
-                        "Sent (${sentRequests.size})",
-                        "Connected (${activeConnections.size})"
-                    )
-                    tabs.forEachIndexed { index, title ->
-                        val isSelected = selectedTab == index
-                        Surface(
-                            onClick = { selectedTab = index },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) NawanoPrimary200 else Color.Transparent,
-                            shadowElevation = if (isSelected) 2.dp else 0.dp,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = title,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (isSelected) Color.White else textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                         }
                     }
                 }
@@ -268,11 +233,75 @@ fun PartnerRequestsBottomSheet(
 
             Spacer(Modifier.height(14.dp))
 
-            // Tab Content
+            // Dropdown Selector: "Incoming (0) ˅"
+            Box(modifier = Modifier.fillMaxWidth()) {
+                val tabLabels = listOf(
+                    "Incoming (${incomingRequests.size})",
+                    "Sent (${sentRequests.size})",
+                    "Connected (${activeConnections.size})"
+                )
+
+                Surface(
+                    onClick = { isDropdownExpanded = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = bgCard,
+                    border = BorderStroke(1.dp, borderCol),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = tabLabels[selectedTab],
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary
+                        )
+
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Select View",
+                            tint = textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = isDropdownExpanded,
+                    onDismissRequest = { isDropdownExpanded = false },
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .background(bgCard)
+                ) {
+                    tabLabels.forEachIndexed { index, label ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = label,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selectedTab == index) AppPrimary else textPrimary
+                                )
+                            },
+                            onClick = {
+                                selectedTab = index
+                                isDropdownExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Main Content Area (Empty States or Request List)
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .consumeBottomSheetNestedDismiss()
+                    .fillMaxWidth()
             ) {
                 AnimatedContent(
                     targetState = selectedTab,
@@ -289,16 +318,12 @@ fun PartnerRequestsBottomSheet(
                         0 -> {
                             if (incomingRequests.isEmpty()) {
                                 EmptyStateView(
-                                    icon = Icons.Outlined.MailOutline,
-                                    title = "No Incoming Requests",
-                                    subtitle = "When a partner adds you by ID ($myPartnerCode) or Phone, their invitation will appear here.",
-                                    buttonText = "Copy My ID ($myPartnerCode)",
-                                    onButtonClick = {
-                                        clipboardManager.setText(AnnotatedString(myPartnerCode))
-                                        Toast.makeText(context, "Copied Partner ID: $myPartnerCode", Toast.LENGTH_SHORT).show()
-                                    },
+                                    title = "No incoming requests",
+                                    subtitle = "New requests sent to $myPartnerCode will show up here.",
                                     textPrimary = textPrimary,
-                                    textSecondary = textSecondary
+                                    textSecondary = textSecondary,
+                                    borderCol = borderCol,
+                                    bgInner = bgInner
                                 )
                             } else {
                                 LazyColumn(
@@ -323,16 +348,12 @@ fun PartnerRequestsBottomSheet(
                         1 -> {
                             if (sentRequests.isEmpty()) {
                                 EmptyStateView(
-                                    icon = Icons.AutoMirrored.Outlined.Send,
-                                    title = "No Pending Sent Requests",
-                                    subtitle = "You haven't sent any pending invites.",
-                                    buttonText = "Add New Partner",
-                                    onButtonClick = {
-                                        onDismiss()
-                                        onOpenAddPartner()
-                                    },
+                                    title = "No pending sent requests",
+                                    subtitle = "Invitations you send to partners will appear here.",
                                     textPrimary = textPrimary,
-                                    textSecondary = textSecondary
+                                    textSecondary = textSecondary,
+                                    borderCol = borderCol,
+                                    bgInner = bgInner
                                 )
                             } else {
                                 LazyColumn(
@@ -355,16 +376,12 @@ fun PartnerRequestsBottomSheet(
                         else -> {
                             if (activeConnections.isEmpty()) {
                                 EmptyStateView(
-                                    icon = Icons.Outlined.People,
-                                    title = "No Connected Partners Yet",
-                                    subtitle = "Connect with partners to unlock direct ordering and catalog sharing.",
-                                    buttonText = "Find Partners",
-                                    onButtonClick = {
-                                        onDismiss()
-                                        onOpenAddPartner()
-                                    },
+                                    title = "No connected partners",
+                                    subtitle = "Connected partners will allow direct catalog sharing & ordering.",
                                     textPrimary = textPrimary,
-                                    textSecondary = textSecondary
+                                    textSecondary = textSecondary,
+                                    borderCol = borderCol,
+                                    bgInner = bgInner
                                 )
                             } else {
                                 LazyColumn(
@@ -394,6 +411,62 @@ fun PartnerRequestsBottomSheet(
 }
 
 @Composable
+private fun EmptyStateView(
+    title: String,
+    subtitle: String,
+    textPrimary: Color,
+    textSecondary: Color,
+    borderCol: Color,
+    bgInner: Color
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(vertical = 32.dp, horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        // Soft rounded square container for envelope icon
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = bgInner,
+            border = BorderStroke(1.dp, borderCol),
+            modifier = Modifier.size(56.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Outlined.Email,
+                    contentDescription = null,
+                    tint = textPrimary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        Text(
+            text = title,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = textPrimary,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            text = subtitle,
+            fontSize = 13.sp,
+            color = textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp),
+            lineHeight = 18.sp
+        )
+    }
+}
+
+@Composable
 private fun IncomingRequestCard(
     item: PartnerConnectionWithUser,
     onAccept: () -> Unit,
@@ -417,7 +490,7 @@ private fun IncomingRequestCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = NawanoPrimary200,
+                    color = AppPrimary,
                     modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -447,7 +520,7 @@ private fun IncomingRequestCard(
                             text = item.partnerUser.uniqueCode,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NawanoPrimary200,
+                            color = AppPrimary,
                             maxLines = 1
                         )
                         if (item.partnerUser.phoneNumber.isNotBlank()) {
@@ -502,7 +575,7 @@ private fun IncomingRequestCard(
                     modifier = Modifier.weight(1f).height(38.dp),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NawanoPrimary200,
+                        containerColor = AppPrimary,
                         contentColor = Color.White
                     )
                 ) {
@@ -536,14 +609,14 @@ private fun SentRequestCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = NawanoAmber.copy(alpha = 0.15f),
+                color = AppAmber.copy(alpha = 0.15f),
                 modifier = Modifier.size(40.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Default.HourglassTop,
                         contentDescription = "Pending",
-                        tint = NawanoAmber,
+                        tint = AppAmber,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -566,10 +639,10 @@ private fun SentRequestCard(
                         text = item.partnerUser.uniqueCode,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NawanoPrimary200,
+                        color = AppPrimary,
                         maxLines = 1
                     )
-                    Text(text = " • Pending", fontSize = 11.sp, color = NawanoAmber, maxLines = 1)
+                    Text(text = " • Pending", fontSize = 11.sp, color = AppAmber, maxLines = 1)
                 }
             }
 
@@ -606,7 +679,7 @@ private fun ConnectedPartnerCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = NawanoEmerald.copy(alpha = 0.15f),
+                color = AppEmerald.copy(alpha = 0.15f),
                 modifier = Modifier.size(42.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -614,7 +687,7 @@ private fun ConnectedPartnerCard(
                         text = item.partnerUser.fullName.take(2).uppercase(),
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
-                        color = NawanoEmerald
+                        color = AppEmerald
                     )
                 }
             }
@@ -635,13 +708,13 @@ private fun ConnectedPartnerCard(
                     Spacer(Modifier.width(6.dp))
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = NawanoEmerald.copy(alpha = 0.15f)
+                        color = AppEmerald.copy(alpha = 0.15f)
                     ) {
                         Text(
                             text = "Connected",
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NawanoEmerald,
+                            color = AppEmerald,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                             maxLines = 1
                         )
@@ -653,7 +726,7 @@ private fun ConnectedPartnerCard(
                         text = item.partnerUser.uniqueCode,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NawanoPrimary200,
+                        color = AppPrimary,
                         maxLines = 1
                     )
                     if (item.partnerUser.phoneNumber.isNotBlank()) {
@@ -673,79 +746,10 @@ private fun ConnectedPartnerCard(
                 Icon(
                     imageVector = Icons.Default.LinkOff,
                     contentDescription = "Disconnect Partner",
-                    tint = NawanoRose,
+                    tint = AppRose,
                     modifier = Modifier.size(18.dp)
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun EmptyStateView(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String,
-    buttonText: String,
-    onButtonClick: () -> Unit,
-    textPrimary: Color,
-    textSecondary: Color
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 24.dp, horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = NawanoPrimary50,
-            modifier = Modifier.size(56.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = NawanoPrimary200,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Text(
-            text = title,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = textPrimary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Spacer(Modifier.height(6.dp))
-
-        Text(
-            text = subtitle,
-            fontSize = 12.sp,
-            color = textSecondary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        FilledTonalButton(
-            onClick = onButtonClick,
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = NawanoPrimary200,
-                contentColor = Color.White
-            )
-        ) {
-            Text(text = buttonText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

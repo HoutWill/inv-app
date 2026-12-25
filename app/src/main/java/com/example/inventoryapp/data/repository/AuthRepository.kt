@@ -131,48 +131,33 @@ class AuthRepository(
         }
     }
 
-    suspend fun quickDemoLogin(role: UserRole): Result<UserEntity> = withContext(Dispatchers.IO) {
+    suspend fun demoLogin(role: UserRole): Result<UserEntity> = withContext(Dispatchers.IO) {
         try {
-            val email = if (role == UserRole.OWNER) "middleman@nawano.com" else "supplier@nawano.com"
-            val fullName = if (role == UserRole.OWNER) "Anthony (Middle Man)" else "Pacific Seafood Supply (Supplier)"
-            val defaultPassword = "password123"
-
-            val defaultCode = if (role == UserRole.OWNER) "MID-1001" else "SUP-2001"
-            val defaultPhone = if (role == UserRole.OWNER) "+1 (555) 019-2831" else "+1 (555) 014-9922"
-
-            var user = userDao.findByEmail(email)
-            if (user == null && role == UserRole.OWNER) {
-                user = userDao.findByEmail("owner@nawano.com")
-            }
-            if (user == null) {
-                try {
-                    val newUser = UserEntity(
-                        fullName = fullName,
-                        email = email,
-                        passwordHash = PasswordHasher.hash(defaultPassword),
-                        role = role,
-                        uniqueCode = defaultCode,
-                        phoneNumber = defaultPhone
-                    )
-                    userDao.insert(newUser)
-                    user = newUser
-                } catch (e: Exception) {
-                    user = userDao.findByEmail(email) ?: if (role == UserRole.OWNER) userDao.findByEmail("owner@nawano.com") else null
-                }
-            } else if (user.uniqueCode.isBlank() || user.phoneNumber.isBlank()) {
-                userDao.updateProfile(user.id, user.fullName, defaultPhone, defaultCode)
-                user = user.copy(uniqueCode = defaultCode, phoneNumber = defaultPhone)
-            }
-            if (user != null) {
-                sessionStore.setLoggedInUserId(user.id)
-                Result.success(user)
+            val email = if (role == UserRole.SUPPLIER) "supplier@inventory.com" else "middleman@inventory.com"
+            val name = if (role == UserRole.SUPPLIER) "Pacific Seafood (Supplier)" else "Anthony (Middle Man)"
+            val code = if (role == UserRole.SUPPLIER) "SUP-1001" else "MID-1001"
+            val existing = userDao.findByEmail(email)
+            val user = if (existing != null) {
+                existing
             } else {
-                Result.failure(IllegalStateException("Could not resolve demo user"))
+                val newUser = UserEntity(
+                    fullName = name,
+                    email = email,
+                    passwordHash = PasswordHasher.hash("123456"),
+                    role = role,
+                    phoneNumber = "+1 (555) 019-2831",
+                    uniqueCode = code
+                )
+                userDao.insert(newUser)
+                newUser
             }
+            sessionStore.setLoggedInUserId(user.id)
+            Result.success(user)
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
+
 
     suspend fun logout() = withContext(Dispatchers.IO) {
         sessionStore.clearSession()
@@ -193,7 +178,7 @@ class AuthRepository(
                     UserEntity(
                         id = userId,
                         fullName = fullName,
-                        email = "middleman@nawano.com",
+                        email = "",
                         passwordHash = "",
                         role = UserRole.OWNER,
                         uniqueCode = uniqueCode,

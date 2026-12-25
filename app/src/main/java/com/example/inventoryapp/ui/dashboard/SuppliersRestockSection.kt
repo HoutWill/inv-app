@@ -36,10 +36,10 @@ fun SuppliersRestockSection(
     isDarkTheme: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -57,14 +57,14 @@ fun SuppliersRestockSection(
             ) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = NawanoPrimary200.copy(alpha = 0.12f),
+                    color = AppPrimary.copy(alpha = 0.12f),
                     modifier = Modifier.size(22.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Storefront,
                             contentDescription = null,
-                            tint = NawanoPrimary200,
+                            tint = AppPrimary,
                             modifier = Modifier.size(13.dp)
                         )
                     }
@@ -79,13 +79,13 @@ fun SuppliersRestockSection(
 
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = NawanoPrimary200.copy(alpha = 0.10f)
+                    color = AppPrimary.copy(alpha = 0.10f)
                 ) {
                     Text(
                         text = "${suppliers.size}",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NawanoPrimary200,
+                        color = AppPrimary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                     )
                 }
@@ -99,7 +99,7 @@ fun SuppliersRestockSection(
                 Surface(
                     onClick = onAddSupplier,
                     shape = RoundedCornerShape(8.dp),
-                    color = NawanoPrimary200.copy(alpha = 0.10f)
+                    color = AppPrimary.copy(alpha = 0.10f)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -108,7 +108,7 @@ fun SuppliersRestockSection(
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = "Add",
-                            tint = NawanoPrimary200,
+                            tint = AppPrimary,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(Modifier.width(2.dp))
@@ -116,7 +116,7 @@ fun SuppliersRestockSection(
                             text = "Add",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NawanoPrimary200
+                            color = AppPrimary
                         )
                     }
                 }
@@ -126,7 +126,7 @@ fun SuppliersRestockSection(
                     text = "All >",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NawanoPrimary200,
+                    color = AppPrimary,
                     modifier = Modifier
                         .clickable { onViewAllSuppliers() }
                         .padding(horizontal = 2.dp, vertical = 2.dp)
@@ -164,8 +164,8 @@ fun SuppliersRestockSection(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = NawanoPrimary200.copy(alpha = 0.12f),
-                                border = BorderStroke(0.5.dp, NawanoPrimary200.copy(alpha = 0.3f)),
+                                color = AppPrimary.copy(alpha = 0.12f),
+                                border = BorderStroke(0.5.dp, AppPrimary.copy(alpha = 0.3f)),
                                 modifier = Modifier.size(28.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -173,7 +173,7 @@ fun SuppliersRestockSection(
                                         text = initials,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = NawanoPrimary200
+                                        color = AppPrimary
                                     )
                                 }
                             }
@@ -212,7 +212,7 @@ fun SuppliersRestockSection(
                         // Minimal 1-Word Restock Button
                         Button(
                             onClick = { onRestockSupplier(supplier) },
-                            colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+                            colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                             modifier = Modifier
@@ -244,7 +244,7 @@ fun SuppliersRestockSection(
                 onClick = onAddSupplier,
                 shape = RoundedCornerShape(14.dp),
                 color = cardBg.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.25f)),
+                border = BorderStroke(1.dp, AppPrimary.copy(alpha = 0.25f)),
                 modifier = Modifier
                     .width(96.dp)
                     .height(106.dp)
@@ -258,14 +258,14 @@ fun SuppliersRestockSection(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = NawanoPrimary200.copy(alpha = 0.12f),
+                        color = AppPrimary.copy(alpha = 0.12f),
                         modifier = Modifier.size(28.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = "Add",
-                                tint = NawanoPrimary200,
+                                tint = AppPrimary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -275,7 +275,7 @@ fun SuppliersRestockSection(
                         text = "Add",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NawanoPrimary200
+                        color = AppPrimary
                     )
                     Text(
                         text = "Partner",

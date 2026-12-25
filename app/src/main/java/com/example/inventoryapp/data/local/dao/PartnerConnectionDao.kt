@@ -60,4 +60,7 @@ interface PartnerConnectionDao {
 
     @Query("DELETE FROM partner_connections WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM partner_connections")
+    suspend fun clearAllConnections()
 }

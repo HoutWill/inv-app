@@ -46,10 +46,10 @@ fun EditExchangeRateBottomSheet(
     val parsedRate = rateInputText.toDoubleOrNull()
     val isValid = parsedRate != null && parsedRate > 0.0
 
-    val cardBg = if (isDarkTheme) NawanoDarkCard else Color(0xFFF8FAFC)
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val cardBg = if (isDarkTheme) AppDarkCard else Color(0xFFF8FAFC)
+    val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     val quickPresets = listOf(4000.0, 4050.0, 4100.0, 4150.0, 4200.0)
 
@@ -62,7 +62,7 @@ fun EditExchangeRateBottomSheet(
             )
         },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = if (isDarkTheme) NawanoDark200 else Color.White
+        containerColor = if (isDarkTheme) AppDarkSurface else Color.White
     ) {
         Column(
             modifier = Modifier
@@ -78,7 +78,7 @@ fun EditExchangeRateBottomSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Surface(
-                    color = NawanoPrimary200.copy(alpha = 0.15f),
+                    color = AppPrimary.copy(alpha = 0.15f),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.size(44.dp)
                 ) {
@@ -86,7 +86,7 @@ fun EditExchangeRateBottomSheet(
                         Icon(
                             imageVector = Icons.Default.CurrencyExchange,
                             contentDescription = null,
-                            tint = NawanoPrimary200,
+                            tint = AppPrimary,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -123,7 +123,7 @@ fun EditExchangeRateBottomSheet(
                 },
                 label = { Text("1 USD Exchange Rate") },
                 prefix = {
-                    Text("1 USD = ", fontWeight = FontWeight.Bold, color = NawanoPrimary200)
+                    Text("1 USD = ", fontWeight = FontWeight.Bold, color = AppPrimary)
                 },
                 suffix = {
                     Text("KHR (៛)", fontWeight = FontWeight.SemiBold, color = textSecondary)
@@ -144,9 +144,9 @@ fun EditExchangeRateBottomSheet(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NawanoPrimary200,
+                    focusedBorderColor = AppPrimary,
                     unfocusedBorderColor = cardBorder,
-                    focusedLabelColor = NawanoPrimary200
+                    focusedLabelColor = AppPrimary
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -169,10 +169,10 @@ fun EditExchangeRateBottomSheet(
                     val isSelected = parsedRate == preset
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isSelected) NawanoPrimary200 else cardBg,
+                        color = if (isSelected) AppPrimary else cardBg,
                         border = BorderStroke(
                             1.dp,
-                            if (isSelected) NawanoPrimary200 else cardBorder
+                            if (isSelected) AppPrimary else cardBorder
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -237,7 +237,7 @@ fun EditExchangeRateBottomSheet(
                                 text = "= $khrFormatted ៛",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Bold,
-                                color = NawanoPrimary200
+                                color = AppPrimary
                             )
                         }
                         if (index < samples.size - 1) {
@@ -292,7 +292,7 @@ fun EditExchangeRateBottomSheet(
                     enabled = isValid,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NawanoPrimary200,
+                        containerColor = AppPrimary,
                         contentColor = Color.White
                     ),
                     modifier = Modifier.weight(1f),

@@ -33,9 +33,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.inventoryapp.ui.theme.NawanoLightSurface
-import com.example.inventoryapp.ui.theme.NawanoTextPrimaryLight
-import com.example.inventoryapp.ui.theme.NawanoTextSecondaryLight
+import com.example.inventoryapp.ui.theme.AppLightSurface
+import com.example.inventoryapp.ui.theme.AppTextPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextSecondaryLight
 
 @Composable
 fun ResetPasswordScreen(
@@ -62,7 +62,7 @@ fun ResetPasswordScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = NawanoLightSurface
+        containerColor = AppLightSurface
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -84,13 +84,13 @@ fun ResetPasswordScreen(
                 text = "Reset Password",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = NawanoTextPrimaryLight
+                color = AppTextPrimaryLight
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "Please enter your email and set a new password for your account.",
                 fontSize = 14.sp,
-                color = NawanoTextSecondaryLight
+                color = AppTextSecondaryLight
             )
 
             Spacer(Modifier.height(28.dp))

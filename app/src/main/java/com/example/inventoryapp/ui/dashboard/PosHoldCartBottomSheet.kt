@@ -19,7 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.data.local.entity.ProductEntity
-import com.example.inventoryapp.ui.theme.NawanoPrimary200
+import com.example.inventoryapp.ui.theme.AppPrimary
 import com.example.inventoryapp.ui.theme.rememberSafeModalBottomSheetState
 import com.example.inventoryapp.util.AppCurrency
 import com.example.inventoryapp.util.CurrencyFormatter
@@ -147,7 +147,7 @@ fun PosHoldCartBottomSheet(
                         Icon(
                             imageVector = Icons.Outlined.ShoppingBag,
                             contentDescription = null,
-                            tint = NawanoPrimary200,
+                            tint = AppPrimary,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(Modifier.width(10.dp))
@@ -170,7 +170,7 @@ fun PosHoldCartBottomSheet(
                             text = CurrencyFormatter.format(totalAmountUsd, currency, exchangeRate),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Black,
-                            color = NawanoPrimary200
+                            color = AppPrimary
                         )
                     }
                 }

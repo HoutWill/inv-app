@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.inventoryapp.R
-import com.example.inventoryapp.ui.theme.NawanoPrimary200
+import com.example.inventoryapp.ui.theme.AppPrimary
 
 /**
  * Full-screen purple splash screen matching design image 1.
@@ -22,12 +22,12 @@ fun SplashScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NawanoPrimary200),
+            .background(AppPrimary),
         contentAlignment = Alignment.Center
     ) {
         Image(
             painter = painterResource(R.drawable.ic_splash_logo),
-            contentDescription = "Nawano Inventory",
+            contentDescription = "Inventory App",
             modifier = Modifier.size(96.dp)
         )
     }

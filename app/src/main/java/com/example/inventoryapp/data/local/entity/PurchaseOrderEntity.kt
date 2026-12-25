@@ -51,5 +51,8 @@ data class PurchaseOrderEntity(
     val deliveredAt: Long? = null,
     val receivedAt: Long? = null,
     val cancelledAt: Long? = null,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val middlemanId: String? = null,
+    val supplierUserId: String? = null,
+    val carrierName: String = ""
 )

@@ -1,6 +1,7 @@
 package com.example.inventoryapp.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -109,11 +110,11 @@ fun AppNavHost(
 
         composable(Routes.HOME) {
             val user = currentUser
-            val userName = user?.fullName?.ifBlank { "Anthony" } ?: "Anthony"
+            val userName = user?.fullName?.ifBlank { "User" } ?: "User"
             val userRole = if (user?.role == UserRole.SUPPLIER) {
-                "Supplier • Verified Partner"
+                "Supplier"
             } else {
-                "Middle Man • Nawano HQ"
+                "Middle Man"
             }
 
             InventoryDashboardScreen(
@@ -129,99 +130,68 @@ fun AppNavHost(
                             popUpTo(Routes.HOME) { inclusive = true }
                         }
                     }
-                },
-                onSwitchToSupplier = {
-                    authViewModel.quickDemoLogin(UserRole.SUPPLIER) {
-                        navController.navigate(Routes.SUPPLIER_ORDERS) {
-                            popUpTo(Routes.HOME) { inclusive = true }
-                        }
-                    }
                 }
             )
         }
 
         composable(Routes.SUPPLIER_ORDERS) {
-            val user = currentUser ?: UserEntity(
-                fullName = "Too Frozen Food (Supplier)",
-                email = "supplier@nawano.com",
-                passwordHash = "",
-                role = UserRole.SUPPLIER
-            )
-            val dashState by inventoryViewModel.uiState.collectAsState()
+            val user = currentUser
+            val allProducts by inventoryViewModel.allProducts.collectAsState()
+            val scopedOrders by remember(user?.id.orEmpty()) {
+                inventoryViewModel.observeOrdersForSupplierUser(user?.id.orEmpty())
+            }.collectAsState(initial = emptyList())
 
-            SupplierOrdersScreen(
-                user = user,
-                orders = dashState.orders,
-                products = dashState.products,
-                isDarkTheme = isDarkTheme,
-                viewModel = inventoryViewModel,
-                onToggleTheme = onToggleTheme,
-                onConfirmOrder = { orderId, note ->
-                    inventoryViewModel.confirmOrder(orderId, note)
-                },
-                onRejectOrder = { orderId, reason ->
-                    inventoryViewModel.rejectOrder(orderId, reason)
-                },
-                onMarkDelivered = { orderId, tracking, carrier, eta, weight, note ->
-                    inventoryViewModel.markOrderDelivered(orderId, tracking, carrier, eta, weight, note)
-                },
-                onCreateOrder = { title, qty, price, estArrival ->
-                    val defaultSupplier = dashState.suppliers.firstOrNull() ?: SupplierEntity(
-                        id = "sup_apex",
-                        name = user.fullName.replace(" (Supplier)", "").ifBlank { "Apex Supply" },
-                        contactName = "Leslie Alexander"
-                    )
-                    inventoryViewModel.createPurchaseOrder(
-                        supplier = defaultSupplier,
-                        title = title,
-                        picSender = "Leslie Alexander",
-                        items = listOf(
-                            PurchaseOrderItemEntity(
-                                orderId = "",
-                                productId = null,
-                                sku = "SKU-${System.currentTimeMillis() % 10000}",
-                                productName = title,
-                                quantity = qty,
-                                unitCost = if (qty > 0) price / qty else price
-                            )
-                        ),
-                        ownerNote = "Created via Supplier Portal",
-                        estArrival = estArrival.ifBlank { "Today" }
-                    )
-                },
-                onUpdateOrder = { orderId, title, qty, price ->
-                    inventoryViewModel.updateOrderDetails(orderId, title, qty, price)
-                },
-                onDeleteOrder = { orderId ->
-                    inventoryViewModel.deleteOrder(orderId)
-                },
-                onAddProduct = { product ->
-                    inventoryViewModel.addProduct(product)
-                },
-                onUpdateProduct = { product ->
-                    inventoryViewModel.updateProduct(product)
-                },
-                onDeleteProduct = { product ->
-                    inventoryViewModel.deleteProduct(product)
-                },
-                onLoadOrderDetails = { orderId ->
-                    inventoryViewModel.getOrderWithItems(orderId)
-                },
-                onLogout = {
-                    authViewModel.logout {
-                        navController.navigate(Routes.LOGIN) {
-                            popUpTo(Routes.SUPPLIER_ORDERS) { inclusive = true }
-                        }
-                    }
-                },
-                onSwitchToMiddleman = {
-                    authViewModel.quickDemoLogin(UserRole.OWNER) {
-                        navController.navigate(Routes.HOME) {
-                            popUpTo(Routes.SUPPLIER_ORDERS) { inclusive = true }
-                        }
+            if (user == null) {
+                // No session; return to login safely inside LaunchedEffect
+                LaunchedEffect(Unit) {
+                    navController.navigate(Routes.LOGIN) {
+                        popUpTo(Routes.SUPPLIER_ORDERS) { inclusive = true }
                     }
                 }
-            )
+            } else {
+                SupplierOrdersScreen(
+                    user = user,
+                    orders = scopedOrders,
+                    products = allProducts,
+                    isDarkTheme = isDarkTheme,
+                    viewModel = inventoryViewModel,
+                    onToggleTheme = onToggleTheme,
+                    onConfirmOrder = { orderId, note ->
+                        inventoryViewModel.confirmOrder(orderId, note)
+                    },
+                    onRejectOrder = { orderId, reason ->
+                        inventoryViewModel.rejectOrder(orderId, reason)
+                    },
+                    onMarkDelivered = { orderId, tracking, carrier, eta, weight, note ->
+                        inventoryViewModel.markOrderDelivered(orderId, tracking, carrier, eta, weight, note)
+                    },
+                    onUpdateOrder = { orderId, title, qty, price ->
+                        inventoryViewModel.updateOrderDetails(orderId, title, qty, price)
+                    },
+                    onDeleteOrder = { orderId ->
+                        inventoryViewModel.deleteOrder(orderId)
+                    },
+                    onAddProduct = { product ->
+                        inventoryViewModel.addProduct(product)
+                    },
+                    onUpdateProduct = { product ->
+                        inventoryViewModel.updateProduct(product)
+                    },
+                    onDeleteProduct = { product ->
+                        inventoryViewModel.deleteProduct(product)
+                    },
+                    onLoadOrderDetails = { orderId ->
+                        inventoryViewModel.getOrderWithItems(orderId)
+                    },
+                    onLogout = {
+                        authViewModel.logout {
+                            navController.navigate(Routes.LOGIN) {
+                                popUpTo(Routes.SUPPLIER_ORDERS) { inclusive = true }
+                            }
+                        }
+                    }
+                )
+            }
         }
     }
 }

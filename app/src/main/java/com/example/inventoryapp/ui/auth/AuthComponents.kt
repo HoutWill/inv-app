@@ -41,11 +41,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.R
-import com.example.inventoryapp.ui.theme.NawanoLightOutline
-import com.example.inventoryapp.ui.theme.NawanoLightSurface
-import com.example.inventoryapp.ui.theme.NawanoPrimary200
-import com.example.inventoryapp.ui.theme.NawanoTextPrimaryLight
-import com.example.inventoryapp.ui.theme.NawanoTextSecondaryLight
+import com.example.inventoryapp.ui.theme.AppLightOutline
+import com.example.inventoryapp.ui.theme.AppLightSurface
+import com.example.inventoryapp.ui.theme.AppPrimary
+import com.example.inventoryapp.ui.theme.AppTextPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextSecondaryLight
 
 @Composable
 fun AuthTopBar(
@@ -66,7 +66,7 @@ fun AuthTopBar(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
-                    tint = NawanoTextPrimaryLight
+                    tint = AppTextPrimaryLight
                 )
             }
         }
@@ -78,8 +78,8 @@ fun AuthLogoHeader(
     modifier: Modifier = Modifier
 ) {
     Image(
-        painter = painterResource(R.drawable.ic_nawano_logo),
-        contentDescription = "Nawano Logo",
+        painter = painterResource(R.drawable.ic_app_logo),
+        contentDescription = "App Logo",
         modifier = modifier.size(52.dp)
     )
 }
@@ -103,7 +103,7 @@ fun AuthTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label, fontSize = 13.sp) },
-        placeholder = { Text(placeholder, fontSize = 14.sp, color = NawanoTextSecondaryLight.copy(alpha = 0.6f)) },
+        placeholder = { Text(placeholder, fontSize = 14.sp, color = AppTextSecondaryLight.copy(alpha = 0.6f)) },
         singleLine = true,
         enabled = enabled,
         shape = RoundedCornerShape(12.dp),
@@ -116,22 +116,22 @@ fun AuthTextField(
                     Icon(
                         imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                         contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                        tint = NawanoTextSecondaryLight,
+                        tint = AppTextSecondaryLight,
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
         } else null,
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = NawanoPrimary200,
-            unfocusedBorderColor = NawanoLightOutline,
-            focusedLabelColor = NawanoPrimary200,
-            unfocusedLabelColor = NawanoTextSecondaryLight,
-            focusedTextColor = NawanoTextPrimaryLight,
-            unfocusedTextColor = NawanoTextPrimaryLight,
-            cursorColor = NawanoPrimary200,
-            focusedContainerColor = NawanoLightSurface,
-            unfocusedContainerColor = NawanoLightSurface
+            focusedBorderColor = AppPrimary,
+            unfocusedBorderColor = AppLightOutline,
+            focusedLabelColor = AppPrimary,
+            unfocusedLabelColor = AppTextSecondaryLight,
+            focusedTextColor = AppTextPrimaryLight,
+            unfocusedTextColor = AppTextPrimaryLight,
+            cursorColor = AppPrimary,
+            focusedContainerColor = AppLightSurface,
+            unfocusedContainerColor = AppLightSurface
         ),
         modifier = modifier.fillMaxWidth()
     )
@@ -150,9 +150,9 @@ fun AuthPrimaryButton(
         enabled = enabled && !isLoading,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = NawanoPrimary200,
+            containerColor = AppPrimary,
             contentColor = Color.White,
-            disabledContainerColor = NawanoPrimary200.copy(alpha = 0.35f),
+            disabledContainerColor = AppPrimary.copy(alpha = 0.35f),
             disabledContentColor = Color.White.copy(alpha = 0.7f)
         ),
         modifier = modifier
@@ -186,17 +186,17 @@ fun AuthOrDivider(
     ) {
         HorizontalDivider(
             modifier = Modifier.weight(1f),
-            color = NawanoLightOutline
+            color = AppLightOutline
         )
         Text(
             text = text,
             fontSize = 12.sp,
-            color = NawanoTextSecondaryLight,
+            color = AppTextSecondaryLight,
             modifier = Modifier.padding(horizontal = 14.dp)
         )
         HorizontalDivider(
             modifier = Modifier.weight(1f),
-            color = NawanoLightOutline
+            color = AppLightOutline
         )
     }
 }
@@ -211,8 +211,8 @@ fun SocialAuthButton(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = NawanoLightSurface,
-        border = BorderStroke(1.dp, NawanoLightOutline),
+        color = AppLightSurface,
+        border = BorderStroke(1.dp, AppLightOutline),
         shadowElevation = 0.dp,
         modifier = modifier
             .height(48.dp)
@@ -230,7 +230,7 @@ fun SocialAuthButton(
                     text = text,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
-                    color = NawanoTextPrimaryLight
+                    color = AppTextPrimaryLight
                 )
             }
         }
@@ -252,14 +252,14 @@ fun AuthBottomLink(
         Text(
             text = promptText,
             fontSize = 13.sp,
-            color = NawanoTextSecondaryLight
+            color = AppTextSecondaryLight
         )
         Spacer(Modifier.width(4.dp))
         Text(
             text = actionText,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            color = NawanoPrimary200,
+            color = AppPrimary,
             modifier = Modifier.clickable { onActionClick() }
         )
     }

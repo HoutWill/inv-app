@@ -30,10 +30,10 @@ fun EditOrderDialog(
     onDismiss: () -> Unit,
     onSave: (title: String, quantity: Int, price: Double) -> Unit
 ) {
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
-    val fieldBorder = if (isDarkTheme) NawanoDarkOutline else Color(0xFFCBD5E1)
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val fieldBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFCBD5E1)
 
     var title by remember { mutableStateOf(order.title) }
     var qty by remember { mutableStateOf(order.totalQuantity.toString()) }
@@ -48,7 +48,7 @@ fun EditOrderDialog(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = if (isDarkTheme) NawanoDarkOutline else Color(0xFFCBD5E1)
+                color = if (isDarkTheme) AppDarkOutline else Color(0xFFCBD5E1)
             )
         },
         modifier = Modifier
@@ -90,7 +90,7 @@ fun EditOrderDialog(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = textPrimary,
                     unfocusedTextColor = textPrimary,
-                    focusedBorderColor = NawanoPrimary200,
+                    focusedBorderColor = AppPrimary,
                     unfocusedBorderColor = fieldBorder
                 ),
                 modifier = Modifier.fillMaxWidth()
@@ -106,7 +106,7 @@ fun EditOrderDialog(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = textPrimary,
                         unfocusedTextColor = textPrimary,
-                        focusedBorderColor = NawanoPrimary200,
+                        focusedBorderColor = AppPrimary,
                         unfocusedBorderColor = fieldBorder
                     ),
                     modifier = Modifier.weight(1f)
@@ -121,7 +121,7 @@ fun EditOrderDialog(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = textPrimary,
                         unfocusedTextColor = textPrimary,
-                        focusedBorderColor = NawanoPrimary200,
+                        focusedBorderColor = AppPrimary,
                         unfocusedBorderColor = fieldBorder
                     ),
                     modifier = Modifier.weight(1f)
@@ -150,7 +150,7 @@ fun EditOrderDialog(
                         val p = price.toDoubleOrNull() ?: order.totalAmount
                         onSave(title, q, p)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+                    colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1.5f)

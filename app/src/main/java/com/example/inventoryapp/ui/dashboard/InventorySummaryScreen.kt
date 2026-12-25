@@ -36,7 +36,7 @@ import com.example.inventoryapp.util.CurrencyFormatter
 import java.util.Locale
 
 /**
- * Authentic Nawano Inventory Summary Screen (Behance: 174422339 Slide 6 & 7).
+ * Authentic Inventory Summary Screen (Behance: 174422339 Slide 6 & 7).
  * Features Total Qty & Total Value KPI cards, 3 Best Selling Items Donut Chart,
  * and comprehensive Item Inventory Valuation breakdown.
  */
@@ -138,7 +138,7 @@ fun InventorySummaryScreen(
                                 text = selectedWeek,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = NawanoPrimary200,
+                                color = AppPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -146,7 +146,7 @@ fun InventorySummaryScreen(
                             Icon(
                                 imageVector = Icons.Default.ArrowDropDown,
                                 contentDescription = null,
-                                tint = NawanoPrimary200,
+                                tint = AppPrimary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -162,7 +162,7 @@ fun InventorySummaryScreen(
                                     Text(
                                         text = option,
                                         fontWeight = if (option == selectedWeek) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (option == selectedWeek) NawanoPrimary200 else MaterialTheme.colorScheme.onSurface
+                                        color = if (option == selectedWeek) AppPrimary else MaterialTheme.colorScheme.onSurface
                                     )
                                 },
                                 onClick = {
@@ -214,14 +214,14 @@ fun InventorySummaryScreen(
                             )
                             Surface(
                                 shape = CircleShape,
-                                color = NawanoEmerald.copy(alpha = 0.12f),
+                                color = AppEmerald.copy(alpha = 0.12f),
                                 modifier = Modifier.size(24.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.ArrowOutward,
                                         contentDescription = null,
-                                        tint = NawanoEmerald,
+                                        tint = AppEmerald,
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
@@ -245,7 +245,7 @@ fun InventorySummaryScreen(
                                 text = "+14%",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = NawanoEmerald
+                                color = AppEmerald
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -279,14 +279,14 @@ fun InventorySummaryScreen(
                             )
                             Surface(
                                 shape = CircleShape,
-                                color = NawanoEmerald.copy(alpha = 0.12f),
+                                color = AppEmerald.copy(alpha = 0.12f),
                                 modifier = Modifier.size(24.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.ArrowOutward,
                                         contentDescription = null,
-                                        tint = NawanoEmerald,
+                                        tint = AppEmerald,
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
@@ -310,7 +310,7 @@ fun InventorySummaryScreen(
                                 text = "+8.2%",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = NawanoEmerald
+                                color = AppEmerald
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -370,7 +370,7 @@ fun InventorySummaryScreen(
                                 Icon(
                                     imageVector = Icons.Default.PieChart,
                                     contentDescription = null,
-                                    tint = NawanoPrimary200,
+                                    tint = AppPrimary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -415,7 +415,7 @@ fun InventorySummaryScreen(
 
                                     topProducts.forEachIndexed { index, item ->
                                         val sweep = (item.quantity.toFloat() / totalQty) * 360f
-                                        val color = sliceColors.getOrElse(index) { NawanoPrimary200 }
+                                        val color = sliceColors.getOrElse(index) { AppPrimary }
                                         if (sweep > 0f) {
                                             drawArc(
                                                 color = color,
@@ -459,7 +459,7 @@ fun InventorySummaryScreen(
                                 topProducts.forEachIndexed { index, item ->
                                     val pct = ((item.quantity.toDouble() / totalQty) * 100).toInt()
                                     DonutLegendItem(
-                                        color = sliceColors.getOrElse(index) { NawanoPrimary200 },
+                                        color = sliceColors.getOrElse(index) { AppPrimary },
                                         title = item.name,
                                         percentage = "$pct%",
                                         units = "${item.quantity} in stock"
@@ -531,7 +531,7 @@ fun InventorySummaryScreen(
                         shape = RoundedCornerShape(14.dp),
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = NawanoPrimary200,
+                            focusedBorderColor = AppPrimary,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                         )
                     )
@@ -559,7 +559,7 @@ fun InventorySummaryScreen(
                                 },
                                 shape = RoundedCornerShape(20.dp),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = NawanoPrimary200,
+                                    selectedContainerColor = AppPrimary,
                                     selectedLabelColor = Color.White,
                                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                     labelColor = MaterialTheme.colorScheme.onSurface
@@ -721,7 +721,7 @@ private fun InventorySummaryItemRow(
                 val isLow = product.quantity <= product.reorderLevel
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isLow) Color(0xFFFEE2E2) else NawanoEmerald.copy(alpha = 0.12f)
+                    color = if (isLow) Color(0xFFFEE2E2) else AppEmerald.copy(alpha = 0.12f)
                 ) {
                     Text(
                         text = "${product.quantity} ${product.unit}",
@@ -737,7 +737,7 @@ private fun InventorySummaryItemRow(
                     text = CurrencyFormatter.format(totalLineVal, currency, exchangeRate),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.ExtraBold,
-                    color = NawanoPrimary200
+                    color = AppPrimary
                 )
             }
         }

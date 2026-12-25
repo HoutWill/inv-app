@@ -48,7 +48,7 @@ data class MovementActivityItem(
 
 enum class MovementType(val label: String, val color: Color, val icon: ImageVector) {
     INCOMING_REQ("Incoming Req", Color(0xFFF59E0B), Icons.Default.Description),
-    INBOUND("Inbound Goods", NawanoPrimary200, Icons.Default.MoveToInbox),
+    INBOUND("Inbound Goods", AppPrimary, Icons.Default.MoveToInbox),
     OUTBOUND("Outbound Goods", Color(0xFF06B6D4), Icons.Default.Outbox)
 }
 
@@ -59,7 +59,7 @@ enum class MovementStatus(val label: String, val bg: Color, val fg: Color) {
 }
 
 /**
- * Authentic Nawano Movement List Screen (Behance: 174422339 Slide 5 & 6).
+ * Authentic Movement List Screen (Behance: 174422339 Slide 5 & 6).
  * Displays logistics activities: Incoming Goods Requisitions, Inbound Shipments,
  * and Outbound Logistics Dispatches with status tracking and quick creation.
  */
@@ -79,7 +79,7 @@ fun MovementListScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
 
     // Map real activities from stock transactions
-    val sampleActivities = remember(stockTransactions) {
+    val activities = remember(stockTransactions) {
         stockTransactions.map { tx ->
             val isStockIn = tx.quantityDelta > 0
             val codeSuffix = if (tx.id.length >= 6) tx.id.take(6).uppercase() else tx.id.uppercase()
@@ -97,8 +97,8 @@ fun MovementListScreen(
         }
     }
 
-    val filteredActivities = remember(sampleActivities, selectedFilterIndex, searchQuery) {
-        sampleActivities.filter { item ->
+    val filteredActivities = remember(activities, selectedFilterIndex, searchQuery) {
+        activities.filter { item ->
             val matchesSearch = searchQuery.isBlank() ||
                     item.referenceCode.contains(searchQuery, ignoreCase = true) ||
                     item.title.contains(searchQuery, ignoreCase = true) ||
@@ -162,7 +162,7 @@ fun MovementListScreen(
                         Icon(
                             imageVector = Icons.Default.QrCodeScanner,
                             contentDescription = "Scan Document",
-                            tint = NawanoPrimary200
+                            tint = AppPrimary
                         )
                     }
                 }
@@ -229,7 +229,7 @@ fun MovementListScreen(
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NawanoPrimary200,
+                        focusedBorderColor = AppPrimary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
                 )
@@ -239,7 +239,7 @@ fun MovementListScreen(
                     onClick = { showCreateDialog = true },
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NawanoPrimary200,
+                        containerColor = AppPrimary,
                         contentColor = Color.White
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
@@ -283,7 +283,7 @@ fun MovementListScreen(
                         Icon(
                             imageVector = Icons.Outlined.SwapHoriz,
                             contentDescription = null,
-                            tint = NawanoPrimary200,
+                            tint = AppPrimary,
                             modifier = Modifier.size(36.dp)
                         )
                         Spacer(modifier = Modifier.height(10.dp))
@@ -439,7 +439,7 @@ private fun MovementCard(item: MovementActivityItem) {
                             text = "${item.itemsCount} SKUs",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = NawanoPrimary200,
+                            color = AppPrimary,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -454,7 +454,7 @@ private fun MovementCard(item: MovementActivityItem) {
                             text = "${item.totalQty} Units",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = NawanoPrimary200,
+                            color = AppPrimary,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -527,15 +527,15 @@ private fun CreateMovementDialog(
                 Surface(
                     onClick = { isInbound = true; validationError = null },
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isInbound) NawanoPrimary200.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    border = BorderStroke(1.dp, if (isInbound) NawanoPrimary200 else Color.Transparent),
+                    color = if (isInbound) AppPrimary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    border = BorderStroke(1.dp, if (isInbound) AppPrimary else Color.Transparent),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
                         text = "Inbound (+ Stock)",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isInbound) NawanoPrimary200 else MaterialTheme.colorScheme.onSurface,
+                        color = if (isInbound) AppPrimary else MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(vertical = 10.dp)
                     )
@@ -658,7 +658,7 @@ private fun CreateMovementDialog(
                     },
                     modifier = Modifier.weight(1.3f).height(46.dp),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200)
+                    colors = ButtonDefaults.buttonColors(containerColor = AppPrimary)
                 ) {
                     Text("Log Activity", fontWeight = FontWeight.Bold)
                 }

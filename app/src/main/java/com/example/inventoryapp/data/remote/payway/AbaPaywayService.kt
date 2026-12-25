@@ -88,11 +88,11 @@ object AbaPaywayService {
         isSandbox: Boolean,
         amount: Double,
         currency: String = "USD",
-        itemsSummary: String = "Nawano Order",
-        firstName: String = "Nawano",
+        itemsSummary: String = "Store Order",
+        firstName: String = "Store",
         lastName: String = "Customer",
         phone: String = "012345678",
-        email: String = "customer@nawano.com",
+        email: String = "customer@inventoryapp.local",
         tranId: String = generateTranId()
     ): PayWayQrResult = withContext(Dispatchers.IO) {
         val effectiveMerchantId = merchantId.ifBlank { DEFAULT_SANDBOX_MERCHANT_ID }
@@ -220,21 +220,49 @@ object AbaPaywayService {
             }
         }
 
-        // Clean offline / sandbox simulation KHQR generator fallback
-        val mockKhqr = "00020101021230510016abaakhppxxx@abaa0115$effectiveMerchantId" +
-                "520482495303" + (if (currency.equals("KHR", ignoreCase = true)) "116" else "840") +
-                "5404$amountStr" +
-                "5802KH5910NAWANO POS6011PHNOM PENH62210117$tranId" +
-                "6304ABCD"
+        // Offline fallback EMVCo KHQR payload with real TLV lengths & CRC-16/CCITT-FALSE checksum.
+        val currencyCode = if (currency.equals("KHR", ignoreCase = true)) "116" else "840"
+        val merchantInfo = emvTlv("00", "abaakhppxxx@abaa") + emvTlv("01", effectiveMerchantId)
+        val additionalData = emvTlv("01", tranId)
+        val payloadWithoutCrc =
+            emvTlv("00", "01") +
+            emvTlv("01", "12") +
+            emvTlv("30", merchantInfo) +
+            emvTlv("52", "8249") +
+            emvTlv("53", currencyCode) +
+            emvTlv("54", amountStr) +
+            emvTlv("58", "KH") +
+            emvTlv("59", "NAWANO POS") +
+            emvTlv("60", "PHNOM PENH") +
+            emvTlv("62", additionalData) +
+            "6304"
+        val fallbackKhqr = payloadWithoutCrc + computeEmvCrc16(payloadWithoutCrc)
 
         PayWayQrResult(
             success = true,
-            qrString = mockKhqr,
+            qrString = fallbackKhqr,
             qrImageBase64 = null,
-            deeplink = "abamobilebank://ababank.com?type=payway&qrcode=$mockKhqr",
+            deeplink = "abamobilebank://ababank.com?type=payway&qrcode=$fallbackKhqr",
             tranId = tranId,
             isLiveApi = false
         )
+    }
+
+    private fun emvTlv(tag: String, value: String): String {
+        val len = value.length.toString().padStart(2, '0')
+        return "$tag$len$value"
+    }
+
+    private fun computeEmvCrc16(input: String): String {
+        var crc = 0xFFFF
+        for (byte in input.toByteArray(Charsets.UTF_8)) {
+            crc = crc xor ((byte.toInt() and 0xFF) shl 8)
+            repeat(8) {
+                crc = if ((crc and 0x8000) != 0) ((crc shl 1) xor 0x1021) else (crc shl 1)
+                crc = crc and 0xFFFF
+            }
+        }
+        return crc.toString(16).uppercase(Locale.US).padStart(4, '0')
     }
 
     /**

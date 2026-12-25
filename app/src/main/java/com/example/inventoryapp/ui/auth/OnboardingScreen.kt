@@ -45,13 +45,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.R
 import com.example.inventoryapp.ui.theme.InventoryAppTheme
-import com.example.inventoryapp.ui.theme.NawanoLightOutline
-import com.example.inventoryapp.ui.theme.NawanoLightSurface
-import com.example.inventoryapp.ui.theme.NawanoNeutral50
-import com.example.inventoryapp.ui.theme.NawanoPrimary100
-import com.example.inventoryapp.ui.theme.NawanoPrimary200
-import com.example.inventoryapp.ui.theme.NawanoTextPrimaryLight
-import com.example.inventoryapp.ui.theme.NawanoTextSecondaryLight
+import com.example.inventoryapp.ui.theme.AppLightOutline
+import com.example.inventoryapp.ui.theme.AppLightSurface
+import com.example.inventoryapp.ui.theme.AppLightBackground
+import com.example.inventoryapp.ui.theme.AppPrimaryLight
+import com.example.inventoryapp.ui.theme.AppPrimary
+import com.example.inventoryapp.ui.theme.AppTextPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextSecondaryLight
 import kotlinx.coroutines.launch
 
 private data class IntroPage(
@@ -84,7 +84,7 @@ private val introPages = listOf(
 
 /**
  * First-launch intro: 3 swipeable pages with Skip / Next, last page shows Get Started.
- * Always uses the light Nawano look from the design (it is shown before any settings exist).
+ * Always uses the light app theme from the design (it is shown before any settings exist).
  *
  * @param onFinished called on Skip or Get Started.
  */
@@ -102,7 +102,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NawanoNeutral50)
+            .background(AppLightBackground)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Top: swipeable phone mockups
@@ -124,7 +124,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
 
             // Bottom: white rounded sheet with text, dots and buttons
             Surface(
-                color = NawanoLightSurface,
+                color = AppLightSurface,
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 shadowElevation = 8.dp,
                 modifier = Modifier.fillMaxWidth()
@@ -140,15 +140,15 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                     // Intro Brand Feature Icon (Bus icon for transit/intro)
                     Surface(
                         shape = CircleShape,
-                        color = NawanoPrimary100.copy(alpha = 0.22f),
-                        border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.35f)),
+                        color = AppPrimaryLight.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, AppPrimary.copy(alpha = 0.35f)),
                         modifier = Modifier.size(52.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 painter = painterResource(page.iconRes),
                                 contentDescription = "Intro Feature Icon",
-                                tint = NawanoPrimary200,
+                                tint = AppPrimary,
                                 modifier = Modifier.size(26.dp)
                             )
                         }
@@ -158,7 +158,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
 
                     Text(
                         text = page.title,
-                        color = NawanoTextPrimaryLight,
+                        color = AppTextPrimaryLight,
                         fontSize = 22.sp,
                         lineHeight = 30.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -168,7 +168,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = page.description,
-                        color = NawanoTextSecondaryLight,
+                        color = AppTextSecondaryLight,
                         fontSize = 14.sp,
                         lineHeight = 21.sp,
                         textAlign = TextAlign.Center,
@@ -192,9 +192,9 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                             OutlinedButton(
                                 onClick = onFinished,
                                 shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, NawanoLightOutline),
+                                border = BorderStroke(1.dp, AppLightOutline),
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = NawanoTextPrimaryLight
+                                    contentColor = AppTextPrimaryLight
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -225,8 +225,8 @@ private fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier 
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = NawanoPrimary200,
-            contentColor = NawanoLightSurface
+            containerColor = AppPrimary,
+            contentColor = AppLightSurface
         ),
         modifier = modifier.height(52.dp)
     ) {
@@ -245,7 +245,7 @@ private fun PageDots(count: Int, current: Int) {
             val selected = index == current
             val width by animateDpAsState(if (selected) 20.dp else 6.dp, label = "dotWidth")
             val color by animateColorAsState(
-                if (selected) NawanoPrimary200 else NawanoPrimary100,
+                if (selected) AppPrimary else AppPrimaryLight,
                 label = "dotColor"
             )
             Box(

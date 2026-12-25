@@ -107,7 +107,7 @@ fun parseSalesOrderLineItems(order: SalesOrderEntity): List<SalesOrderLineItem> 
             if (result.isNotEmpty()) return result
         } catch (_: Exception) { }
     }
-    // Fallback for legacy/sample orders that only have itemsSummary
+    // Fallback for legacy orders that only have itemsSummary
     if (order.itemsSummary.isNotBlank()) {
         val parts = order.itemsSummary.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         val parsed = parts.mapNotNull { part ->

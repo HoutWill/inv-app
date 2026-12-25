@@ -67,4 +67,14 @@ class SupplierRepository(
             Result.failure(e)
         }
     }
+
+    suspend fun clearAllSuppliers(): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            supplierDao.clearAllSuppliers()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("SupplierRepository", "Error clearing all suppliers", e)
+            Result.failure(e)
+        }
+    }
 }

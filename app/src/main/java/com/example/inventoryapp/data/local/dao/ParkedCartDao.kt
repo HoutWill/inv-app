@@ -23,4 +23,7 @@ interface ParkedCartDao {
 
     @Query("DELETE FROM parked_carts WHERE id = :id")
     suspend fun deleteParkedCartById(id: String)
+
+    @Query("DELETE FROM parked_carts")
+    suspend fun clearAllParkedCarts()
 }

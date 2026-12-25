@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,9 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.inventoryapp.R
-import com.example.inventoryapp.ui.theme.NawanoGradientEnd
-import com.example.inventoryapp.ui.theme.NawanoGradientStart
-import com.example.inventoryapp.ui.theme.NawanoPrimary200
+import com.example.inventoryapp.ui.theme.*
 
 /**
  * Modern Floating Bottom Navigation Bar with elevated pop-up scan button.
@@ -71,11 +70,11 @@ fun InventoryBottomBar(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            shadowElevation = 10.dp,
-            border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.22f))
+            tonalElevation = 0.dp,
+            shadowElevation = 2.dp,
+            border = BorderStroke(1.dp, M3CardBorder)
         ) {
             Row(
                 modifier = Modifier
@@ -122,7 +121,7 @@ fun InventoryBottomBar(
             }
         }
 
-        // Center Popped-Up Floating Scan Button (Elevated above bar with Nawano gradient & white QR icon)
+        // Center Popped-Up Floating Scan Button (Elevated above bar with primary gradient & white QR icon)
         FloatingScanButton(
             onClick = onScanClicked,
             modifier = Modifier
@@ -161,7 +160,7 @@ fun FloatingNavItem(
     badgeCount: Int = 0,
     onClick: () -> Unit
 ) {
-    val activeColor = NawanoPrimary200
+    val activeColor = AppPrimary
     val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     val animatedBgColor by animateColorAsState(
@@ -211,8 +210,9 @@ fun FloatingNavItem(
                         scaleX = animatedScale
                         scaleY = animatedScale
                     }
-                    .clip(CircleShape)
-                    .background(animatedBgColor),
+                    .drawBehind {
+                        drawCircle(color = animatedBgColor)
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 if (painter != null) {
@@ -251,17 +251,17 @@ fun FloatingScanButton(
         onClick = onClick,
         shape = CircleShape,
         color = Color.Transparent,
-        tonalElevation = 8.dp,
-        shadowElevation = 12.dp,
+        tonalElevation = 0.dp,
+        shadowElevation = 3.dp,
         border = BorderStroke(4.dp, MaterialTheme.colorScheme.surface),
-        modifier = modifier.size(58.dp)
+        modifier = modifier.size(56.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     brush = Brush.linearGradient(
-                        colors = listOf(NawanoGradientStart, NawanoGradientEnd)
+                        colors = listOf(M3PrimaryPurple, M3SecondaryBlue)
                     )
                 ),
             contentAlignment = Alignment.Center
@@ -270,7 +270,7 @@ fun FloatingScanButton(
                 imageVector = Icons.Default.QrCodeScanner,
                 contentDescription = "Quick Scan Barcode",
                 tint = Color.White,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(26.dp)
             )
         }
     }

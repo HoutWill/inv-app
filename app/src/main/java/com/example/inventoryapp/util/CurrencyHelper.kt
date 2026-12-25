@@ -31,6 +31,10 @@ enum class AppCurrency(
 object CurrencyFormatter {
     const val DEFAULT_EXCHANGE_RATE = 4000.0
 
+    private val khrNumberFormat = object : ThreadLocal<NumberFormat>() {
+        override fun initialValue(): NumberFormat = NumberFormat.getNumberInstance(Locale.US)
+    }
+
     fun formatUsd(amountUsd: Double): String {
         return "$${String.format(Locale.US, "%.2f", amountUsd)}"
     }
@@ -40,7 +44,8 @@ object CurrencyFormatter {
     }
 
     fun formatKhr(amountKhr: Long): String {
-        return "${NumberFormat.getNumberInstance(Locale.US).format(amountKhr)} ៛"
+        val formatter = khrNumberFormat.get() ?: NumberFormat.getNumberInstance(Locale.US)
+        return "${formatter.format(amountKhr)} ៛"
     }
 
     fun toKhr(amountUsd: Double, exchangeRate: Double = DEFAULT_EXCHANGE_RATE): Long {

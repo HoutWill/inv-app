@@ -46,12 +46,12 @@ fun SupplierBottomBar(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(32.dp),
-            color = if (isDarkTheme) NawanoDark200 else Color.White,
-            tonalElevation = 6.dp,
-            shadowElevation = 8.dp,
+            color = if (isDarkTheme) AppDarkSurface else Color.White,
+            tonalElevation = 0.dp,
+            shadowElevation = if (isDarkTheme) 0.dp else 2.dp,
             border = BorderStroke(
                 1.dp,
-                if (isDarkTheme) NawanoDarkOutline else NawanoPrimary200.copy(alpha = 0.20f)
+                if (isDarkTheme) AppDarkOutline else M3CardBorder
             )
         ) {
             Row(
@@ -99,16 +99,16 @@ fun SupplierBottomBar(
             }
         }
 
-        // Center Elevated Floating Scanner Button (Matching reference Behance mockup)
+        // Center Elevated Floating Scanner Button (Purple gradient, reduced shadow for low-end GPUs)
         Surface(
             onClick = onScanClicked,
             shape = CircleShape,
             color = Color.Transparent,
-            tonalElevation = 8.dp,
-            shadowElevation = 12.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (isDarkTheme) 0.dp else 3.dp,
             border = BorderStroke(
                 4.dp,
-                if (isDarkTheme) NawanoDark400 else MaterialTheme.colorScheme.surface
+                if (isDarkTheme) AppDarkBackground else M3BgLight
             ),
             modifier = Modifier
                 .align(Alignment.Center)
@@ -120,7 +120,7 @@ fun SupplierBottomBar(
                     .fillMaxSize()
                     .background(
                         brush = Brush.linearGradient(
-                            colors = listOf(NawanoGradientStart, NawanoGradientEnd)
+                            colors = listOf(M3PrimaryPurple, M3SecondaryBlue)
                         )
                     ),
                 contentAlignment = Alignment.Center

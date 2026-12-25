@@ -14,6 +14,12 @@ interface PurchaseOrderDao {
     @Query("SELECT * FROM purchase_orders WHERE supplierId = :supplierId ORDER BY createdAt DESC")
     fun getOrdersBySupplier(supplierId: String): Flow<List<PurchaseOrderEntity>>
 
+    @Query("SELECT * FROM purchase_orders WHERE supplierUserId = :userId OR (supplierUserId IS NULL AND supplierId = :userId) ORDER BY createdAt DESC")
+    fun getOrdersBySupplierUser(userId: String): Flow<List<PurchaseOrderEntity>>
+
+    @Query("SELECT * FROM purchase_orders WHERE middlemanId = :middlemanId ORDER BY createdAt DESC")
+    fun getOrdersByMiddleman(middlemanId: String): Flow<List<PurchaseOrderEntity>>
+
     @Query("SELECT * FROM purchase_orders WHERE status = :status ORDER BY createdAt DESC")
     fun getOrdersByStatus(status: PurchaseOrderStatus): Flow<List<PurchaseOrderEntity>>
 

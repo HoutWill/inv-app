@@ -43,10 +43,10 @@ fun SupplierDashboardCard(
     onView: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF161A2B) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF262C44) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     val cleanTitle = remember(order.title, order.supplierName) {
         cleanSupplierOrderTitle(order.title.ifBlank { "Items from ${order.supplierName}" })
@@ -57,54 +57,46 @@ fun SupplierDashboardCard(
     val poLine = "$shortPo • $eta"
 
     val displaySupplier = remember(order.supplierName) {
-        when {
-            order.supplierName.contains("Foodie", ignoreCase = true) -> "Foodie Supplier Co."
-            order.supplierName.isNotBlank() -> order.supplierName
-            else -> "Pacific Seafood Supply"
-        }
+        order.supplierName.ifBlank { "Supplier" }
     }
 
     val specsBreakdown = remember(order) { formatOrderBreakdown(order) }
 
-    val picName = remember(order.picSender, order.orderNumber) {
-        when {
-            order.orderNumber.contains("0843") -> "David Kim"
-            order.picSender.isNotBlank() -> order.picSender
-            else -> "Brandon Vaccaro"
-        }
+    val picName = remember(order.picSender) {
+        order.picSender.ifBlank { "Unassigned" }
     }
 
-    // 1. Status badge pill styling (consistent across all cards)
+    // 1. Status badge pill styling (Purple & Blue M3 tokens)
     val (statusLabel, statusBg, statusFg) = when (order.status) {
         PurchaseOrderStatus.PENDING -> Triple(
-            "Incoming",
-            if (isDarkTheme) Color(0xFFFEF3C7).copy(alpha = 0.16f) else Color(0xFFFEF3C7),
-            if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
+            "Pending",
+            if (isDarkTheme) Color(0xFFFEF3C7).copy(alpha = 0.16f) else M3StatusPendingBg,
+            if (isDarkTheme) Color(0xFFFBBF24) else M3StatusPendingFg
         )
         PurchaseOrderStatus.CONFIRMED -> Triple(
             "Confirmed",
-            if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.45f) else Color(0xFFE0E7FF),
-            if (isDarkTheme) Color(0xFFC7D2FE) else Color(0xFF4338CA)
+            if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.45f) else M3StatusConfirmedBg,
+            if (isDarkTheme) Color(0xFFC7D2FE) else M3StatusConfirmedFg
         )
         PurchaseOrderStatus.DELIVERED -> Triple(
-            "In Delivery",
-            if (isDarkTheme) Color(0xFF0369A1).copy(alpha = 0.35f) else Color(0xFFE0F2FE),
-            if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0284C7)
+            "Transit",
+            if (isDarkTheme) Color(0xFF3B2E7E).copy(alpha = 0.45f) else M3StatusTransitBg,
+            if (isDarkTheme) Color(0xFFC4B5FD) else M3StatusTransitFg
         )
         PurchaseOrderStatus.RECEIVED -> Triple(
-            "Completed",
-            if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else Color(0xFFD1FAE5),
-            if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669)
+            "Done",
+            if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else M3StatusDoneBg,
+            if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
         )
         PurchaseOrderStatus.REJECTED -> Triple(
             "Rejected",
-            if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.45f) else Color(0xFFFEE2E2),
-            if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626)
+            if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.45f) else M3StatusErrorBg,
+            if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
         )
         PurchaseOrderStatus.CANCELLED -> Triple(
             "Cancelled",
-            if (isDarkTheme) Color(0xFF374151).copy(alpha = 0.45f) else Color(0xFFF3F4F6),
-            if (isDarkTheme) Color(0xFF9CA3AF) else Color(0xFF4B5563)
+            if (isDarkTheme) Color(0xFF374151).copy(alpha = 0.45f) else M3StatusErrorBg,
+            if (isDarkTheme) Color(0xFF9CA3AF) else M3StatusErrorFg
         )
     }
 
@@ -113,7 +105,7 @@ fun SupplierDashboardCard(
         shape = RoundedCornerShape(18.dp),
         color = cardBg,
         border = BorderStroke(1.dp, cardBorder),
-        shadowElevation = if (isDarkTheme) 0.dp else 1.5.dp,
+        shadowElevation = 0.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -224,34 +216,56 @@ fun SupplierDashboardCard(
                     )
                 }
 
-                // Right: State-Specific Action Button
+                // Right: State-Specific Full-Pill Action Button
                 when (order.status) {
                     PurchaseOrderStatus.PENDING -> {
-                        Surface(
-                            onClick = onAccept,
-                            shape = RoundedCornerShape(16.dp),
-                            color = NawanoPrimary200,
-                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 32.dp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
-                                contentAlignment = Alignment.Center
+                            Surface(
+                                onClick = onReject,
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isDarkTheme) Color(0xFF7F1D1D) else M3StatusErrorBg
                             ) {
-                                Text(
-                                    text = "Accept",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Reject",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDarkTheme) Color(0xFFFECACA) else M3StatusErrorFg
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = onAccept,
+                                shape = RoundedCornerShape(999.dp),
+                                color = M3PrimaryPurple,
+                                modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 34.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Accept",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
                             }
                         }
                     }
                     PurchaseOrderStatus.CONFIRMED -> {
                         Surface(
                             onClick = onSend,
-                            shape = RoundedCornerShape(16.dp),
-                            color = NawanoPrimary200,
-                            modifier = Modifier.defaultMinSize(minWidth = 84.dp, minHeight = 32.dp)
+                            shape = RoundedCornerShape(999.dp),
+                            color = M3PrimaryPurple,
+                            modifier = Modifier.defaultMinSize(minWidth = 84.dp, minHeight = 34.dp)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
@@ -276,48 +290,9 @@ fun SupplierDashboardCard(
                     PurchaseOrderStatus.DELIVERED -> {
                         Surface(
                             onClick = onView,
-                            shape = RoundedCornerShape(16.dp),
-                            color = Color(0xFF0E7490),
-                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 32.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Track",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-                        }
-                    }
-                    PurchaseOrderStatus.RECEIVED -> {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 32.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Done",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isDarkTheme) Color(0xFF64748B) else Color(0xFF94A3B8)
-                                )
-                            }
-                        }
-                    }
-                    else -> {
-                        Surface(
-                            onClick = onView,
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 32.dp)
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isDarkTheme) Color(0xFF3B2E7E).copy(alpha = 0.45f) else M3TonalBlueSurface,
+                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 34.dp)
                         ) {
                             Box(
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
@@ -326,8 +301,47 @@ fun SupplierDashboardCard(
                                 Text(
                                     text = "View",
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = textSecondary
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDarkTheme) Color(0xFFC4B5FD) else M3SecondaryBlue
+                                )
+                            }
+                        }
+                    }
+                    PurchaseOrderStatus.RECEIVED -> {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else M3StatusDoneBg,
+                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 34.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Done",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        Surface(
+                            onClick = onView,
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isDarkTheme) AppDarkCard else M3TonalBlueSurface,
+                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 34.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "View",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDarkTheme) Color(0xFFC4B5FD) else M3SecondaryBlue
                                 )
                             }
                         }
@@ -338,16 +352,22 @@ fun SupplierDashboardCard(
     }
 }
 
+private val SUPPLIER_REGEX_PO_YEAR = Regex("^PO-\\d{4}-\\d+\\s*[-•:]?\\s*", RegexOption.IGNORE_CASE)
+private val SUPPLIER_REGEX_PO_SHORT = Regex("^PO-\\d+\\s*[-•:]?\\s*", RegexOption.IGNORE_CASE)
+private val SUPPLIER_REGEX_PREFIX = Regex("^(Inbound Request|Cold-Chain Restock|Gourmet Pantry Inbound|Warehouse Restock)\\s*[-•:]?\\s*", RegexOption.IGNORE_CASE)
+private val SUPPLIER_REGEX_STOCK = Regex("^Stock (In|Out):\\s*", RegexOption.IGNORE_CASE)
+private val SUPPLIER_REGEX_SUFFIX = Regex("\\s+(Restock|Inbound|Outbound|Request|Batch)$", RegexOption.IGNORE_CASE)
+
 fun cleanSupplierOrderTitle(rawTitle: String): String {
     var title = rawTitle.trim()
     if (title.contains("•")) {
         title = title.substringAfterLast("•").trim()
     }
-    title = title.replace(Regex("^PO-\\d{4}-\\d+\\s*[-•:]?\\s*", RegexOption.IGNORE_CASE), "")
-    title = title.replace(Regex("^PO-\\d+\\s*[-•:]?\\s*", RegexOption.IGNORE_CASE), "")
-    title = title.replace(Regex("^(Inbound Request|Cold-Chain Restock|Gourmet Pantry Inbound|Warehouse Restock)\\s*[-•:]?\\s*", RegexOption.IGNORE_CASE), "")
-    title = title.replace(Regex("^Stock (In|Out):\\s*", RegexOption.IGNORE_CASE), "")
-    title = title.replace(Regex("\\s+(Restock|Inbound|Outbound|Request|Batch)$", RegexOption.IGNORE_CASE), "").trim()
+    title = title.replace(SUPPLIER_REGEX_PO_YEAR, "")
+    title = title.replace(SUPPLIER_REGEX_PO_SHORT, "")
+    title = title.replace(SUPPLIER_REGEX_PREFIX, "")
+    title = title.replace(SUPPLIER_REGEX_STOCK, "")
+    title = title.replace(SUPPLIER_REGEX_SUFFIX, "").trim()
     return title.ifBlank { "Goods Order" }
 }
 

@@ -44,7 +44,7 @@ import com.example.inventoryapp.data.local.entity.SalesOrderEntity
 import com.example.inventoryapp.data.local.entity.SalesOrderLineItem
 import com.example.inventoryapp.data.local.entity.parseReturnedQuantitiesMap
 import com.example.inventoryapp.data.local.entity.parseSalesOrderLineItems
-import com.example.inventoryapp.ui.theme.NawanoPrimary200
+import com.example.inventoryapp.ui.theme.AppPrimary
 import com.example.inventoryapp.ui.theme.consumeBottomSheetNestedDismiss
 import com.example.inventoryapp.ui.theme.rememberSafeModalBottomSheetState
 import com.example.inventoryapp.util.AppCurrency
@@ -305,7 +305,7 @@ fun PosRefundIssueBottomSheet(
                             text = if (totalSelectedQty == totalReturnableQty) "Clear All" else "Select All",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NawanoPrimary200,
+                            color = AppPrimary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable {
@@ -336,10 +336,10 @@ fun PosRefundIssueBottomSheet(
                             val qty = selectedQuantities[index] ?: 0
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (qty > 0) NawanoPrimary200.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                                color = if (qty > 0) AppPrimary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (qty > 0) NawanoPrimary200.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                                    if (qty > 0) AppPrimary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -383,11 +383,11 @@ fun PosRefundIssueBottomSheet(
                                             text = "$qty",
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = if (qty > 0) NawanoPrimary200 else MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = if (qty > 0) AppPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Surface(
                                             shape = CircleShape,
-                                            color = NawanoPrimary200,
+                                            color = AppPrimary,
                                             modifier = Modifier
                                                 .size(30.dp)
                                                 .clickable(enabled = qty < item.quantity) {
@@ -450,10 +450,10 @@ fun PosRefundIssueBottomSheet(
                                         }
                                     },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (selected) NawanoPrimary200.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                    color = if (selected) AppPrimary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (selected) NawanoPrimary200 else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                                        if (selected) AppPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
                                     ),
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -461,7 +461,7 @@ fun PosRefundIssueBottomSheet(
                                         text = option,
                                         fontSize = 11.5.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) NawanoPrimary200 else MaterialTheme.colorScheme.onSurface,
+                                        color = if (selected) AppPrimary else MaterialTheme.colorScheme.onSurface,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
@@ -488,8 +488,8 @@ fun PosRefundIssueBottomSheet(
                                 restockItems = (cond == "Unopened & Sellable Condition")
                             },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (selected) NawanoPrimary200.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-                            border = BorderStroke(1.dp, if (selected) NawanoPrimary200 else Color.Transparent),
+                            color = if (selected) AppPrimary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                            border = BorderStroke(1.dp, if (selected) AppPrimary else Color.Transparent),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -502,7 +502,7 @@ fun PosRefundIssueBottomSheet(
                                         selectedCondition = cond
                                         restockItems = (cond == "Unopened & Sellable Condition")
                                     },
-                                    colors = RadioButtonDefaults.colors(selectedColor = NawanoPrimary200)
+                                    colors = RadioButtonDefaults.colors(selectedColor = AppPrimary)
                                 )
                                 Text(text = cond, fontSize = 12.5.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                             }
@@ -675,11 +675,11 @@ fun PosRefundIssueBottomSheet(
                                 ) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = NawanoPrimary200.copy(alpha = 0.14f),
+                                        color = AppPrimary.copy(alpha = 0.14f),
                                         modifier = Modifier.size(40.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Outlined.AddAPhoto, contentDescription = null, tint = NawanoPrimary200, modifier = Modifier.size(20.dp))
+                                            Icon(Icons.Outlined.AddAPhoto, contentDescription = null, tint = AppPrimary, modifier = Modifier.size(20.dp))
                                         }
                                     }
                                     Column {
@@ -744,8 +744,8 @@ fun PosRefundIssueBottomSheet(
                             Surface(
                                 onClick = { selectedRefundMethod = method },
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (selected) NawanoPrimary200 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                border = BorderStroke(1.dp, if (selected) NawanoPrimary200 else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                                color = if (selected) AppPrimary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                border = BorderStroke(1.dp, if (selected) AppPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
@@ -900,11 +900,11 @@ fun PosInvoiceReceiptBottomSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = CircleShape,
-                        color = NawanoPrimary200.copy(alpha = 0.16f),
+                        color = AppPrimary.copy(alpha = 0.16f),
                         modifier = Modifier.size(38.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = null, tint = NawanoPrimary200, modifier = Modifier.size(20.dp))
+                            Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = null, tint = AppPrimary, modifier = Modifier.size(20.dp))
                         }
                     }
                     Spacer(Modifier.width(10.dp))
@@ -918,8 +918,8 @@ fun PosInvoiceReceiptBottomSheet(
                         Surface(
                             onClick = onViewHistory,
                             shape = RoundedCornerShape(12.dp),
-                            color = NawanoPrimary200.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.35f))
+                            color = AppPrimary.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, AppPrimary.copy(alpha = 0.35f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -929,14 +929,14 @@ fun PosInvoiceReceiptBottomSheet(
                                 Icon(
                                     imageVector = Icons.Outlined.History,
                                     contentDescription = "Payment History",
-                                    tint = NawanoPrimary200,
+                                    tint = AppPrimary,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = "History",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = NawanoPrimary200
+                                    color = AppPrimary
                                 )
                             }
                         }
@@ -974,11 +974,11 @@ fun PosInvoiceReceiptBottomSheet(
                         ) {
                             Column {
                                 Text(
-                                    text = "NAWANO POS",
+                                    text = "POS STORE",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 1.sp,
-                                    color = NawanoPrimary200
+                                    color = AppPrimary
                                 )
                                 Text(
                                     text = "Official Sales Invoice",
@@ -1073,7 +1073,7 @@ fun PosInvoiceReceiptBottomSheet(
                                     text = CurrencyFormatter.format(order.totalAmountUsd, currency, exchangeRate),
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = NawanoPrimary200
+                                    color = AppPrimary
                                 )
                                 Text(
                                     text = "≈ ${CurrencyFormatter.formatEquivalentOnly(order.totalAmountUsd, currency, exchangeRate)}",
@@ -1141,7 +1141,7 @@ fun PosInvoiceReceiptBottomSheet(
 
                 Button(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
+                    colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier
@@ -1201,7 +1201,7 @@ private fun shareTextReceipt(
 ) {
     val dateStr = SimpleDateFormat("MMM dd, yyyy hh:mm a", Locale.getDefault()).format(Date(order.createdAt))
     val sb = StringBuilder().apply {
-        appendLine("========= NAWANO POS =========")
+        appendLine("========= POS INVOICE =========")
         appendLine("Invoice: #${order.invoiceNumber}")
         appendLine("Date: $dateStr")
         appendLine("Customer: ${order.customerName}")
@@ -1227,7 +1227,7 @@ private fun shareTextReceipt(
     }
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "Invoice #${order.invoiceNumber} - Nawano POS")
+        putExtra(Intent.EXTRA_SUBJECT, "Invoice #${order.invoiceNumber} - Inventory POS")
         putExtra(Intent.EXTRA_TEXT, sb.toString())
     }
     context.startActivity(Intent.createChooser(intent, "Share Receipt"))
@@ -1253,7 +1253,7 @@ private fun printInvoiceHtml(
     val html = """
         <html>
         <body style="font-family: sans-serif; padding: 20px; color: #0f172a;">
-            <h2 style="margin-bottom:4px;">NAWANO POS — INVOICE</h2>
+            <h2 style="margin-bottom:4px;">POS INVOICE</h2>
             <p style="margin-top:0; color:#475569;">Invoice #${order.invoiceNumber} &bull; $dateStr</p>
             <p><strong>Customer:</strong> ${order.customerName} &nbsp;|&nbsp; <strong>Status:</strong> ${order.paymentStatus.name}</p>
             <table style="width:100%; border-collapse:collapse; margin-top:12px;">
@@ -1280,7 +1280,7 @@ private fun printInvoiceHtml(
     webView.webViewClient = object : WebViewClient() {
         override fun onPageFinished(view: WebView, url: String) {
             val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
-            val jobName = "Nawano_Invoice_${order.invoiceNumber}"
+            val jobName = "Invoice_${order.invoiceNumber}"
             val printAdapter = view.createPrintDocumentAdapter(jobName)
             printManager.print(jobName, printAdapter, PrintAttributes.Builder().build())
         }

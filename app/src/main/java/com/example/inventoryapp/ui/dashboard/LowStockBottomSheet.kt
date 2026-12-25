@@ -68,7 +68,7 @@ fun LowStockBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = if (isDarkTheme) NawanoDark200 else MaterialTheme.colorScheme.surface,
+        containerColor = if (isDarkTheme) AppDarkSurface else MaterialTheme.colorScheme.surface,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
@@ -189,10 +189,10 @@ fun LowStockBottomSheet(
             if (filteredList.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = if (isDarkTheme) NawanoDarkCard else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    color = if (isDarkTheme) AppDarkCard else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                     border = BorderStroke(
                         1.dp,
-                        if (isDarkTheme) NawanoDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                        if (isDarkTheme) AppDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -206,14 +206,14 @@ fun LowStockBottomSheet(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = NawanoEmerald.copy(alpha = 0.15f),
+                            color = AppEmerald.copy(alpha = 0.15f),
                             modifier = Modifier.size(50.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.CheckCircle,
                                     contentDescription = null,
-                                    tint = NawanoEmerald,
+                                    tint = AppEmerald,
                                     modifier = Modifier.size(26.dp)
                                 )
                             }
@@ -280,10 +280,10 @@ private fun LowStockItemCard(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        color = if (isDarkTheme) NawanoDarkCard else MaterialTheme.colorScheme.surface,
+        color = if (isDarkTheme) AppDarkCard else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             1.dp,
-            if (isDarkTheme) NawanoDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            if (isDarkTheme) AppDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
         ),
         shadowElevation = if (isDarkTheme) 0.dp else 1.5.dp,
         modifier = Modifier.fillMaxWidth()
@@ -352,7 +352,7 @@ private fun LowStockItemCard(
                     Surface(
                         onClick = onRequestSupply,
                         shape = RoundedCornerShape(12.dp),
-                        color = NawanoPrimary200,
+                        color = AppPrimary,
                         modifier = Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 24.dp)
                     ) {
                         Box(
@@ -371,7 +371,7 @@ private fun LowStockItemCard(
                     Surface(
                         onClick = onRestock,
                         shape = RoundedCornerShape(12.dp),
-                        color = NawanoPrimary200,
+                        color = AppPrimary,
                         modifier = Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 24.dp)
                     ) {
                         Box(

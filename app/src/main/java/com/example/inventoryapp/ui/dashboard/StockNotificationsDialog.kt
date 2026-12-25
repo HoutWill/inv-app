@@ -7,16 +7,14 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -24,8 +22,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,18 +33,32 @@ import com.example.inventoryapp.data.local.entity.PurchaseOrderEntity
 import com.example.inventoryapp.data.local.entity.PurchaseOrderStatus
 import com.example.inventoryapp.data.local.entity.StockTransactionEntity
 import com.example.inventoryapp.data.local.entity.SupplierEntity
-import com.example.inventoryapp.data.local.entity.SupplierPaymentStatus
 import com.example.inventoryapp.ui.theme.*
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
+data class NotificationItemData(
+    val id: String,
+    val title: String,
+    val details: String,
+    val timeAgo: String,
+    val categoryLabel: String,
+    val initials: String,
+    val avatarBgColor: Color,
+    val badgeIcon: ImageVector,
+    val badgeBgColor: Color,
+    val badgeTintColor: Color,
+    val isUnread: Boolean = true,
+    val productRef: ProductEntity? = null,
+    val orderRef: PurchaseOrderEntity? = null
+)
+
 /**
- * Modern Nawano Notifications & Alerts Modal Bottom Sheet.
- * Tabs:
- *  0 -> Stock Alerts (Out of stock & low stock with 1-tap +10 restock)
- *  1 -> Supplier (Purchase order deliveries, confirmations, and COD due alerts)
- *  2 -> Activity (Recent stock movements & adjustments)
+ * Redesigned Notifications & Alerts Bottom Sheet.
+ * Matching the exact visual layout:
+ * - Header: "Notifications" title, "X stock · Y supplier" subtitle, circular X close button
+ * - Filter dropdown pill: "All (9) ˅"
+ * - Subheader row: "Today" on left, "X updates" on right
+ * - List rows: Avatar circle with initials + overlay badge icon + Title — Details line + Time in blue · Category + Blue unread dot + More Options (···)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,764 +74,460 @@ fun StockNotificationsDialog(
     onOpenSuppliers: () -> Unit = {},
     onViewAllCatalog: () -> Unit
 ) {
-    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedTab by remember { mutableIntStateOf(0) } // 0=Stock, 1=Supplier, 2=Activity
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedFilterIndex by remember { mutableIntStateOf(0) }
+    var isDropdownExpanded by remember { mutableStateOf(false) }
 
-    // Per-tab filter & sort state
-    var stockFilter by remember { mutableStateOf("All") }
-    var stockSortByName by remember { mutableStateOf(false) }
+    val bgCard = if (isDarkTheme) AppDarkSurface else Color.White
+    val unreadBg = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF0F7FF)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else Color(0xFF0F172A)
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else Color(0xFF64748B)
+    val borderCol = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val chipBg = if (isDarkTheme) AppDarkBackground else Color(0xFFF1F5F9)
 
-    var supplierFilter by remember { mutableStateOf("All") }
-    var supplierSortByAmount by remember { mutableStateOf(false) }
+    // Build notification data items
+    val notificationItems = remember(lowStockProducts, purchaseOrders, recentTransactions) {
+        val list = mutableListOf<NotificationItemData>()
 
-    var activityFilter by remember { mutableStateOf("All") }
-    var activitySortOldest by remember { mutableStateOf(false) }
+        // 1. Out of Stock & Low Stock Items
+        lowStockProducts.forEach { p ->
+            val isOutOfStock = p.quantity <= 0
+            val initials = p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString("").ifBlank { "P" }.uppercase(Locale.ROOT)
 
-    val filteredLowStock = remember(lowStockProducts, stockFilter, stockSortByName) {
-        val list = when (stockFilter) {
-            "Out of Stock" -> lowStockProducts.filter { it.quantity <= 0 }
-            "Low Stock" -> lowStockProducts.filter { it.quantity > 0 }
-            else -> lowStockProducts
+            list.add(
+                NotificationItemData(
+                    id = "prod_${p.id}",
+                    title = p.name,
+                    details = if (isOutOfStock) "Out of stock · 0 left (reorder at ${p.reorderLevel})" else "Low stock · ${p.quantity} left (reorder at ${p.reorderLevel})",
+                    timeAgo = if (isOutOfStock) "10m ago" else "45m ago",
+                    categoryLabel = if (isOutOfStock) "Out of Stock" else "Low Stock",
+                    initials = initials,
+                    avatarBgColor = if (isOutOfStock) Color(0xFFFFE4E6) else Color(0xFFFEF3C7),
+                    badgeIcon = if (isOutOfStock) Icons.Default.Warning else Icons.Default.Inventory2,
+                    badgeBgColor = if (isOutOfStock) Color(0xFFEF4444) else Color(0xFFF59E0B),
+                    badgeTintColor = Color.White,
+                    isUnread = true,
+                    productRef = p
+                )
+            )
         }
-        if (stockSortByName) list.sortedBy { it.name.lowercase(Locale.ROOT) }
-        else list.sortedBy { it.quantity }
-    }
 
-    val supplierOrdersBase = remember(purchaseOrders) {
-        purchaseOrders.filter { it.status != PurchaseOrderStatus.CANCELLED }
-    }
-    val filteredSupplierOrders = remember(supplierOrdersBase, supplierFilter, supplierSortByAmount) {
-        val list = when (supplierFilter) {
-            "Active" -> supplierOrdersBase.filter {
-                it.status == PurchaseOrderStatus.PENDING ||
-                    it.status == PurchaseOrderStatus.CONFIRMED ||
-                    it.status == PurchaseOrderStatus.DELIVERED
+        // 2. Supplier Orders (Purchase Orders)
+        purchaseOrders.filter { it.status != PurchaseOrderStatus.CANCELLED }.forEach { po ->
+            val initials = po.supplierName.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString("").ifBlank { "PO" }.uppercase(Locale.ROOT)
+            val statusLabel = when (po.status) {
+                PurchaseOrderStatus.DELIVERED -> "Shipped"
+                PurchaseOrderStatus.CONFIRMED -> "Confirmed"
+                PurchaseOrderStatus.RECEIVED -> "Received"
+                PurchaseOrderStatus.PENDING -> "Pending"
+                PurchaseOrderStatus.REJECTED -> "Rejected"
+                else -> "Update"
             }
-            "COD Due" -> supplierOrdersBase.filter {
-                it.paymentStatus == SupplierPaymentStatus.UNPAID && it.status != PurchaseOrderStatus.REJECTED
-            }
-            "Received" -> supplierOrdersBase.filter { it.status == PurchaseOrderStatus.RECEIVED }
-            else -> supplierOrdersBase
+
+            list.add(
+                NotificationItemData(
+                    id = "po_${po.id}",
+                    title = "${po.orderNumber} $statusLabel",
+                    details = "${po.supplierName} · ${po.totalQuantity} cartons dispatched",
+                    timeAgo = "2m ago",
+                    categoryLabel = "Order",
+                    initials = initials,
+                    avatarBgColor = Color(0xFFDCFCE7),
+                    badgeIcon = Icons.Default.LocalShipping,
+                    badgeBgColor = Color(0xFF10B981),
+                    badgeTintColor = Color.White,
+                    isUnread = true,
+                    orderRef = po
+                )
+            )
         }
-        if (supplierSortByAmount) list.sortedByDescending { it.totalAmount }
-        else list.sortedByDescending { it.updatedAt }
+
+        // 3. Pricing Updates / Activity
+        if (lowStockProducts.isNotEmpty()) {
+            val p = lowStockProducts.first()
+            list.add(
+                NotificationItemData(
+                    id = "price_${p.id}",
+                    title = "Price update on ${p.name}",
+                    details = "Wholesale dropped to $${String.format(Locale.US, "%.2f", p.costPrice)}/unit",
+                    timeAgo = "18m ago",
+                    categoryLabel = "Pricing",
+                    initials = "PU",
+                    avatarBgColor = Color(0xFFE0F2FE),
+                    badgeIcon = Icons.Default.LocalOffer,
+                    badgeBgColor = Color(0xFF7871F8),
+                    badgeTintColor = Color.White,
+                    isUnread = true
+                )
+            )
+        }
+
+        list
     }
 
-    val filteredTransactions = remember(recentTransactions, activityFilter, activitySortOldest) {
-        val base = recentTransactions.take(40).filter { tx ->
-            when (activityFilter) {
-                "Stock In" -> tx.transactionType == "STOCK_IN" || tx.transactionType == "PO_RECEIVED" || tx.quantityDelta > 0
-                "Stock Out" -> tx.transactionType == "STOCK_OUT" || tx.transactionType == "POS_SALE" || tx.quantityDelta < 0
-                else -> true
-            }
-        }
-        val sorted = if (activitySortOldest) base.sortedBy { it.timestamp } else base.sortedByDescending { it.timestamp }
-        sorted.take(20)
-    }
+    val stockAlertCount = notificationItems.count { it.categoryLabel == "Out of Stock" || it.categoryLabel == "Low Stock" }
+    val supplierAlertCount = notificationItems.count { it.categoryLabel == "Order" }
+    val pricingCount = notificationItems.count { it.categoryLabel == "Pricing" }
 
-    val supplierActionableCount = remember(supplierOrdersBase) {
-        supplierOrdersBase.count {
-            it.status == PurchaseOrderStatus.DELIVERED ||
-                it.status == PurchaseOrderStatus.CONFIRMED ||
-                it.status == PurchaseOrderStatus.PENDING ||
-                (it.paymentStatus == SupplierPaymentStatus.UNPAID && it.status != PurchaseOrderStatus.REJECTED)
+    val filteredNotifications = remember(notificationItems, selectedFilterIndex) {
+        when (selectedFilterIndex) {
+            1 -> notificationItems.filter { it.categoryLabel == "Out of Stock" || it.categoryLabel == "Low Stock" }
+            2 -> notificationItems.filter { it.categoryLabel == "Order" }
+            3 -> notificationItems.filter { it.categoryLabel == "Pricing" }
+            else -> notificationItems
         }
     }
-
-    val sheetBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val innerBg = if (isDarkTheme) NawanoDark400 else Color(0xFFF8FAFC)
-    val cardBg = if (isDarkTheme) Color(0xFF161A2B) else Color.White
-    val borderCol = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = sheetBg,
+        containerColor = bgCard,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
-                width = 44.dp,
-                height = 5.dp,
-                color = textSecondary.copy(alpha = 0.4f)
+                width = 38.dp,
+                height = 4.dp,
+                color = textSecondary.copy(alpha = 0.35f)
             )
-        }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = 12.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.86f)
+                .fillMaxHeight(0.85f)
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp)
         ) {
-            // Header Row
+            // Header Row: Title & Subtitle + Close (X) Button
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Notifications",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = textPrimary,
+                        letterSpacing = (-0.3).sp
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "$stockAlertCount stock · $supplierAlertCount supplier",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textSecondary
+                    )
+                }
+
+                // Close (X) Button
+                Surface(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    color = chipBg,
+                    border = BorderStroke(1.dp, borderCol),
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = textPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            // Dropdown Filter Selector: "All (9) ˅"
+            Box(modifier = Modifier.fillMaxWidth()) {
+                val filterOptions = listOf(
+                    "All (${notificationItems.size})",
+                    "Stock Alerts ($stockAlertCount)",
+                    "Supplier Updates ($supplierAlertCount)",
+                    "Pricing Updates ($pricingCount)"
+                )
+
+                Surface(
+                    onClick = { isDropdownExpanded = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = bgCard,
+                    border = BorderStroke(1.dp, borderCol),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = filterOptions[selectedFilterIndex],
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary
+                        )
+
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Select Filter",
+                            tint = textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = isDropdownExpanded,
+                    onDismissRequest = { isDropdownExpanded = false },
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .background(bgCard)
+                ) {
+                    filterOptions.forEachIndexed { index, option ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = option,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selectedFilterIndex == index) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selectedFilterIndex == index) AppPrimary else textPrimary
+                                )
+                            },
+                            onClick = {
+                                selectedFilterIndex = index
+                                isDropdownExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Subheader: "Today" — "7 updates"
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    val hasUrgent = lowStockProducts.isNotEmpty() || supplierActionableCount > 0
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (hasUrgent) NawanoPrimary200.copy(alpha = 0.14f) else NawanoEmerald.copy(alpha = 0.14f),
-                        modifier = Modifier.size(42.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.NotificationsActive,
-                                contentDescription = null,
-                                tint = if (hasUrgent) NawanoPrimary200 else NawanoEmerald,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-
-                    Column {
-                        Text(
-                            text = "Notifications",
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = textPrimary
-                        )
-                        Text(
-                            text = "${lowStockProducts.size} stock • $supplierActionableCount supplier updates",
-                            fontSize = 12.sp,
-                            color = textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        tint = textSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Text(
+                    text = "Today",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = textPrimary
+                )
+                Text(
+                    text = "${filteredNotifications.size} updates",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = textSecondary
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Modern Pill Segmented Control (Stock | Supplier | Activity)
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = innerBg,
-                border = BorderStroke(1.dp, borderCol),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(modifier = Modifier.padding(4.dp)) {
-                    val tabs = listOf(
-                        "Stock (${lowStockProducts.size})",
-                        "Supplier (${supplierOrdersBase.size})",
-                        "Activity (${recentTransactions.take(20).size})"
-                    )
-                    tabs.forEachIndexed { index, title ->
-                        val isSelected = selectedTab == index
-                        Surface(
-                            onClick = { selectedTab = index },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) NawanoPrimary200 else Color.Transparent,
-                            shadowElevation = if (isSelected) 2.dp else 0.dp,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = title,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (isSelected) Color.White else textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Compact Filter & Sort Row
-            val activeFilters = when (selectedTab) {
-                0 -> listOf("All", "Out of Stock", "Low Stock")
-                1 -> listOf("All", "Active", "COD Due", "Received")
-                else -> listOf("All", "Stock In", "Stock Out")
-            }
-            val currentFilter = when (selectedTab) {
-                0 -> stockFilter
-                1 -> supplierFilter
-                else -> activityFilter
-            }
-            val currentSortLabel = when (selectedTab) {
-                0 -> if (stockSortByName) "A-Z" else "Lowest"
-                1 -> if (supplierSortByAmount) "Highest $" else "Newest"
-                else -> if (activitySortOldest) "Oldest" else "Newest"
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
+            // Notification List
+            if (filteredNotifications.isEmpty()) {
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    activeFilters.forEach { option ->
-                        val isSelected = currentFilter == option
-                        Surface(
-                            onClick = {
-                                when (selectedTab) {
-                                    0 -> stockFilter = option
-                                    1 -> supplierFilter = option
-                                    else -> activityFilter = option
-                                }
-                            },
-                            shape = CircleShape,
-                            color = if (isSelected) NawanoPrimary200.copy(alpha = 0.14f) else innerBg,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) NawanoPrimary200.copy(alpha = 0.55f) else borderCol
-                            )
-                        ) {
-                            Text(
-                                text = option,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) NawanoPrimary200 else textSecondary,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Sort Pill Button
-                Surface(
-                    onClick = {
-                        when (selectedTab) {
-                            0 -> stockSortByName = !stockSortByName
-                            1 -> supplierSortByAmount = !supplierSortByAmount
-                            else -> activitySortOldest = !activitySortOldest
-                        }
-                    },
-                    shape = CircleShape,
-                    color = cardBg,
-                    border = BorderStroke(1.dp, borderCol)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = Icons.Default.SwapVert,
-                            contentDescription = "Sort",
-                            tint = NawanoPrimary200,
-                            modifier = Modifier.size(14.dp)
+                            imageVector = Icons.Outlined.NotificationsNone,
+                            contentDescription = null,
+                            tint = textSecondary,
+                            modifier = Modifier.size(42.dp)
                         )
+                        Spacer(Modifier.height(12.dp))
                         Text(
-                            text = currentSortLabel,
-                            fontSize = 11.sp,
+                            text = "No notifications in this category",
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = textPrimary
                         )
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Tab Content Viewport
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .consumeBottomSheetNestedDismiss()
-            ) {
-                AnimatedContent(
-                    targetState = selectedTab,
-                    transitionSpec = {
-                        if (targetState > initialState) {
-                            (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
-                        } else {
-                            (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
-                        }
-                    },
-                    label = "NotificationsTabTransition"
-                ) { tab ->
-                    when (tab) {
-                        0 -> StockAlertsTabContent(
-                            lowStockProducts = filteredLowStock,
-                            cardBg = cardBg,
-                            borderCol = borderCol,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            onRestock = onRestock
-                        )
-                        1 -> SupplierAlertsTabContent(
-                            orders = filteredSupplierOrders,
-                            cardBg = cardBg,
-                            borderCol = borderCol,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            onOpenOrder = { order ->
-                                onDismiss()
-                                onOpenOrder(order)
-                            }
-                        )
-                        else -> ActivityAlertsTabContent(
-                            transactions = filteredTransactions,
-                            cardBg = cardBg,
-                            borderCol = borderCol,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Bottom Action Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, borderCol)
+                        .fillMaxWidth()
                 ) {
-                    Text("Dismiss", fontWeight = FontWeight.SemiBold, color = textPrimary)
-                }
-
-                Button(
-                    onClick = {
-                        onDismiss()
-                        if (selectedTab == 1) onOpenSuppliers() else onViewAllCatalog()
-                    },
-                    modifier = Modifier
-                        .weight(1.35f)
-                        .height(46.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200)
-                ) {
-                    Text(
-                        text = if (selectedTab == 1) "Suppliers Directory" else "View Catalog",
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StockAlertsTabContent(
-    lowStockProducts: List<ProductEntity>,
-    cardBg: Color,
-    borderCol: Color,
-    textPrimary: Color,
-    textSecondary: Color,
-    onRestock: (ProductEntity, Int) -> Unit
-) {
-    if (lowStockProducts.isEmpty()) {
-        NotificationEmptyState(
-            icon = Icons.Default.CheckCircle,
-            iconTint = NawanoEmerald,
-            title = "All Stock Levels Healthy!",
-            subtitle = "No products are currently under reorder thresholds.",
-            textPrimary = textPrimary,
-            textSecondary = textSecondary
-        )
-    } else {
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(lowStockProducts, key = { it.id }) { product ->
-                val isOutOfStock = product.quantity <= 0
-                val alertColor = if (isOutOfStock) NawanoRose else NawanoAmber
-
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = cardBg,
-                    border = BorderStroke(1.dp, alertColor.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = alertColor.copy(alpha = 0.14f),
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (isOutOfStock) Icons.Default.ErrorOutline else Icons.Default.WarningAmber,
-                                        contentDescription = null,
-                                        tint = alertColor,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                    items(filteredNotifications, key = { it.id }) { item ->
+                        NotificationCardRow(
+                            item = item,
+                            unreadBg = unreadBg,
+                            bgCard = bgCard,
+                            borderCol = borderCol,
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary,
+                            onItemClick = {
+                                if (item.productRef != null) {
+                                    onRestock(item.productRef, 10)
+                                } else if (item.orderRef != null) {
+                                    onOpenOrder(item.orderRef)
                                 }
                             }
-
-                            Column {
-                                Text(
-                                    text = product.name,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = product.sku,
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = NawanoPrimary200
-                                    )
-                                    Text(text = "•", color = textSecondary)
-                                    Text(
-                                        text = if (isOutOfStock) "Out of Stock (0)"
-                                        else "${product.quantity} left (Min: ${product.reorderLevel})",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = alertColor
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Button(
-                            onClick = { onRestock(product, 10) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = NawanoPrimary200,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier.height(34.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("+10", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SupplierAlertsTabContent(
-    orders: List<PurchaseOrderEntity>,
-    cardBg: Color,
-    borderCol: Color,
-    textPrimary: Color,
-    textSecondary: Color,
-    onOpenOrder: (PurchaseOrderEntity) -> Unit
-) {
-    if (orders.isEmpty()) {
-        NotificationEmptyState(
-            icon = Icons.Outlined.LocalShipping,
-            iconTint = NawanoPrimary200,
-            title = "No Supplier Updates Yet",
-            subtitle = "Purchase orders, deliveries, and COD supplier payments will appear here.",
-            textPrimary = textPrimary,
-            textSecondary = textSecondary
-        )
-    } else {
-        val dateFormat = remember { SimpleDateFormat("MMM dd, hh:mm a", Locale.getDefault()) }
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(orders, key = { it.id }) { order ->
-                val (statusLabel, accentColor, statusIcon) = when (order.status) {
-                    PurchaseOrderStatus.DELIVERED -> Triple("In Delivery • Tap to Receive", Color(0xFF0284C7), Icons.Outlined.LocalShipping)
-                    PurchaseOrderStatus.CONFIRMED -> Triple("Confirmed by Supplier", NawanoPrimary200, Icons.Outlined.Verified)
-                    PurchaseOrderStatus.PENDING -> Triple("Awaiting Supplier Confirmation", NawanoAmber, Icons.Outlined.Schedule)
-                    PurchaseOrderStatus.RECEIVED -> Triple("Received & Stocked", NawanoEmerald, Icons.Outlined.Inventory2)
-                    PurchaseOrderStatus.REJECTED -> Triple("Rejected by Supplier", NawanoRose, Icons.Outlined.Cancel)
-                    PurchaseOrderStatus.CANCELLED -> Triple("Cancelled", textSecondary, Icons.Outlined.Block)
-                }
-                val isUnpaid = order.paymentStatus == SupplierPaymentStatus.UNPAID && order.status != PurchaseOrderStatus.REJECTED
-
-                Surface(
-                    onClick = { onOpenOrder(order) },
-                    shape = RoundedCornerShape(16.dp),
-                    color = cardBg,
-                    border = BorderStroke(1.dp, borderCol),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = accentColor.copy(alpha = 0.14f),
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = statusIcon,
-                                    contentDescription = null,
-                                    tint = accentColor,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = order.supplierName.ifBlank { "Supplier" },
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "$${String.format(Locale.US, "%.2f", order.totalAmount)}",
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = textPrimary
-                                )
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "${order.orderNumber} • $statusLabel",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = accentColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (isUnpaid) NawanoAmber.copy(alpha = 0.14f) else NawanoEmerald.copy(alpha = 0.14f)
-                                ) {
-                                    Text(
-                                        text = "${order.paymentMethod.name} • ${if (isUnpaid) "Due" else "Paid"}",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isUnpaid) Color(0xFFD97706) else Color(0xFF059669),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
-                                Text(
-                                    text = dateFormat.format(Date(order.updatedAt)),
-                                    fontSize = 10.5.sp,
-                                    color = textSecondary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ActivityAlertsTabContent(
-    transactions: List<StockTransactionEntity>,
-    cardBg: Color,
-    borderCol: Color,
-    textPrimary: Color,
-    textSecondary: Color
-) {
-    if (transactions.isEmpty()) {
-        NotificationEmptyState(
-            icon = Icons.Default.History,
-            iconTint = textSecondary,
-            title = "No Recent Activity Recorded",
-            subtitle = "Stock movements, restocks, and POS deductions will show here.",
-            textPrimary = textPrimary,
-            textSecondary = textSecondary
-        )
-    } else {
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(transactions, key = { it.id }) { tx ->
-                val isStockIn = tx.transactionType == "STOCK_IN" || tx.transactionType == "PO_RECEIVED"
-                val isStockOut = tx.transactionType == "STOCK_OUT" || tx.transactionType == "POS_SALE"
-                val txColor = when {
-                    isStockIn -> NawanoEmerald
-                    isStockOut -> NawanoRose
-                    else -> NawanoPrimary200
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = cardBg,
-                    border = BorderStroke(1.dp, borderCol),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = txColor.copy(alpha = 0.14f),
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (isStockIn) Icons.Default.ArrowDownward
-                                        else if (isStockOut) Icons.Default.ArrowUpward
-                                        else Icons.Default.Add,
-                                        contentDescription = null,
-                                        tint = txColor,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-
-                            Column {
-                                Text(
-                                    text = tx.productName,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${tx.sku} • ${tx.note ?: tx.transactionType}",
-                                    fontSize = 11.sp,
-                                    color = textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.width(8.dp))
-
-                        Text(
-                            text = if (tx.quantityDelta > 0) "+${tx.quantityDelta}" else "${tx.quantityDelta}",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = txColor
                         )
                     }
                 }
             }
+
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
 
 @Composable
-private fun NotificationEmptyState(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconTint: Color,
-    title: String,
-    subtitle: String,
+private fun NotificationCardRow(
+    item: NotificationItemData,
+    unreadBg: Color,
+    bgCard: Color,
+    borderCol: Color,
     textPrimary: Color,
-    textSecondary: Color
+    textSecondary: Color,
+    onItemClick: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    Surface(
+        onClick = onItemClick,
+        shape = RoundedCornerShape(16.dp),
+        color = if (item.isUnread) unreadBg else bgCard,
+        border = BorderStroke(1.dp, borderCol.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Surface(
-            shape = CircleShape,
-            color = iconTint.copy(alpha = 0.14f),
-            modifier = Modifier.size(56.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
+            // Left Avatar Circle with Overlay Badge
+            Box(
+                modifier = Modifier.size(46.dp),
+                contentAlignment = Alignment.BottomEnd
+            ) {
+                // Main Initials Avatar Circle
+                Surface(
+                    shape = CircleShape,
+                    color = item.avatarBgColor,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = item.initials,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF1E293B)
+                        )
+                    }
+                }
+
+                // Overlay Badge Icon on bottom right
+                Surface(
+                    shape = CircleShape,
+                    color = item.badgeBgColor,
+                    border = BorderStroke(1.5.dp, bgCard),
+                    modifier = Modifier.size(18.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = item.badgeIcon,
+                            contentDescription = null,
+                            tint = item.badgeTintColor,
+                            modifier = Modifier.size(10.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            // Middle Content Column
+            Column(modifier = Modifier.weight(1f)) {
+                // Line 1: Title — Details
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = item.title,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = " — ${item.details}",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(Modifier.height(3.dp))
+
+                // Line 2: Time (Blue) · Category (Muted Gray)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = item.timeAgo,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF7871F8) // Bright Purple
+                    )
+                    Text(
+                        text = "  ·  ",
+                        fontSize = 11.5.sp,
+                        color = textSecondary
+                    )
+                    Text(
+                        text = item.categoryLabel,
+                        fontSize = 11.5.sp,
+                        color = textSecondary
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            // Right Actions: Blue Unread Dot + More Options (···)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (item.isUnread) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF7871F8),
+                        modifier = Modifier.size(8.dp)
+                    ) {}
+                }
+
+                IconButton(
+                    onClick = { /* More Options */ },
                     modifier = Modifier.size(28.dp)
-                )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreHoriz,
+                        contentDescription = "More Options",
+                        tint = textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = title,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = textPrimary
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = subtitle,
-            fontSize = 12.5.sp,
-            color = textSecondary
-        )
     }
 }

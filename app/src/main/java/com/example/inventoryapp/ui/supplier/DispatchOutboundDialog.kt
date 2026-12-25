@@ -51,12 +51,12 @@ fun DispatchOutboundDialog(
     onRequestScanTracking: () -> Unit = {},
     onConfirmDispatch: (tracking: String, carrier: String, eta: String, weight: String, note: String) -> Unit
 ) {
-    val bgMain = if (isDarkTheme) NawanoDark400 else NawanoNeutral50
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val cardBorder = if (isDarkTheme) NawanoDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
-    val dividerColor = if (isDarkTheme) NawanoDarkOutline.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+    val bgMain = if (isDarkTheme) AppDarkBackground else AppLightBackground
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val dividerColor = if (isDarkTheme) AppDarkOutline.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
 
     val defaultTracking = remember(order.id, initialTracking) {
         if (initialTracking.isNotBlank()) initialTracking
@@ -64,15 +64,15 @@ fun DispatchOutboundDialog(
         else "TRK-${(1000..9999).random()}"
     }
     var trackingNumber by remember { mutableStateOf(defaultTracking) }
-    var carrier by remember { mutableStateOf(if (order.picSender.isNotBlank()) order.picSender else "Pickup Car") }
+    var carrier by remember { mutableStateOf(order.carrierName.ifBlank { "Pickup Car" }) }
     var etaWindow by remember { mutableStateOf(if (order.estArrival.isNotBlank()) order.estArrival else "Today, 10:00 - 11:00 AM") }
-    var weight by remember { mutableStateOf(if (order.totalWeight.isNotBlank()) order.totalWeight else "27KG") }
+    var weight by remember { mutableStateOf(order.totalWeight) }
     var movementName by remember {
-        mutableStateOf("03 - Items ${order.title.ifBlank { "crab in from Toronto" }} weight: ${weight}")
+        mutableStateOf("Dispatched ${order.orderNumber}: ${order.title.ifBlank { "Goods" }}")
     }
 
-    var pickupAddress by remember { mutableStateOf("1550 Bedok North Ave 4, #04 30, Singapore") }
-    var dropoffAddress by remember { mutableStateOf("01-33H, The Centrepoint, 176 Orchard Rd") }
+    var pickupAddress by remember { mutableStateOf("Supplier Warehouse") }
+    var dropoffAddress by remember { mutableStateOf(order.picSender.ifBlank { "Middleman HQ" }) }
 
     LaunchedEffect(initialTracking) {
         if (initialTracking.isNotBlank()) {
@@ -89,7 +89,7 @@ fun DispatchOutboundDialog(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = if (isDarkTheme) NawanoDarkOutline else Color(0xFFCBD5E1)
+                color = if (isDarkTheme) AppDarkOutline else Color(0xFFCBD5E1)
             )
         },
         modifier = Modifier
@@ -140,30 +140,27 @@ fun DispatchOutboundDialog(
                         onClick = {
                             onConfirmDispatch(trackingNumber, carrier, etaWindow, weight, movementName)
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-                        contentPadding = PaddingValues(),
-                        shape = RoundedCornerShape(28.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = M3SecondaryBlue,
+                            contentColor = Color.White
+                        ),
+                        shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp)
+                            .height(52.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(NawanoGradientStart, NawanoGradientEnd)
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Send Goods Out",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.LocalShipping,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Confirm & Dispatch",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
                     }
                 }
             }
@@ -205,7 +202,7 @@ fun DispatchOutboundDialog(
                                 Surface(
                                     shape = CircleShape,
                                     color = Color.Transparent,
-                                    border = BorderStroke(2.dp, NawanoPrimary200),
+                                    border = BorderStroke(2.dp, AppPrimary),
                                     modifier = Modifier.size(12.dp)
                                 ) {}
 
@@ -214,13 +211,13 @@ fun DispatchOutboundDialog(
                                     modifier = Modifier
                                         .width(2.dp)
                                         .height(44.dp)
-                                        .background(NawanoPrimary200.copy(alpha = 0.4f))
+                                        .background(AppPrimary.copy(alpha = 0.4f))
                                 )
 
                                 // Dropoff Dot (Filled pin circle)
                                 Surface(
                                     shape = CircleShape,
-                                    color = NawanoPrimary200,
+                                    color = AppPrimary,
                                     modifier = Modifier.size(12.dp)
                                 ) {}
                             }
@@ -295,7 +292,7 @@ fun DispatchOutboundDialog(
                             text = "+ Add More Stops",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NawanoPrimary200,
+                            color = AppPrimary,
                             modifier = Modifier
                                 .clickable { }
                                 .padding(vertical = 4.dp)
@@ -312,14 +309,14 @@ fun DispatchOutboundDialog(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = NawanoPrimary200.copy(alpha = 0.12f),
+                                color = AppPrimary.copy(alpha = 0.12f),
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Outlined.AccessTime,
                                         contentDescription = null,
-                                        tint = NawanoPrimary200,
+                                        tint = AppPrimary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -357,14 +354,14 @@ fun DispatchOutboundDialog(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = NawanoPrimary200.copy(alpha = 0.12f),
+                                color = AppPrimary.copy(alpha = 0.12f),
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Outlined.LocalShipping,
                                         contentDescription = null,
-                                        tint = NawanoPrimary200,
+                                        tint = AppPrimary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -407,14 +404,14 @@ fun DispatchOutboundDialog(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = NawanoPrimary200.copy(alpha = 0.12f),
+                                color = AppPrimary.copy(alpha = 0.12f),
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Outlined.Inventory2,
                                         contentDescription = null,
-                                        tint = NawanoPrimary200,
+                                        tint = AppPrimary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -478,7 +475,7 @@ fun DispatchOutboundDialog(
                         // Link QR / Barcode Card
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = if (isDarkTheme) NawanoDark400 else Color(0xFFF1F5F9),
+                            color = if (isDarkTheme) AppDarkBackground else Color(0xFFF1F5F9),
                             border = BorderStroke(1.dp, cardBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -495,14 +492,14 @@ fun DispatchOutboundDialog(
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
-                                        color = NawanoPrimary200.copy(alpha = 0.15f),
+                                        color = AppPrimary.copy(alpha = 0.15f),
                                         modifier = Modifier.size(42.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = Icons.Default.QrCode,
                                                 contentDescription = null,
-                                                tint = NawanoPrimary200,
+                                                tint = AppPrimary,
                                                 modifier = Modifier.size(24.dp)
                                             )
                                         }
@@ -526,7 +523,7 @@ fun DispatchOutboundDialog(
                                 Surface(
                                     onClick = onRequestScanTracking,
                                     shape = RoundedCornerShape(10.dp),
-                                    color = NawanoPrimary200
+                                    color = AppPrimary
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -560,7 +557,7 @@ fun DispatchOutboundDialog(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = textPrimary,
                                 unfocusedTextColor = textPrimary,
-                                focusedBorderColor = NawanoPrimary200,
+                                focusedBorderColor = AppPrimary,
                                 unfocusedBorderColor = cardBorder
                             ),
                             modifier = Modifier.fillMaxWidth()

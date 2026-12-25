@@ -62,7 +62,7 @@ fun StockTransfersBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = if (isDarkTheme) NawanoDark200 else MaterialTheme.colorScheme.surface,
+        containerColor = if (isDarkTheme) AppDarkSurface else MaterialTheme.colorScheme.surface,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
@@ -145,7 +145,7 @@ fun StockTransfersBottomSheet(
                             Surface(
                                 onClick = onAddTransfer,
                                 shape = CircleShape,
-                                color = NawanoPrimary200,
+                                color = AppPrimary,
                                 modifier = Modifier.height(34.dp)
                             ) {
                                 Row(

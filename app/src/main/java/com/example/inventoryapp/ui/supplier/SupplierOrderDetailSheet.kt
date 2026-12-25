@@ -5,14 +5,18 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,19 +25,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.data.local.entity.PurchaseOrderEntity
 import com.example.inventoryapp.data.local.entity.PurchaseOrderStatus
 import com.example.inventoryapp.data.local.entity.SupplierIssueEntity
+import com.example.inventoryapp.data.local.entity.SupplierPaymentStatus
 import com.example.inventoryapp.data.repository.OrderWithItems
 import com.example.inventoryapp.ui.theme.*
 import java.util.Locale
 
 /**
- * Detailed Order Breakdown, Manifest & Packing Slip Bottom Sheet.
- * Displays PO line items with interactive verification checklist, barcode tracking, and dispatch controls.
- * Conforms to the Swipe-Up Modal BottomSheet rules with progressive disclosure.
+ * Stripe/Linear-style PO Detail Bottom Sheet:
+ * - Compact copyable PO header + status pill + 40dp actions
+ * - 4-step horizontal mini stepper (Pending -> Confirmed -> Transit -> Received)
+ * - Single grouped 2x2 metadata card with hairline dividers
+ * - Flat SKU packing checklist with tabular numerals
+ * - Sticky bottom action bar pinned below scroll area
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,15 +63,30 @@ fun SupplierOrderDetailSheet(
     val context = LocalContext.current
     val items = orderWithItems?.items ?: emptyList()
 
-    val cardBg = if (isDarkTheme) NawanoDark200 else Color.White
-    val textPrimary = if (isDarkTheme) NawanoTextPrimaryDark else NawanoTextPrimaryLight
-    val textSecondary = if (isDarkTheme) NawanoTextSecondaryDark else NawanoTextSecondaryLight
-    val dividerColor = if (isDarkTheme) NawanoDarkOutline.copy(alpha = 0.6f) else Color(0xFFF1F5F9)
-    val itemCardBg = if (isDarkTheme) NawanoDark400 else Color(0xFFF8FAFC)
-    val itemCardBorder = if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)
-    val itemCheckedBg = if (isDarkTheme) Color(0xFF0F2E22) else Color(0xFFD1FAE5)
+    val sheetBg = if (isDarkTheme) AppDarkSurface else M3BgLight
+    val cardBg = if (isDarkTheme) AppDarkCard else Color.White
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val itemCheckedBg = if (isDarkTheme) Color(0xFF0F2E22) else M3StatusDoneBg
 
-    // Interactive warehouse packing checklist
+    val (statusLabel, statusBg, statusFg) = when (order.status) {
+        PurchaseOrderStatus.PENDING -> Triple("Pending", M3StatusPendingBg, M3StatusPendingFg)
+        PurchaseOrderStatus.CONFIRMED -> Triple("Confirmed", M3StatusConfirmedBg, M3StatusConfirmedFg)
+        PurchaseOrderStatus.DELIVERED -> Triple("Transit", M3StatusTransitBg, M3StatusTransitFg)
+        PurchaseOrderStatus.RECEIVED -> Triple("Received", M3StatusDoneBg, M3StatusDoneFg)
+        PurchaseOrderStatus.REJECTED -> Triple("Rejected", M3StatusErrorBg, M3StatusErrorFg)
+        PurchaseOrderStatus.CANCELLED -> Triple("Cancelled", M3StatusErrorBg, M3StatusErrorFg)
+    }
+
+    val activeStep = when (order.status) {
+        PurchaseOrderStatus.PENDING -> 0
+        PurchaseOrderStatus.CONFIRMED -> 1
+        PurchaseOrderStatus.DELIVERED -> 2
+        PurchaseOrderStatus.RECEIVED -> 3
+        else -> -1
+    }
+
     val packedItemsMap = remember { mutableStateMapOf<String, Boolean>() }
 
     LaunchedEffect(packedItemSku) {
@@ -70,9 +94,9 @@ fun SupplierOrderDetailSheet(
             val matched = items.find { it.sku.equals(packedItemSku, ignoreCase = true) }
             if (matched != null) {
                 packedItemsMap[matched.id] = true
-                Toast.makeText(context, "✓ Packed item: ${matched.productName}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Packed: ${matched.productName}", Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(context, "Scanned barcode '$packedItemSku' is not in this PO", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Barcode '$packedItemSku' is not in this PO", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -82,11 +106,13 @@ fun SupplierOrderDetailSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = cardBg,
+        containerColor = sheetBg,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = if (isDarkTheme) NawanoDarkOutline else Color(0xFFCBD5E1)
+                width = 36.dp,
+                height = 4.dp,
+                color = if (isDarkTheme) AppDarkOutline else M3DragHandle
             )
         },
         modifier = Modifier
@@ -94,433 +120,401 @@ fun SupplierOrderDetailSheet(
             .navigationBarsPadding()
             .imePadding()
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 36.dp)
-        ) {
-            // Header: PO Number + Copy + Status + Actions + Close Button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Scrollable body
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // 1. Compact Header: PO# (copyable) + Status Pill + 40dp actions
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = order.orderNumber,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = textPrimary
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = "Copy PO",
-                        tint = NawanoPrimary200,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clickable {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("PO Number", order.orderNumber))
                                 Toast.makeText(context, "Copied ${order.orderNumber}", Toast.LENGTH_SHORT).show()
                             }
-                    )
+                        ) {
+                            Text(
+                                text = order.orderNumber,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = M3SecondaryBlue,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = "Copy PO",
+                                tint = M3SecondaryBlue,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
 
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isDarkTheme) NawanoPrimary200.copy(alpha = 0.2f) else Color(0xFFEDE9FE)
-                    ) {
-                        Text(
-                            text = order.status.name,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDarkTheme) NawanoPrimary200 else Color(0xFF6D28D9),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+                        Surface(shape = CircleShape, color = statusBg) {
+                            Text(
+                                text = statusLabel,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = statusFg,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onEditOrder != null && order.status != PurchaseOrderStatus.RECEIVED && order.status != PurchaseOrderStatus.CANCELLED) {
+                            IconButton(onClick = onEditOrder, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Outlined.Edit, contentDescription = "Edit Order", tint = textSecondary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        if (onDeleteOrder != null) {
+                            IconButton(onClick = onDeleteOrder, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete Order", tint = M3StatusErrorFg, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = textSecondary, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                // 2. 4-Step Horizontal Mini Stepper
+                if (activeStep >= 0) {
+                    val steps = listOf("Pending", "Confirmed", "Transit", "Received")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        steps.forEachIndexed { idx, label ->
+                            val reached = idx <= activeStep
+                            val isCurrent = idx == activeStep
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (isCurrent) 10.dp else 8.dp)
+                                        .background(
+                                            color = if (reached) M3PrimaryPurple else borderCol,
+                                            shape = CircleShape
+                                        )
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = label,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (reached) textPrimary else textSecondary
+                                )
+                            }
+                            if (idx < steps.lastIndex) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(bottom = 16.dp, start = 4.dp, end = 4.dp)
+                                        .height(2.dp)
+                                        .background(if (idx < activeStep) M3PrimaryPurple else borderCol)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3. Single Unified 2x2 Grouped Metadata Card
+                val isOrderPaid = order.paymentStatus == SupplierPaymentStatus.PAID
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, borderCol),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (onEditOrder != null && order.status != PurchaseOrderStatus.RECEIVED && order.status != PurchaseOrderStatus.CANCELLED) {
-                        IconButton(
-                            onClick = onEditOrder,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit Order",
-                                tint = textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
+                    Column {
+                        Row(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("BUYER / CONTACT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary, letterSpacing = 0.5.sp)
+                                Spacer(Modifier.height(2.dp))
+                                Text(order.picSender.ifBlank { "Nawano HQ" }, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("PAYMENT TERMS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary, letterSpacing = 0.5.sp)
+                                Spacer(Modifier.height(2.dp))
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (isOrderPaid) M3StatusDoneBg else M3StatusPendingBg
+                                ) {
+                                    Text(
+                                        text = if (isOrderPaid) "PAID" else order.paymentMethod.label,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isOrderPaid) M3StatusDoneFg else M3StatusPendingFg,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                         }
-                    }
-
-                    if (onDeleteOrder != null) {
-                        IconButton(
-                            onClick = onDeleteOrder,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = "Delete Order",
-                                tint = Color(0xFFEF4444),
-                                modifier = Modifier.size(18.dp)
-                            )
+                        HorizontalDivider(color = borderCol)
+                        Row(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("ETA / WINDOW", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary, letterSpacing = 0.5.sp)
+                                Spacer(Modifier.height(2.dp))
+                                Text(order.estArrival.ifBlank { "1-2 business days" }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("TRACKING #", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary, letterSpacing = 0.5.sp)
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = order.trackingNumber.ifBlank { "Pending" },
+                                    fontSize = 13.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (order.trackingNumber.isNotBlank()) M3SecondaryBlue else textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                    }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = textSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        if (order.supplierNote.isNotBlank()) {
+                            HorizontalDivider(color = borderCol)
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text("NOTE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary, letterSpacing = 0.5.sp)
+                                Spacer(Modifier.height(2.dp))
+                                Text(order.supplierNote, fontSize = 12.5.sp, color = textPrimary)
+                            }
+                        }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = order.title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = textPrimary
-            )
-
-            Spacer(Modifier.height(14.dp))
-            HorizontalDivider(color = dividerColor)
-            Spacer(Modifier.height(14.dp))
-
-            // Logistics Route Strip
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text("Carrier & Route", fontSize = 11.sp, color = textSecondary)
+                // 4. SKU Breakdown Header + Scan to Pack pill
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "${order.picSender.ifBlank { "Apex Logistics" }} -> Nawano HQ",
-                        fontSize = 12.sp,
+                        text = "Items (${if (items.isEmpty()) 1 else items.size})",
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = textPrimary
                     )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Tracking Code", fontSize = 11.sp, color = textSecondary)
-                    Text(
-                        text = order.trackingNumber.ifBlank { "Pending Dispatch" },
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isDarkTheme) Color(0xFFC084FC) else Color(0xFF6366F1)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // Packing Slip Line Items Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Packing Checklist (${if (items.isEmpty()) 1 else items.size} items)",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textPrimary
-                )
-
-                Surface(
-                    onClick = onRequestScanToPack,
-                    shape = RoundedCornerShape(10.dp),
-                    color = NawanoPrimary200.copy(alpha = if (isDarkTheme) 0.25f else 0.12f),
-                    border = BorderStroke(1.dp, NawanoPrimary200.copy(alpha = 0.4f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        onClick = onRequestScanToPack,
+                        shape = CircleShape,
+                        color = M3TonalBlueSurface
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.QrCodeScanner,
-                            contentDescription = "Scan to Pack",
-                            tint = NawanoPrimary200,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "Scan to Pack",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NawanoPrimary200
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = M3SecondaryBlue, modifier = Modifier.size(14.dp))
+                            Text("Scan", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = M3SecondaryBlue)
+                        }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(8.dp))
-
-            // Line items list
-            if (items.isEmpty()) {
+                // Grouped Flat SKU List Card
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = itemCardBg,
-                    border = BorderStroke(1.dp, itemCardBorder),
+                    shape = RoundedCornerShape(16.dp),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, borderCol),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(order.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = textPrimary)
-                            Text("${order.totalQuantity} Units", fontSize = 11.sp, color = textSecondary)
+                    Column {
+                        if (items.isEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(order.title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textPrimary)
+                                    Text("${order.totalQuantity} units", fontSize = 12.sp, color = textSecondary)
+                                }
+                                Text(
+                                    text = "$${String.format(Locale.US, "%.2f", order.totalAmount)}",
+                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textPrimary
+                                )
+                            }
+                        } else {
+                            items.forEachIndexed { idx, item ->
+                                val isPacked = packedItemsMap[item.id] ?: false
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(if (isPacked) itemCheckedBg else Color.Transparent)
+                                        .clickable { packedItemsMap[item.id] = !isPacked }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPacked) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = if (isPacked) M3StatusDoneFg else textSecondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(item.productName, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            text = "${item.quantity} x $${String.format(Locale.US, "%.2f", item.unitCost)} · ${item.sku}",
+                                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                            fontSize = 11.5.sp,
+                                            color = textSecondary
+                                        )
+                                    }
+                                    Text(
+                                        text = "$${String.format(Locale.US, "%.2f", item.unitCost * item.quantity)}",
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isPacked) M3StatusDoneFg else textPrimary
+                                    )
+                                }
+                                if (idx < items.lastIndex) {
+                                    HorizontalDivider(color = borderCol)
+                                }
+                            }
                         }
-                        Text(
-                            "$${String.format(Locale.US, "%.2f", order.totalAmount)}",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF047857)
-                        )
+
+                        HorizontalDivider(color = borderCol)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Total (${order.totalQuantity} units)", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = textSecondary)
+                            Text(
+                                text = "$${String.format(Locale.US, "%.2f", order.totalAmount)}",
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = textPrimary
+                            )
+                        }
                     }
                 }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items.forEach { item ->
-                        val isPacked = packedItemsMap[item.id] ?: false
+
+                // Linked Issues (if any)
+                if (linkedIssues.isNotEmpty()) {
+                    linkedIssues.forEach { issue ->
                         Surface(
-                            onClick = { packedItemsMap[item.id] = !isPacked },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isPacked) itemCheckedBg else itemCardBg,
-                            border = BorderStroke(1.dp, if (isPacked) Color(0xFF10B981) else itemCardBorder),
+                            onClick = { onInspectIssue?.invoke(issue) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = M3StatusErrorBg,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = if (isPacked) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                    contentDescription = null,
-                                    tint = if (isPacked) Color(0xFF10B981) else textSecondary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(Modifier.width(12.dp))
+                                Icon(Icons.Default.ReportProblem, contentDescription = null, tint = M3StatusErrorFg, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = item.productName,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = textPrimary
-                                    )
-                                    Text(
-                                        text = "SKU: ${item.sku} • Qty: ${item.quantity} units",
-                                        fontSize = 11.sp,
-                                        color = textSecondary
-                                    )
+                                    Text("${issue.issueCode} • ${issue.issueType}", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = M3StatusErrorFg)
+                                    Text(issue.description, fontSize = 11.5.sp, color = M3TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                Text(
-                                    text = "$${String.format(Locale.US, "%.2f", item.unitCost * item.quantity)}",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isPacked) Color(0xFF047857) else textPrimary
-                                )
                             }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            // Logistics Metadata: Total Weight, ETA window
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+            // 5. Pinned Sticky Bottom Action Bar
+            HorizontalDivider(color = borderCol)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cardBg)
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                Column {
-                    Text("Total Weight / Freight", fontSize = 11.sp, color = textSecondary)
-                    Text(
-                        text = if (order.totalWeight.isNotBlank()) order.totalWeight else "${order.totalQuantity} Items (@ standard kg)",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textPrimary
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Target Delivery Window", fontSize = 11.sp, color = textSecondary)
-                    Text(
-                        text = if (order.estArrival.isNotBlank()) order.estArrival else "Standard (1-2 days)",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textPrimary
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // Supplier Payment Method & Status strip
-            val isOrderPaid = order.paymentStatus == com.example.inventoryapp.data.local.entity.SupplierPaymentStatus.PAID
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (isOrderPaid) Color(0xFF10B981).copy(alpha = 0.10f) else Color(0xFFF59E0B).copy(alpha = 0.10f),
-                border = BorderStroke(1.dp, (if (isOrderPaid) Color(0xFF10B981) else Color(0xFFF59E0B)).copy(alpha = 0.30f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("Supplier Payment Option", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary)
-                        Text(order.paymentMethod.label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = textPrimary)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (isOrderPaid) Color(0xFF10B981).copy(alpha = 0.18f) else Color(0xFFF59E0B).copy(alpha = 0.18f)
-                    ) {
-                        Text(
-                            text = if (isOrderPaid) "PAID" else "DUE ON DELIVERY",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (isOrderPaid) Color(0xFF059669) else Color(0xFFD97706),
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-            HorizontalDivider(color = dividerColor)
-            Spacer(Modifier.height(14.dp))
-
-            // Supplier Notes Card
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isDarkTheme) Color(0xFF1B1F33) else Color(0xFFF8FAFC),
-                border = BorderStroke(1.dp, if (isDarkTheme) NawanoDarkOutline else Color(0xFFE2E8F0)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "DISPATCH INSTRUCTIONS & NOTES",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textSecondary,
-                        letterSpacing = 1.sp
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = if (order.supplierNote.isNotBlank()) order.supplierNote else "Direct cold-chain courier transport with temperature telemetry.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = textPrimary
-                    )
-                }
-            }
-
-            if (linkedIssues.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                linkedIssues.forEach { issue ->
-                    Surface(
-                        onClick = { onInspectIssue?.invoke(issue) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFEF4444).copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                when (order.status) {
+                    PurchaseOrderStatus.PENDING -> {
+                        Button(
+                            onClick = {
+                                onAccept()
+                                onDismiss()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = M3PrimaryPurple, contentColor = Color.White),
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth().height(50.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.ReportProblem,
-                                contentDescription = null,
-                                tint = Color(0xFFEF4444),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${issue.issueCode} • ${issue.issueType}",
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFEF4444)
-                                )
-                                Text(
-                                    text = "${issue.middlemanName}: ${issue.description}",
-                                    fontSize = 11.5.sp,
-                                    color = textPrimary
-                                )
-                            }
-                            Text(
-                                text = issue.status.name,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFEF4444)
-                            )
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Accept Order", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
                     }
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
-
-            // Action Buttons
-            when (order.status) {
-                PurchaseOrderStatus.PENDING -> {
-                    Button(
-                        onClick = {
-                            onAccept()
-                            onDismiss()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = NawanoPrimary200),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Accept & Confirm Order", fontWeight = FontWeight.Bold)
+                    PurchaseOrderStatus.CONFIRMED -> {
+                        Button(
+                            onClick = {
+                                onDismiss()
+                                onSend()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = M3SecondaryBlue, contentColor = Color.White),
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                        ) {
+                            Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Dispatch Shipment", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
                     }
-                }
-                PurchaseOrderStatus.CONFIRMED -> {
-                    Button(
-                        onClick = {
-                            onDismiss()
-                            onSend()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4338CA)),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Dispatch Outbound Freight", fontWeight = FontWeight.Bold)
+                    PurchaseOrderStatus.DELIVERED -> {
+                        Surface(
+                            shape = CircleShape,
+                            color = M3TonalBlueSurface,
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("Awaiting middleman receipt", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = M3SecondaryBlue)
+                            }
+                        }
                     }
-                }
-                else -> {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Text("Close Manifest")
+                    PurchaseOrderStatus.RECEIVED -> {
+                        Surface(
+                            shape = CircleShape,
+                            color = M3StatusDoneBg,
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = M3StatusDoneFg, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Done", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = M3StatusDoneFg)
+                            }
+                        }
+                    }
+                    else -> {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, borderCol),
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) {
+                            Text("Close", fontWeight = FontWeight.Bold, color = textPrimary)
+                        }
                     }
                 }
             }
