@@ -281,7 +281,7 @@ fun SupplierDrawerSheet(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Logout",
+                        text = "Log Out",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = logoutFg

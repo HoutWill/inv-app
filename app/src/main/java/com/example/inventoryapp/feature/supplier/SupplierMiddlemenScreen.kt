@@ -83,12 +83,15 @@ fun buildMiddlemanDirectory(
     allUsers.forEach { u ->
         val cleanName = u.fullName.replace(" (Middle Man)", "").trim().ifBlank { u.fullName }
         val matchingOrders = orders.filter { order ->
-            val pic = order.picSender.trim()
-            order.middlemanId == u.id ||
-                (pic.isNotBlank() && (
+            if (!order.middlemanId.isNullOrBlank()) {
+                order.middlemanId == u.id
+            } else {
+                val pic = order.picSender.trim()
+                pic.isNotBlank() && (
                     pic.contains(cleanName, ignoreCase = true) ||
                         cleanName.contains(pic, ignoreCase = true)
-                    ))
+                    )
+            }
         }
         val matchingIssues = issues.filter { iss ->
             iss.middlemanId == u.id ||
@@ -96,6 +99,11 @@ fun buildMiddlemanDirectory(
                 iss.middlemanName.contains(cleanName, ignoreCase = true)
         }
         val conn = connectionByPartnerId[u.id]
+
+        // Hide unrelated middleman accounts that are not connected and have no orders or issues
+        if (conn == null && matchingOrders.isEmpty() && matchingIssues.isEmpty()) {
+            return@forEach
+        }
 
         entriesById[u.id] = MiddlemanDirectoryEntry(
             id = u.id,
@@ -121,13 +129,17 @@ fun buildMiddlemanDirectory(
         )
     }
 
-    // Include any additional Middlemen appearing only in orders
-    orders.map { it.picSender.trim() }.filter { it.isNotBlank() }.distinct().forEach { pic ->
-        val alreadyListed = entriesById.values.any {
-            it.displayName.contains(pic, ignoreCase = true) || pic.contains(it.displayName, ignoreCase = true)
-        }
-        if (!alreadyListed) {
-            val matchingOrders = orders.filter { it.picSender.equals(pic, ignoreCase = true) }
+    // Include any additional Middlemen appearing only on legacy orders without a middlemanId
+    orders.filter { it.middlemanId.isNullOrBlank() }
+        .map { it.picSender.trim() }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .forEach { pic ->
+            val alreadyListed = entriesById.values.any {
+                it.displayName.contains(pic, ignoreCase = true) || pic.contains(it.displayName, ignoreCase = true)
+            }
+            if (!alreadyListed) {
+                val matchingOrders = orders.filter { it.middlemanId.isNullOrBlank() && it.picSender.equals(pic, ignoreCase = true) }
             val matchingIssues = issues.filter { it.middlemanName.contains(pic, ignoreCase = true) }
             val syntheticId = "mm_${pic.lowercase().replace(Regex("[^a-z0-9]"), "_")}"
             entriesById[syntheticId] = MiddlemanDirectoryEntry(
@@ -149,7 +161,7 @@ fun buildMiddlemanDirectory(
                 totalIssuesCount = matchingIssues.size
             )
         }
-    }
+        }
 
     return entriesById.values.sortedWith(
         compareByDescending<MiddlemanDirectoryEntry> { it.openIssuesCount }
@@ -233,7 +245,7 @@ fun SupplierMiddlemenScreen(
                         color = textPrimary
                     )
                     Text(
-                        text = "${middlemen.size} buyers · $linkedCount linked",
+                        text = "${middlemen.size} ${if (middlemen.size == 1) "buyer" else "buyers"} · $linkedCount linked",
                         fontSize = 12.5.sp,
                         color = textSecondary
                     )

@@ -64,6 +64,7 @@ fun NewPurchaseOrderDialog(
     initialProduct: ProductEntity? = null,
     suppliers: List<SupplierEntity>,
     products: List<ProductEntity>,
+    buyerName: String = "",
     isDarkTheme: Boolean = isSystemInDarkTheme(),
     onDismiss: () -> Unit,
     onSubmit: (
@@ -172,7 +173,7 @@ fun NewPurchaseOrderDialog(
         onSubmit(
             sup,
             autoTitle,
-            sup.contactName.ifBlank { "Supplier Courier" },
+            buyerName.trim().ifBlank { "Middleman" },
             finalItems,
             ownerNote.trim(),
             estArrival,

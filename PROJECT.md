@@ -78,7 +78,7 @@ A role-based inventory + POS app for a middleman/owner workflow and a connected 
 
 ### Middleman / Owner workspace (`home`)
 - Main screen: `feature/dashboard/InventoryDashboardScreen.kt` (large; owns dashboard tabs/overlays/navigation state).
-- ViewModel/state hub: `feature/dashboard/InventoryViewModel.kt` (legacy coordinator/facade; dedicated feature ViewModels extracted in Phase 3 ready for incremental migration).
+- ViewModel/state hub: all 5 focused MVVM ViewModels (`InventoryCatalogViewModel`, `OrdersViewModel`, `PosViewModel`, `PartnerViewModel`, `SupplierViewModel`) are **actively wired in `core/navigation/AppNavHost.kt`**; `feature/dashboard/InventoryViewModel.kt` remains only as fallback/shared coordinator (`supplierIssues`, `reportSupplierIssue`, `updateUserProfile`, `clearAllData`, legacy `setPaywayConfig`).
 - Top bar / drawer / bottom bar: `feature/dashboard/InventoryTopBar.kt`, `InventoryDrawer.kt`, `InventoryBottomBar.kt`.
 - Inventory catalog (`feature/inventory/`): `InventoryCatalogViewModel`, `AddProductDialog.kt`, `ProductDetailsBottomSheet.kt`, `AvailableStockBottomSheet.kt`, `LowStockBottomSheet.kt`, `UpcomingItemsBottomSheet.kt`, `StockHistoryBottomSheet.kt`, `StockTransactionHistoryDialog.kt`, `StockNotificationsDialog.kt`, `StockTransfersBottomSheet.kt`, `InventorySummaryScreen.kt`, `StatisticsScreen.kt`.
 - Orders & stock movements (`feature/orders/`): `OrdersViewModel`, `MiddlemanTrackingScreen.kt`, `MovementListScreen.kt`, `MovementDetailScreen.kt`, `StockInDetailBottomSheet.kt`, `OrderTrackingComponents.kt`.
@@ -142,7 +142,7 @@ Key enums: `UserRole`, `PurchaseOrderStatus`, `SupplierPaymentMethod/Status`, `P
 - There are generated/build artifacts in the workspace (`build/`, `.gradle/`, etc.) and legacy report files (`Inventory_POS_Audit_Report.html`, `*.pdf`) — not source of truth.
 - Some files contain Windows CRLF / occasional mojibake in old strings; preserve file behavior and avoid noisy formatting churn.
 - 12 non-blocking warnings remain in Kotlin compile output (10 deprecated `AutoMirrored` Material icons, `EditExchangeRateBottomSheet.kt:292` always-true condition, `MovementListScreen.kt:622` deprecated `Modifier.menuAnchor()`).
-- Phase 3 feature ViewModels (`InventoryCatalogViewModel`, `OrdersViewModel`, `PosViewModel`, `PartnerViewModel`, `SupplierViewModel`) are extracted and verified green, ready for incremental screen wiring (screens still currently talk to `InventoryViewModel` facade).
+- Phase 4 complete: all 5 focused MVVM ViewModels (`InventoryCatalogViewModel`, `OrdersViewModel`, `PosViewModel`, `PartnerViewModel`, `SupplierViewModel`) are **actively wired in `AppNavHost.kt`**; `InventoryViewModel.kt` remains strictly as a fallback/shared coordinator for future gradual retirement.
 
 ## Update checklist (required for future agents)
 
@@ -156,6 +156,12 @@ When you make a change, do all of the following in the same task:
 6. Refresh **Last updated** at the top.
 
 ## Changelog
+
+- 2026-12-25 — **Phase 4: Wired all 5 focused MVVM ViewModels live in production** (based on checkpoint commit `1d0499a`; verified: `:app:assembleDebug` green in 14s, 0 new warnings, `37/37` unit tests passed, installed & launched on Xiaomi `25128RN17A` / `HC610L013010` PID `19759`):
+  - `core/navigation/AppNavHost.kt`: instantiates `InventoryCatalogViewModel`, `OrdersViewModel`, `PosViewModel`, `PartnerViewModel`, and `SupplierViewModel` via `*ViewModelFactory(application)` and wires them into `Routes.HOME` (`InventoryDashboardScreen`) and `Routes.SUPPLIER_ORDERS` (`SupplierOrdersScreen`).
+  - `feature/dashboard/InventoryDashboardScreen.kt`: added optional `inventoryCatalogViewModel`, `ordersViewModel`, `posViewModel`, and `partnerViewModel` params, merging live `*UiState` and routing catalog/stock, PO, POS/QR/rate, and partner/supplier operations to them (keeping `InventoryViewModel` as fallback/shared coordinator).
+  - `feature/supplier/SupplierOrdersScreen.kt`: added optional `supplierViewModel` param, calling `bindSupplier(user.id)` and routing scoped orders/issues/catalog/stock/partner operations through `SupplierViewModel`.
+  - Updated `ARCHITECTURE.md` and `PROJECT.md` to mark all 5 ViewModels as actively wired. DB: none (Room remains v15).
 
 - 2026-12-25 — **Phase 1–3 Architecture Reorg & MVVM Extraction** (based on checkpoint commit `94d65db`; Room DB v15 untouched):
   - **Phase 1 (Safety checkpoint):** committed all prior verified fixes on `pos-old-build` (`94d65db`, 90 files, clean working tree, not pushed).
@@ -201,6 +207,8 @@ When you make a change, do all of the following in the same task:
 - 2026-12-25 — Removed **Create Order** / **Issue Restock Order** from the Supplier portal so only Middlemen initiate purchase order requests: removed `onCreateOrder` wiring from `AppNavHost.kt`, `Create Order` empty-state button, `CreateOrderBottomSheet` modal, `CREATE_ORDER_SKU_SCAN`, and `Issue Restock Order` quick action from `SupplierOrdersScreen.kt`, and `Create Order` row from `PartnerDetailBottomSheet` in `SupplierMiddlemenScreen.kt`. Deleted unused `CreateOrderBottomSheet.kt`. (key files: `AppNavHost.kt`, `SupplierOrdersScreen.kt`, `SupplierMiddlemenScreen.kt`). DB: none.
 
 - 2026-12-25 — Added full-resolution **Camera** capture (`TakePicture` + `FileProvider` via `res/xml/file_paths.xml`) and **Import** from gallery in shared `SharedProductFormSheet.kt` (used by both Middleman `AddProductDialog.kt` and Supplier `SupplierCatalogItemDialog.kt`): async downsampled JPEG persistence (max 1024px) under `filesDir/product_images/`, photo preview with remove button, draft preservation across barcode scan, duplicate-SKU validation, Brand & Subcategory fields under `+ More Details`, dark-mode field colors, and Purple M3 pill CTA (replaced black button on Middleman Add Product). (key files: `file_paths.xml`, `AndroidManifest.xml`, `SharedProductFormSheet.kt`, `AddProductDialog.kt`, `SupplierCatalogItemDialog.kt`, `InventoryDashboardScreen.kt`). DB: none.
+
+- 2026-12-25 — Applied Middleman UI polish fixes from light/dark design review (#76): added `verticalScroll` + `navigationBarsPadding()` and removed duplicate H1 `"Settings & Database"` in `InventorySettingsScreen` (`InventoryDashboardScreen.kt`); replaced horizontal category chip rows with compact `Category` dropdown pills in Middleman Items (`InventoryDashboardScreen.kt`) and POS Register (`PosRegisterScreen.kt`); shortened POS cart dock subtitle `"Tap to review & pay"` → `"Review cart"` (`PosRegisterScreen.kt`); added bottom scroll padding + `navigationBarsPadding()` and switched Whole Bill discount presets to `FlowRow` so KHR total and `"Flat $"` are never clipped (`PosCheckoutBottomSheet.kt`); switched `MiddlemanTrackingScreen.kt` status tabs to `ScrollableTabRow` so `"Received (N)"` never clips. (key files: `InventoryDashboardScreen.kt`, `PosCheckoutBottomSheet.kt`, `MiddlemanTrackingScreen.kt`, `PosRegisterScreen.kt`). DB: none.
 
 - 2026-12-25 — Removed empty `Call` and `Message` icon buttons (and unused `Intent`/`Uri` imports) from `IssueDetailBottomSheet` in `SupplierIssuesScreen.kt`. (key files: `SupplierIssuesScreen.kt`). DB: none.
 

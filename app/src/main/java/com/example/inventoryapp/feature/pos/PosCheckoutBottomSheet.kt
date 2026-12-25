@@ -687,7 +687,8 @@ private fun ItemSummaryView(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
@@ -1059,12 +1060,12 @@ private fun ItemSummaryView(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else {
-                            // Preset chips row for Whole Bill discount
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            // Preset chips wrapped cleanly so "Flat $" is never clipped
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 val discountPresets = listOf(
                                     "NONE" to "None",
@@ -1298,7 +1299,8 @@ private fun ItemSummaryView(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 4.dp),
+                    .navigationBarsPadding()
+                    .padding(top = 10.dp, bottom = 6.dp),
                 color = Color.Transparent
             ) {
                 Button(

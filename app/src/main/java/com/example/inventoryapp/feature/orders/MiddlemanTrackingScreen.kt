@@ -162,36 +162,32 @@ fun MiddlemanTrackingScreen(
                     }
                 }
 
-                // Single Unified Status Tab Bar with Live Counts
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                // Single Unified Status Tab Bar with Live Counts (ScrollableTabRow avoids clipping)
+                ScrollableTabRow(
+                    selectedTabIndex = selectedTab,
+                    containerColor = Color.Transparent,
+                    contentColor = M3PrimaryPurple,
+                    edgePadding = 8.dp,
+                    divider = {
+                        HorizontalDivider(color = cardBorder.copy(alpha = 0.5f))
+                    }
                 ) {
                     primaryTabs.forEachIndexed { index, title ->
                         val isSelected = selectedTab == index
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .clickable { selectedTab = index }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = title,
-                                fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                color = if (isSelected) M3PrimaryPurple else textSecondary
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .height(2.5.dp)
-                                    .width(if (isSelected) 28.dp else 0.dp)
-                                    .background(M3PrimaryPurple, shape = CircleShape)
-                            )
-                        }
+                        Tab(
+                            selected = isSelected,
+                            onClick = { selectedTab = index },
+                            text = {
+                                Text(
+                                    text = title,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    color = if (isSelected) M3PrimaryPurple else textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        )
                     }
                 }
             }

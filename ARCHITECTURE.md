@@ -87,9 +87,11 @@ flowchart TD
 ```
 
 ### MVVM Conventions
-- Each extracted feature ViewModel (`InventoryCatalogViewModel`, `OrdersViewModel`, `PosViewModel`, `PartnerViewModel`, `SupplierViewModel`) exposes an immutable `*UiState` snapshot via `StateFlow` and includes a `*ViewModelFactory(application)` backed by the singleton `AppDatabase.getDatabase(application)`.
-- Constructors accept repositories / DAO interfaces directly so ViewModels remain **JVM-unit-testable** without Android instrumentation.
-- Existing screens currently still connect through `InventoryViewModel` (and `AuthViewModel`) with zero breaking changes; future PRs can incrementally swap screens to the dedicated feature ViewModels.
+- All 5 focused feature ViewModels (`InventoryCatalogViewModel`, `OrdersViewModel`, `PosViewModel`, `PartnerViewModel`, `SupplierViewModel`) are **actively wired in production** via `core/navigation/AppNavHost.kt` (`*ViewModelFactory(application)` backed by singleton `AppDatabase.getDatabase(application)`):
+  - `Routes.HOME` (`InventoryDashboardScreen`) receives `inventoryCatalogViewModel`, `ordersViewModel`, `posViewModel`, and `partnerViewModel`.
+  - `Routes.SUPPLIER_ORDERS` (`SupplierOrdersScreen`) receives `supplierViewModel` (with `ordersViewModel`/`inventoryCatalogViewModel` backing frame-0 fallbacks and PO edit/delete callbacks).
+- Each ViewModel exposes an immutable `*UiState` snapshot via `StateFlow` and accepts repositories / DAO interfaces directly so it remains **JVM-unit-testable** without Android instrumentation.
+- `InventoryViewModel` remains as a lightweight fallback/shared coordinator (handling `supplierIssues`, `reportSupplierIssue`, `updateUserProfile`, `clearAllData`, and legacy `setPaywayConfig`) with zero breaking changes.
 
 ---
 

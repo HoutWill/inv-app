@@ -248,44 +248,60 @@ fun DispatchOutboundDialog(
                         HorizontalDivider(color = dividerColor)
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Row 1: Delivery Time
+                        // Editable Delivery Fields
+                        val dispatchFieldColors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = textPrimary,
+                            unfocusedTextColor = textPrimary,
+                            focusedLabelColor = M3PrimaryPurple,
+                            unfocusedLabelColor = textSecondary,
+                            focusedPlaceholderColor = textSecondary.copy(alpha = 0.55f),
+                            unfocusedPlaceholderColor = textSecondary.copy(alpha = 0.55f),
+                            focusedBorderColor = AppPrimary,
+                            unfocusedBorderColor = cardBorder,
+                            focusedContainerColor = cardBg,
+                            unfocusedContainerColor = cardBg,
+                            cursorColor = AppPrimary
+                        )
+
+                        OutlinedTextField(
+                            value = carrier,
+                            onValueChange = { carrier = it },
+                            label = { Text("Carrier / Transportation") },
+                            placeholder = { Text("e.g. Express Freight") },
+                            singleLine = true,
+                            leadingIcon = {
+                                Icon(Icons.Outlined.LocalShipping, contentDescription = null, tint = if (isDarkTheme) AppPrimaryLight else AppPrimary, modifier = Modifier.size(18.dp))
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = dispatchFieldColors,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = AppPrimary.copy(alpha = 0.12f),
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.AccessTime,
-                                        contentDescription = null,
-                                        tint = AppPrimary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Delivery Time",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = textSecondary
-                                )
-                                Text(
-                                    text = etaWindow,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textPrimary
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Default.ChevronRight,
-                                contentDescription = null,
-                                tint = textSecondary.copy(alpha = 0.6f),
-                                modifier = Modifier.size(18.dp)
+                            OutlinedTextField(
+                                value = etaWindow,
+                                onValueChange = { etaWindow = it },
+                                label = { Text("ETA Window") },
+                                placeholder = { Text("e.g. Tomorrow") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = dispatchFieldColors,
+                                modifier = Modifier.weight(1.25f)
+                            )
+                            OutlinedTextField(
+                                value = weight,
+                                onValueChange = { weight = it },
+                                label = { Text("Weight") },
+                                placeholder = { Text("e.g. 12 kg") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = dispatchFieldColors,
+                                modifier = Modifier.weight(0.95f)
                             )
                         }
 
@@ -293,57 +309,7 @@ fun DispatchOutboundDialog(
                         HorizontalDivider(color = dividerColor)
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Row 2: Transportation
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = AppPrimary.copy(alpha = 0.12f),
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.LocalShipping,
-                                        contentDescription = null,
-                                        tint = AppPrimary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Transportation",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = textSecondary
-                                )
-                                Text(
-                                    text = carrier,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textPrimary
-                                )
-                                Text(
-                                    text = "Max. 150KG (200x200x120cm)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = textSecondary
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Default.ChevronRight,
-                                contentDescription = null,
-                                tint = textSecondary.copy(alpha = 0.6f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = dividerColor)
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Row 3: Package Items
+                        // Package Items Summary (omits empty weight)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -357,7 +323,7 @@ fun DispatchOutboundDialog(
                                     Icon(
                                         imageVector = Icons.Outlined.Inventory2,
                                         contentDescription = null,
-                                        tint = AppPrimary,
+                                        tint = if (isDarkTheme) AppPrimaryLight else AppPrimary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -370,23 +336,19 @@ fun DispatchOutboundDialog(
                                     color = textSecondary
                                 )
                                 Text(
-                                    text = "${order.totalQuantity} Items (${order.title.ifBlank { "Wholesale Stock" }})",
+                                    text = "${order.totalQuantity} ${if (order.totalQuantity == 1) "item" else "items"} (${order.title.ifBlank { "Wholesale Stock" }})",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = textPrimary
                                 )
-                                Text(
-                                    text = "Total Weight: $weight",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = textSecondary
-                                )
+                                if (weight.isNotBlank()) {
+                                    Text(
+                                        text = "Total Weight: $weight",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textSecondary
+                                    )
+                                }
                             }
-                            Icon(
-                                imageVector = Icons.Default.ChevronRight,
-                                contentDescription = null,
-                                tint = textSecondary.copy(alpha = 0.6f),
-                                modifier = Modifier.size(18.dp)
-                            )
                         }
                     }
                 }
@@ -493,22 +455,55 @@ fun DispatchOutboundDialog(
                             }
                         }
 
-                        // Dispatch Note Outlined Field (preserves supplierNote instead of overwriting with movement title)
+                        // Editable Tracking # Field
                         OutlinedTextField(
-                            value = dispatchNote,
-                            onValueChange = { dispatchNote = it },
-                            label = { Text("Dispatch Note (Optional)", color = textSecondary) },
-                            placeholder = { Text("Add carrier instructions or note...", color = textSecondary.copy(alpha = 0.6f)) },
-                            minLines = 2,
-                            maxLines = 3,
+                            value = trackingNumber,
+                            onValueChange = { trackingNumber = it },
+                            label = { Text("Tracking Number") },
+                            placeholder = { Text("e.g. TRK-1001") },
+                            singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = textPrimary,
                                 unfocusedTextColor = textPrimary,
+                                focusedLabelColor = M3PrimaryPurple,
+                                unfocusedLabelColor = textSecondary,
+                                focusedPlaceholderColor = textSecondary.copy(alpha = 0.55f),
+                                unfocusedPlaceholderColor = textSecondary.copy(alpha = 0.55f),
                                 focusedBorderColor = AppPrimary,
-                                unfocusedBorderColor = cardBorder
+                                unfocusedBorderColor = cardBorder,
+                                focusedContainerColor = cardBg,
+                                unfocusedContainerColor = cardBg,
+                                cursorColor = AppPrimary
                             ),
                             modifier = Modifier.fillMaxWidth()
+                        )
+
+                        // Dispatch Note Outlined Field (preserves supplierNote instead of overwriting with movement title)
+                        OutlinedTextField(
+                            value = dispatchNote,
+                            onValueChange = { dispatchNote = it },
+                            label = { Text("Dispatch Note (Optional)") },
+                            placeholder = { Text("Add carrier instructions or note...") },
+                            minLines = 2,
+                            maxLines = 4,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = textPrimary,
+                                unfocusedTextColor = textPrimary,
+                                focusedLabelColor = M3PrimaryPurple,
+                                unfocusedLabelColor = textSecondary,
+                                focusedPlaceholderColor = textSecondary.copy(alpha = 0.55f),
+                                unfocusedPlaceholderColor = textSecondary.copy(alpha = 0.55f),
+                                focusedBorderColor = AppPrimary,
+                                unfocusedBorderColor = cardBorder,
+                                focusedContainerColor = cardBg,
+                                unfocusedContainerColor = cardBg,
+                                cursorColor = AppPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 84.dp)
                         )
                     }
                 }

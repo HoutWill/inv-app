@@ -329,36 +329,79 @@ fun PosRegisterScreen(
 
             Spacer(Modifier.height(4.dp))
 
-            // 2. Category Horizontal Filter Pills
+            // 2. Category Dropdown Filter Pill (matches Supplier & Middleman Items)
+            var categoryMenuExpanded by remember { mutableStateOf(false) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                POS_CATEGORIES.forEach { cat ->
-                    val isSelected = selectedCategory == cat
-                        Surface(
-                            onClick = {
-                                selectedCategory = cat
-                                selectedSubcategory = "All"
-                            },
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isSelected) AppPrimary else if (isDarkTheme) AppDarkCard else AppLightSurface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) AppPrimary else if (isDarkTheme) AppDarkOutline else AppLightOutline
-                            )
+                Box {
+                    Surface(
+                        onClick = { categoryMenuExpanded = true },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isDarkTheme) AppDarkCard else AppLightSurface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selectedCategory == "All") {
+                                if (isDarkTheme) AppDarkOutline else AppLightOutline
+                            } else AppPrimary
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Category,
+                                contentDescription = null,
+                                tint = if (selectedCategory == "All") {
+                                    if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+                                } else AppPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Text(
-                                text = cat,
+                                text = if (selectedCategory == "All") "Category: All" else selectedCategory,
                                 fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                fontWeight = FontWeight.Bold,
+                                color = if (selectedCategory == "All") {
+                                    if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+                                } else AppPrimary
+                            )
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
+                    }
+
+                    DropdownMenu(
+                        expanded = categoryMenuExpanded,
+                        onDismissRequest = { categoryMenuExpanded = false }
+                    ) {
+                        POS_CATEGORIES.forEach { cat ->
+                            val isSelected = selectedCategory == cat
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = cat,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) AppPrimary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                onClick = {
+                                    selectedCategory = cat
+                                    selectedSubcategory = "All"
+                                    categoryMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -536,7 +579,7 @@ fun PosRegisterScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Tap to review & pay",
+                                text = "Review cart",
                                 fontSize = 10.5.sp,
                                 color = Color.White.copy(alpha = 0.85f),
                                 maxLines = 1,

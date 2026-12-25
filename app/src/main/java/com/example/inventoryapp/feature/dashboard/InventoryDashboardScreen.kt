@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -89,6 +90,7 @@ import java.util.Locale
 import com.example.inventoryapp.feature.inventory.AddProductDialog
 import com.example.inventoryapp.feature.inventory.AddProductDraft
 import com.example.inventoryapp.feature.inventory.AvailableStockBottomSheet
+import com.example.inventoryapp.feature.inventory.InventoryCatalogViewModel
 import com.example.inventoryapp.feature.inventory.InventorySummaryScreen
 import com.example.inventoryapp.feature.inventory.LowStockBottomSheet
 import com.example.inventoryapp.feature.inventory.ProductDetailsBottomSheet
@@ -100,12 +102,15 @@ import com.example.inventoryapp.feature.inventory.StockTransfersBottomSheet
 import com.example.inventoryapp.feature.inventory.UpcomingItemsBottomSheet
 import com.example.inventoryapp.feature.orders.MiddlemanTrackingScreen
 import com.example.inventoryapp.feature.orders.MovementListScreen
+import com.example.inventoryapp.feature.orders.OrdersViewModel
 import com.example.inventoryapp.feature.orders.StockInDetailBottomSheet
+import com.example.inventoryapp.feature.partner.PartnerViewModel
 import com.example.inventoryapp.feature.pos.PosCheckoutBottomSheet
 import com.example.inventoryapp.feature.pos.PosHoldCartBottomSheet
 import com.example.inventoryapp.feature.pos.PosInvoiceReceiptBottomSheet
 import com.example.inventoryapp.feature.pos.PosOrdersManagementBottomSheet
 import com.example.inventoryapp.feature.pos.PosRegisterScreen
+import com.example.inventoryapp.feature.pos.PosViewModel
 
 enum class ScannerTarget {
     NONE,
@@ -127,6 +132,10 @@ fun InventoryDashboardScreen(
     viewModel: InventoryViewModel = viewModel(
         factory = InventoryViewModelFactory(LocalContext.current.applicationContext as Application)
     ),
+    inventoryCatalogViewModel: InventoryCatalogViewModel? = null,
+    ordersViewModel: OrdersViewModel? = null,
+    posViewModel: PosViewModel? = null,
+    partnerViewModel: PartnerViewModel? = null,
     currentUser: UserEntity? = null,
     isDarkTheme: Boolean = isSystemInDarkTheme(),
     onToggleTheme: () -> Unit = {},
@@ -135,7 +144,51 @@ fun InventoryDashboardScreen(
     onLogout: (() -> Unit)? = null,
     onSwitchToSupplier: (() -> Unit)? = null
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val legacyUiState by viewModel.uiState.collectAsState()
+    val catalogState = inventoryCatalogViewModel?.uiState?.collectAsState()?.value
+    val ordersState = ordersViewModel?.uiState?.collectAsState()?.value
+    val posState = posViewModel?.uiState?.collectAsState()?.value
+    val partnerState = partnerViewModel?.uiState?.collectAsState()?.value
+
+    // Merge focused feature ViewModel states over the legacy facade state for zero-break migration.
+    val uiState = remember(legacyUiState, catalogState, ordersState, posState, partnerState) {
+        var merged = legacyUiState
+        if (catalogState != null) {
+            merged = merged.copy(
+                products = catalogState.products,
+                filteredProducts = catalogState.filteredProducts,
+                transactions = catalogState.transactions,
+                suppliers = partnerState?.suppliers ?: catalogState.suppliers,
+                searchQuery = catalogState.searchQuery,
+                selectedCategory = catalogState.selectedCategory,
+                selectedSubcategory = catalogState.selectedSubcategory,
+                sortOption = catalogState.sortOption,
+                scannedSku = catalogState.scannedSku,
+                matchedProduct = catalogState.matchedProduct,
+                onlineProduct = catalogState.onlineProduct,
+                isFetchingOnline = catalogState.isFetchingOnline,
+                totalSkus = catalogState.totalSkus,
+                totalItemsCount = catalogState.totalItemsCount,
+                totalInventoryValue = catalogState.totalInventoryValue,
+                lowStockCount = catalogState.lowStockCount
+            )
+        } else if (partnerState != null) {
+            merged = merged.copy(suppliers = partnerState.suppliers)
+        }
+        if (ordersState != null) {
+            merged = merged.copy(orders = ordersState.orders)
+        }
+        if (posState != null) {
+            merged = merged.copy(
+                totalSalesToday = posState.totalSalesToday,
+                selectedCurrency = posState.selectedCurrency,
+                exchangeRateUsdToKhr = posState.exchangeRateUsdToKhr,
+                paymentQrUri = posState.paymentQrUri,
+                paymentQrLabel = posState.paymentQrLabel
+            )
+        }
+        merged
+    }
 
     val effectiveUser = remember(currentUser, userName, userRole) {
         currentUser ?: UserEntity(
@@ -158,16 +211,87 @@ fun InventoryDashboardScreen(
         }
     }
 
-    val partnerUiState by viewModel.partnerUiState.collectAsState()
-    val incomingRequestsFlow = remember(effectiveUser.id) { viewModel.observeIncomingRequests(effectiveUser.id) }
-    val sentRequestsFlow = remember(effectiveUser.id) { viewModel.observeSentRequests(effectiveUser.id) }
-    val activeConnectionsFlow = remember(effectiveUser.id) { viewModel.observeActiveConnections(effectiveUser.id) }
-    val pendingPartnerCountFlow = remember(effectiveUser.id) { viewModel.observePendingIncomingCount(effectiveUser.id) }
+    val legacyPartnerUiState by viewModel.partnerUiState.collectAsState()
+    val partnerUiState = remember(partnerState, legacyPartnerUiState) {
+        if (partnerState != null) {
+            PartnerConnectionUiState(
+                searchResult = partnerState.searchResult,
+                isSearching = partnerState.isSearching,
+                searchError = partnerState.searchError,
+                isSubmitting = partnerState.isSubmitting,
+                actionMessage = partnerState.actionMessage
+            )
+        } else {
+            legacyPartnerUiState
+        }
+    }
+    val incomingRequestsFlow = remember(effectiveUser.id, partnerViewModel) {
+        partnerViewModel?.observeIncomingRequests(effectiveUser.id)
+            ?: viewModel.observeIncomingRequests(effectiveUser.id)
+    }
+    val sentRequestsFlow = remember(effectiveUser.id, partnerViewModel) {
+        partnerViewModel?.observeSentRequests(effectiveUser.id)
+            ?: viewModel.observeSentRequests(effectiveUser.id)
+    }
+    val activeConnectionsFlow = remember(effectiveUser.id, partnerViewModel) {
+        partnerViewModel?.observeActiveConnections(effectiveUser.id)
+            ?: viewModel.observeActiveConnections(effectiveUser.id)
+    }
+    val pendingPartnerCountFlow = remember(effectiveUser.id, partnerViewModel) {
+        partnerViewModel?.observePendingIncomingCount(effectiveUser.id)
+            ?: viewModel.observePendingIncomingCount(effectiveUser.id)
+    }
     val incomingPartnerRequests by incomingRequestsFlow.collectAsState(initial = emptyList())
     val sentPartnerRequests by sentRequestsFlow.collectAsState(initial = emptyList())
     val activePartnerConnections by activeConnectionsFlow.collectAsState(initial = emptyList())
     val pendingPartnerCount by pendingPartnerCountFlow.collectAsState(initial = 0)
     val supplierIssues by viewModel.supplierIssues.collectAsState()
+
+    // Focused feature ViewModel dispatch helpers (fall back cleanly to legacy InventoryViewModel)
+    val adjustStockAction: (ProductEntity, Int, String, String?) -> Unit = { product, delta, type, note ->
+        if (inventoryCatalogViewModel != null) {
+            inventoryCatalogViewModel.adjustStock(product, delta, type, note)
+        } else {
+            viewModel.adjustStock(product, delta, type, note)
+        }
+    }
+    val deleteProductAction: (ProductEntity) -> Unit = { product ->
+        if (inventoryCatalogViewModel != null) {
+            inventoryCatalogViewModel.deleteProduct(product)
+        } else {
+            viewModel.deleteProduct(product)
+        }
+    }
+    val clearScannedSkuAction: () -> Unit = {
+        if (inventoryCatalogViewModel != null) {
+            inventoryCatalogViewModel.clearScannedSku()
+        } else {
+            viewModel.clearScannedSku()
+        }
+    }
+    val importOnlineAction: (OnlineProductData) -> Unit = { online ->
+        if (inventoryCatalogViewModel != null) {
+            inventoryCatalogViewModel.importOnlineProduct(online)
+        } else {
+            viewModel.importOnlineProduct(online)
+        }
+    }
+    val loadOrderWithItemsAction: suspend (String) -> OrderWithItems? = { orderId ->
+        if (ordersViewModel != null) {
+            ordersViewModel.getOrderWithItems(orderId)
+        } else {
+            viewModel.getOrderWithItems(orderId)
+        }
+    }
+    val receiveOrderAction: (String, Boolean, (Boolean) -> Unit) -> Unit = { orderId, markPaid, onComplete ->
+        if (ordersViewModel != null) {
+            ordersViewModel.receiveOrder(orderId, markPaymentPaidOnReceive = markPaid) { result ->
+                onComplete(result.isSuccess)
+            }
+        } else {
+            viewModel.receiveOrder(orderId, markPaymentPaidOnReceive = markPaid, onComplete = onComplete)
+        }
+    }
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -201,11 +325,16 @@ fun InventoryDashboardScreen(
     var posOrdersInitialTab by remember { mutableIntStateOf(0) }
     var isPosCartMinimized by remember { mutableStateOf(false) }
     var receiptOrderToShow by remember { mutableStateOf<com.example.inventoryapp.data.local.entity.SalesOrderEntity?>(null) }
-    val unpaidOrders by viewModel.unpaidSalesOrders.collectAsState()
-    val unpaidOrdersCount by viewModel.unpaidSalesOrdersCount.collectAsState()
-    val allSalesOrders by viewModel.allSalesOrders.collectAsState()
-    val parkedCarts by viewModel.parkedCarts.collectAsState()
-    val parkedCartsCount by viewModel.parkedCartsCount.collectAsState()
+    val legacyUnpaidOrders by viewModel.unpaidSalesOrders.collectAsState()
+    val legacyUnpaidOrdersCount by viewModel.unpaidSalesOrdersCount.collectAsState()
+    val legacyAllSalesOrders by viewModel.allSalesOrders.collectAsState()
+    val legacyParkedCarts by viewModel.parkedCarts.collectAsState()
+    val legacyParkedCartsCount by viewModel.parkedCartsCount.collectAsState()
+    val unpaidOrders = posState?.unpaidOrders ?: legacyUnpaidOrders
+    val unpaidOrdersCount = posState?.unpaidOrdersCount ?: legacyUnpaidOrdersCount
+    val allSalesOrders = posState?.allOrders ?: legacyAllSalesOrders
+    val parkedCarts = posState?.parkedCarts ?: legacyParkedCarts
+    val parkedCartsCount = posState?.parkedCartsCount ?: legacyParkedCartsCount
     var isPosHoldCartOpen by remember { mutableStateOf(false) }
 
     val handleRequestSupply: (ProductEntity) -> Unit = { item ->
@@ -326,8 +455,18 @@ fun InventoryDashboardScreen(
                         pendingOrdersCount = uiState.orders.count { it.status == PurchaseOrderStatus.PENDING },
                         onOpenPartnerNetwork = { isPartnerRequestsOpen = true },
                         currentCurrency = uiState.selectedCurrency,
-                        onCurrencySelected = { viewModel.setSelectedCurrency(it) },
-                        onToggleCurrency = { viewModel.toggleCurrency() }
+                        onCurrencySelected = { currency ->
+                            if (posViewModel != null) posViewModel.setSelectedCurrency(currency)
+                            else viewModel.setSelectedCurrency(currency)
+                        },
+                        onToggleCurrency = {
+                            if (posViewModel != null) {
+                                val next = if (uiState.selectedCurrency == AppCurrency.USD) AppCurrency.KHR else AppCurrency.USD
+                                posViewModel.setSelectedCurrency(next)
+                            } else {
+                                viewModel.toggleCurrency()
+                            }
+                        }
                     )
                 }
             }
@@ -366,7 +505,7 @@ fun InventoryDashboardScreen(
                                 stockTransactions = uiState.transactions,
                                 products = uiState.products,
                                 onLogMovement = { product, delta, type, note ->
-                                    viewModel.adjustStock(product, delta, type, note)
+                                    adjustStockAction(product, delta, type, note)
                                     scope.launch {
                                         snackbarHostState.showSnackbar("Logged $type for ${product.name} ($delta ${product.unit})")
                                     }
@@ -383,12 +522,12 @@ fun InventoryDashboardScreen(
                                 onScanClicked = { scannerTarget = ScannerTarget.DASHBOARD_SCAN },
                                 onOrderClick = { orderId ->
                                     scope.launch {
-                                        val loaded = viewModel.getOrderWithItems(orderId)
+                                        val loaded = loadOrderWithItemsAction(orderId)
                                         viewingOrderWithItems = loaded ?: uiState.orders.find { it.id == orderId }?.let { OrderWithItems(it, emptyList()) }
                                     }
                                 },
                                 onReceiveOrder = { orderId ->
-                                    viewModel.receiveOrder(orderId) { success ->
+                                    receiveOrderAction(orderId, false) { success ->
                                         if (success) {
                                             scope.launch {
                                                 snackbarHostState.showSnackbar("Shipment received & inventory stocked!")
@@ -398,7 +537,7 @@ fun InventoryDashboardScreen(
                                 },
                                 onReportIssue = { order ->
                                     scope.launch {
-                                        val loaded = viewModel.getOrderWithItems(order.id)
+                                        val loaded = loadOrderWithItemsAction(order.id)
                                         reportingIssueTarget = Triple(
                                             order.supplierId,
                                             order.supplierName,
@@ -407,7 +546,7 @@ fun InventoryDashboardScreen(
                                     }
                                 },
                                 onCancelOrder = { orderId ->
-                                    viewModel.cancelOrder(orderId) { result ->
+                                    val onCancelResult: (Result<Unit>) -> Unit = { result ->
                                         scope.launch {
                                             if (result.isSuccess) {
                                                 snackbarHostState.showSnackbar("Purchase order cancelled")
@@ -416,6 +555,8 @@ fun InventoryDashboardScreen(
                                             }
                                         }
                                     }
+                                    if (ordersViewModel != null) ordersViewModel.cancelOrder(orderId, onCancelResult)
+                                    else viewModel.cancelOrder(orderId, onCancelResult)
                                 },
                                 isDarkTheme = isDarkTheme,
                                 currency = uiState.selectedCurrency,
@@ -434,20 +575,33 @@ fun InventoryDashboardScreen(
                                 submittedReports = supplierIssues,
                                 onBack = { drawerDestination = null },
                                 onSaveSupplier = { supplier ->
-                                    viewModel.saveSupplier(supplier) {
+                                    val onSaved: () -> Unit = {
                                         scope.launch {
-                                            snackbarHostState.showSnackbar("Saved supplier '${supplier.name}'")
+                                            snackbarHostState.showSnackbar("Supplier '${supplier.name}' saved!")
                                         }
                                     }
+                                    if (partnerViewModel != null) {
+                                        partnerViewModel.saveSupplier(supplier) { if (it.isSuccess) onSaved() }
+                                    } else {
+                                        viewModel.saveSupplier(supplier) { onSaved() }
+                                    }
                                 },
-                                onToggleSupplierActive = { id, active -> viewModel.toggleSupplierActive(id, active) },
+                                onToggleSupplierActive = { id, active ->
+                                    if (partnerViewModel != null) partnerViewModel.toggleSupplierActive(id, active)
+                                    else viewModel.toggleSupplierActive(id, active)
+                                },
                                 onDeleteSupplier = { supplier ->
-                                    viewModel.deleteSupplier(supplier) { success ->
+                                    val onDeleted: (Boolean) -> Unit = { success ->
                                         scope.launch {
                                             snackbarHostState.showSnackbar(
                                                 if (success) "Deleted supplier '${supplier.name}'" else "Failed to delete supplier"
                                             )
                                         }
+                                    }
+                                    if (partnerViewModel != null) {
+                                        partnerViewModel.deleteSupplier(supplier) { onDeleted(it.isSuccess) }
+                                    } else {
+                                        viewModel.deleteSupplier(supplier, onDeleted)
                                     }
                                 },
                                 onNewPurchaseOrder = { supplier ->
@@ -460,10 +614,15 @@ fun InventoryDashboardScreen(
                                 isDarkTheme = isDarkTheme,
                                 onOpenConnectPartner = { isConnectPartnerOpen = true },
                                 onClearAllSuppliers = {
-                                    viewModel.clearAllSuppliers {
+                                    val onCleared: () -> Unit = {
                                         scope.launch {
                                             snackbarHostState.showSnackbar("All supplier records cleared")
                                         }
+                                    }
+                                    if (partnerViewModel != null) {
+                                        partnerViewModel.clearAllSuppliers { if (it.isSuccess) onCleared() }
+                                    } else {
+                                        viewModel.clearAllSuppliers { onCleared() }
                                     }
                                 }
                             )
@@ -517,15 +676,22 @@ fun InventoryDashboardScreen(
                                     totalItems = uiState.totalItemsCount,
                                     selectedCurrency = uiState.selectedCurrency,
                                     exchangeRate = uiState.exchangeRateUsdToKhr,
-                                    onSelectCurrency = { viewModel.setSelectedCurrency(it) },
-                                    onSaveExchangeRate = { viewModel.setExchangeRate(it) },
+                                    onSelectCurrency = { currency ->
+                                        if (posViewModel != null) posViewModel.setSelectedCurrency(currency)
+                                        else viewModel.setSelectedCurrency(currency)
+                                    },
+                                    onSaveExchangeRate = { rate ->
+                                        if (posViewModel != null) posViewModel.setExchangeRate(rate)
+                                        else viewModel.setExchangeRate(rate)
+                                    },
                                     paywayMerchantId = uiState.paywayMerchantId,
                                     paywayApiKey = uiState.paywayApiKey,
                                     paywayIsSandbox = uiState.paywayIsSandbox,
                                     paymentQrUri = uiState.paymentQrUri,
                                     paymentQrLabel = uiState.paymentQrLabel,
                                     onSavePaymentQr = { uri, label ->
-                                        viewModel.setPaymentQr(uri, label)
+                                        if (posViewModel != null) posViewModel.setPaymentQr(uri, label)
+                                        else viewModel.setPaymentQr(uri, label)
                                     },
                                     onSavePaywayConfig = { mId, key, sandbox ->
                                         viewModel.setPaywayConfig(mId, key, sandbox)
@@ -579,11 +745,11 @@ fun InventoryDashboardScreen(
                                 onProductClick = { product -> viewingProductDetails = product },
                                 onQuantityChange = { item, delta ->
                                     val type = if (delta > 0) "STOCK_IN" else "STOCK_OUT"
-                                    viewModel.adjustStock(item, delta, type, "Dashboard quick adjustment")
+                                    adjustStockAction(item, delta, type, "Dashboard quick adjustment")
                                 },
-                                onClearScannedSku = { viewModel.clearScannedSku() },
+                                onClearScannedSku = clearScannedSkuAction,
                                 onImportOnlineProduct = { onlineData ->
-                                    viewModel.importOnlineProduct(onlineData)
+                                    importOnlineAction(onlineData)
                                     scope.launch {
                                         snackbarHostState.showSnackbar("Auto-imported '${onlineData.name}' with +10 stock!")
                                     }
@@ -606,14 +772,14 @@ fun InventoryDashboardScreen(
                                 },
                                 onOrderClick = { orderId ->
                                     scope.launch {
-                                        val loaded = viewModel.getOrderWithItems(orderId)
+                                        val loaded = loadOrderWithItemsAction(orderId)
                                         viewingOrderWithItems = loaded ?: uiState.orders.find { it.id == orderId }?.let { OrderWithItems(it, emptyList()) }
                                     }
                                 },
                                 onActivityClick = { activity ->
                                     if (activity.orderId != null) {
                                         scope.launch {
-                                            val loaded = viewModel.getOrderWithItems(activity.orderId)
+                                            val loaded = loadOrderWithItemsAction(activity.orderId)
                                             viewingOrderWithItems = loaded
                                                 ?: uiState.orders.find { it.id == activity.orderId }?.let { OrderWithItems(it, emptyList()) }
                                         }
@@ -623,7 +789,7 @@ fun InventoryDashboardScreen(
                                 // Only the supplier confirms an order; the middleman receives stock in on delivery.
                                 onConfirmOrder = {},
                                 onReceiveOrder = { orderId ->
-                                    viewModel.receiveOrder(orderId) { success ->
+                                    receiveOrderAction(orderId, false) { success ->
                                         if (success) {
                                             scope.launch {
                                                 snackbarHostState.showSnackbar("Shipment received & inventory stocked successfully!")
@@ -640,10 +806,22 @@ fun InventoryDashboardScreen(
                                 uiState = uiState,
                                 categoryList = DASHBOARD_CATEGORY_LIST,
                                 isDarkTheme = isDarkTheme,
-                                onSearchChanged = { viewModel.onSearchQueryChanged(it) },
-                                onCategorySelected = { viewModel.onCategorySelected(it) },
-                                onSubcategorySelected = { viewModel.onSubcategorySelected(it) },
-                                onSortChanged = { viewModel.onSortOptionChanged(it) },
+                                onSearchChanged = { q ->
+                                    if (inventoryCatalogViewModel != null) inventoryCatalogViewModel.onSearchQueryChanged(q)
+                                    else viewModel.onSearchQueryChanged(q)
+                                },
+                                onCategorySelected = { cat ->
+                                    if (inventoryCatalogViewModel != null) inventoryCatalogViewModel.onCategorySelected(cat)
+                                    else viewModel.onCategorySelected(cat)
+                                },
+                                onSubcategorySelected = { sub ->
+                                    if (inventoryCatalogViewModel != null) inventoryCatalogViewModel.onSubcategorySelected(sub)
+                                    else viewModel.onSubcategorySelected(sub)
+                                },
+                                onSortChanged = { sort ->
+                                    if (inventoryCatalogViewModel != null) inventoryCatalogViewModel.onSortOptionChanged(sort)
+                                    else viewModel.onSortOptionChanged(sort)
+                                },
                                 onScanClicked = { scannerTarget = if (activeTab == 3) ScannerTarget.POS_SCAN else ScannerTarget.DASHBOARD_SCAN },
                                 onAddProductClicked = {
                                     addProductDraft = AddProductDraft(sku = uiState.searchQuery)
@@ -652,14 +830,14 @@ fun InventoryDashboardScreen(
                                 onProductClick = { product -> viewingProductDetails = product },
                                 onQuantityChange = { item, delta ->
                                     val type = if (delta > 0) "STOCK_IN" else "STOCK_OUT"
-                                    viewModel.adjustStock(item, delta, type, "Catalog stock adjustment")
+                                    adjustStockAction(item, delta, type, "Catalog stock adjustment")
                                 },
                                 onDeleteProduct = { item ->
                                     pendingDeleteProduct = item
                                 },
-                                onClearScannedSku = { viewModel.clearScannedSku() },
+                                onClearScannedSku = clearScannedSkuAction,
                                 onImportOnlineProduct = { onlineData ->
-                                    viewModel.importOnlineProduct(onlineData)
+                                    importOnlineAction(onlineData)
                                     scope.launch {
                                         snackbarHostState.showSnackbar("Auto-imported '${onlineData.name}' with +10 stock!")
                                     }
@@ -860,13 +1038,14 @@ fun InventoryDashboardScreen(
 
                                 if (matchedOrder != null) {
                                     scope.launch {
-                                        val loaded = viewModel.getOrderWithItems(matchedOrder.id)
+                                        val loaded = loadOrderWithItemsAction(matchedOrder.id)
                                         viewingOrderWithItems = loaded ?: OrderWithItems(matchedOrder, emptyList())
                                         snackbarHostState.showSnackbar("Matched Supplier Order: ${matchedOrder.orderNumber}")
                                     }
                                 } else {
                                     // 2. Match against Inventory / Supplier Catalog Products
-                                    viewModel.onSkuScanned(scannedSku)
+                                    if (inventoryCatalogViewModel != null) inventoryCatalogViewModel.onSkuScanned(scannedSku)
+                                else viewModel.onSkuScanned(scannedSku)
                                     val exactMatch = uiState.products.find { it.sku.trim().equals(cleanSku, ignoreCase = true) }
                                     val matchedProd = exactMatch ?: uiState.products.find { prod ->
                                         val prodSku = prod.sku.trim().removePrefix("#")
@@ -947,7 +1126,7 @@ fun InventoryDashboardScreen(
                         scannerTarget = ScannerTarget.ADD_PRODUCT_SKU
                     },
                     onProductAdded = { newProduct ->
-                        viewModel.addProduct(newProduct) { success, errMsg ->
+                        val onAdded: (Boolean, String?) -> Unit = { success, errMsg ->
                             scope.launch {
                                 snackbarHostState.showSnackbar(
                                     if (success) "Product '${newProduct.name}' added to inventory!"
@@ -955,6 +1134,8 @@ fun InventoryDashboardScreen(
                                 )
                             }
                         }
+                        if (inventoryCatalogViewModel != null) inventoryCatalogViewModel.addProduct(newProduct, onAdded)
+                        else viewModel.addProduct(newProduct, onAdded)
                         isAddProductOpen = false
                         activeTab = 0 // Stay on Home tab
                     }
@@ -970,7 +1151,7 @@ fun InventoryDashboardScreen(
                     isFetchingOnline = uiState.isFetchingOnline,
                     onDismiss = {
                         scannedNotFoundSku = null
-                        viewModel.clearScannedSku()
+                        clearScannedSkuAction()
                     },
                     onAddProduct = {
                         val draft = if (onlineInfo != null) {
@@ -991,7 +1172,7 @@ fun InventoryDashboardScreen(
                         isAddProductOpen = true
                     },
                     onAutoImport = { online ->
-                        viewModel.importOnlineProduct(online)
+                        importOnlineAction(online)
                         scannedNotFoundSku = null
                         activeTab = 0 // Stay on Home tab
                         scope.launch {
@@ -1040,36 +1221,57 @@ fun InventoryDashboardScreen(
                         val itemsToSell = posCart.mapNotNull { (prodId, qty) ->
                             uiState.products.find { it.id == prodId }?.let { it to qty }
                         }
-                        viewModel.processPosSale(
-                            items = itemsToSell,
-                            paymentMethod = paymentMethod,
-                            customerName = customerName,
-                            customerPhone = customerPhone,
-                            dueDate = dueDate,
-                            note = note,
-                            subtotalUsd = subtotalUsd,
-                            discountType = discountType,
-                            discountValue = discountValue,
-                            discountAmountUsd = discountAmountUsd,
-                            taxRate = taxRate,
-                            taxAmountUsd = taxAmountUsd,
-                            splitDetails = splitDetails,
-                            onSuccess = { order ->
-                                posCart.clear()
-                                isPosCartMinimized = false
-                                isPosCheckoutOpen = false
-                                receiptOrderToShow = order
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        when (paymentMethod) {
-                                            PosPaymentMethod.COD -> "Recorded COD Tab for ${order.customerName} (Invoice #${order.invoiceNumber})"
-                                            PosPaymentMethod.SPLIT -> "Split sale completed: Invoice #${order.invoiceNumber}"
-                                            else -> "Sale completed: Invoice #${order.invoiceNumber}"
-                                        }
-                                    )
-                                }
+                        val onSaleSuccess: (com.example.inventoryapp.data.local.entity.SalesOrderEntity) -> Unit = { order ->
+                            posCart.clear()
+                            isPosCartMinimized = false
+                            isPosCheckoutOpen = false
+                            receiptOrderToShow = order
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    when (paymentMethod) {
+                                        PosPaymentMethod.COD -> "Recorded COD Tab for ${order.customerName} (Invoice #${order.invoiceNumber})"
+                                        PosPaymentMethod.SPLIT -> "Split sale completed: Invoice #${order.invoiceNumber}"
+                                        else -> "Sale completed: Invoice #${order.invoiceNumber}"
+                                    }
+                                )
                             }
-                        )
+                        }
+                        if (posViewModel != null) {
+                            posViewModel.processPosSale(
+                                items = itemsToSell,
+                                paymentMethod = paymentMethod,
+                                customerName = customerName,
+                                customerPhone = customerPhone,
+                                dueDate = dueDate,
+                                note = note,
+                                subtotalUsd = subtotalUsd,
+                                discountType = discountType,
+                                discountValue = discountValue,
+                                discountAmountUsd = discountAmountUsd,
+                                taxRate = taxRate,
+                                taxAmountUsd = taxAmountUsd,
+                                splitDetails = splitDetails,
+                                onError = { err -> scope.launch { snackbarHostState.showSnackbar(err) } },
+                                onSuccess = onSaleSuccess
+                            )
+                        } else {
+                            viewModel.processPosSale(
+                                items = itemsToSell,
+                                paymentMethod = paymentMethod,
+                                customerName = customerName,
+                                customerPhone = customerPhone,
+                                dueDate = dueDate,
+                                note = note,
+                                subtotalUsd = subtotalUsd,
+                                discountType = discountType,
+                                discountValue = discountValue,
+                                discountAmountUsd = discountAmountUsd,
+                                taxRate = taxRate,
+                                taxAmountUsd = taxAmountUsd,
+                                splitDetails = splitDetails,
+                                onSuccess = onSaleSuccess
+                            )
+                        }
                     }
                 )
             }
@@ -1101,34 +1303,54 @@ fun InventoryDashboardScreen(
                     isDarkTheme = isDarkTheme,
                     onDismiss = { isPosUnpaidTabsOpen = false },
                     onSettleOrder = { orderId, method ->
-                        viewModel.settleSalesOrder(orderId, method) {
+                        val onSettled: () -> Unit = {
                             scope.launch {
                                 snackbarHostState.showSnackbar("Customer tab settled and marked PAID!")
                             }
                         }
+                        if (posViewModel != null) posViewModel.settleUnpaidTab(orderId, method, onSettled)
+                        else viewModel.settleSalesOrder(orderId, method, onSettled)
                     },
                     onVoidOrder = { orderId, reason ->
-                        viewModel.voidSalesOrder(orderId, reason) {
+                        val onVoided: () -> Unit = {
                             scope.launch {
                                 snackbarHostState.showSnackbar("Sale voided and inventory automatically restocked!")
                             }
                         }
+                        if (posViewModel != null) posViewModel.voidSalesOrder(orderId, reason, onVoided)
+                        else viewModel.voidSalesOrder(orderId, reason, onVoided)
                     },
                     onProcessRefund = { orderId, returnedItems, issueType, conditionAnswer, reason, restockItems, refundMethod, proofImageUri, onUpdated ->
-                        viewModel.processPosRefund(
-                            orderId = orderId,
-                            returnedItems = returnedItems,
-                            issueType = issueType,
-                            conditionAnswer = conditionAnswer,
-                            reason = reason,
-                            restockItems = restockItems,
-                            refundMethod = refundMethod,
-                            proofImageUri = proofImageUri
-                        ) { updatedOrder ->
+                        val onRefunded: (com.example.inventoryapp.data.local.entity.SalesOrderEntity) -> Unit = { updatedOrder ->
                             onUpdated(updatedOrder)
                             scope.launch {
                                 snackbarHostState.showSnackbar("Refund & issue proof recorded for #${updatedOrder.invoiceNumber}")
                             }
+                        }
+                        if (posViewModel != null) {
+                            posViewModel.processPosRefund(
+                                orderId = orderId,
+                                returnedItems = returnedItems,
+                                issueType = issueType,
+                                conditionAnswer = conditionAnswer,
+                                reason = reason,
+                                restockItems = restockItems,
+                                refundMethod = refundMethod,
+                                proofImageUri = proofImageUri,
+                                onComplete = onRefunded
+                            )
+                        } else {
+                            viewModel.processPosRefund(
+                                orderId = orderId,
+                                returnedItems = returnedItems,
+                                issueType = issueType,
+                                conditionAnswer = conditionAnswer,
+                                reason = reason,
+                                restockItems = restockItems,
+                                refundMethod = refundMethod,
+                                proofImageUri = proofImageUri,
+                                onComplete = onRefunded
+                            )
                         }
                     },
                     onResumeParkedCart = { parkedCart ->
@@ -1142,7 +1364,8 @@ fun InventoryDashboardScreen(
                                     posCart[prodId] = (posCart[prodId] ?: 0) + qty
                                 }
                             }
-                            viewModel.deleteParkedCart(parkedCart.id)
+                            if (posViewModel != null) posViewModel.deleteParkedCart(parkedCart.id)
+                            else viewModel.deleteParkedCart(parkedCart.id)
                             isPosCartMinimized = false
                             scope.launch {
                                 snackbarHostState.showSnackbar("Resumed parked order '${parkedCart.label}'")
@@ -1152,11 +1375,13 @@ fun InventoryDashboardScreen(
                         }
                     },
                     onDeleteParkedCart = { cartId ->
-                        viewModel.deleteParkedCart(cartId) {
+                        val onDeleted: () -> Unit = {
                             scope.launch {
                                 snackbarHostState.showSnackbar("Parked order removed")
                             }
                         }
+                        if (posViewModel != null) posViewModel.deleteParkedCart(cartId, onDeleted)
+                        else viewModel.deleteParkedCart(cartId, onDeleted)
                     }
                 )
             }
@@ -1170,7 +1395,7 @@ fun InventoryDashboardScreen(
                     exchangeRate = uiState.exchangeRateUsdToKhr,
                     onDismiss = { isPosHoldCartOpen = false },
                     onConfirmHold = { label, note ->
-                        viewModel.parkCart(label, note, posCart, uiState.products) {
+                        val onParked: () -> Unit = {
                             posCart.clear()
                             isPosCartMinimized = false
                             isPosHoldCartOpen = false
@@ -1178,6 +1403,8 @@ fun InventoryDashboardScreen(
                                 snackbarHostState.showSnackbar("Cart held as '$label'")
                             }
                         }
+                        if (posViewModel != null) posViewModel.parkCart(label, note, posCart, uiState.products, onParked)
+                        else viewModel.parkCart(label, note, posCart, uiState.products, onParked)
                     }
                 )
             }
@@ -1194,7 +1421,7 @@ fun InventoryDashboardScreen(
                     isDarkTheme = isDarkTheme,
                     onDismiss = { isNotificationsOpen = false },
                     onRestock = { product, qty ->
-                        viewModel.adjustStock(product, qty, "STOCK_IN", "Restocked from alert notification")
+                        adjustStockAction(product, qty, "STOCK_IN", "Restocked from alert notification")
                         scope.launch {
                             snackbarHostState.showSnackbar("Restocked +$qty units for '${product.name}'")
                         }
@@ -1206,7 +1433,7 @@ fun InventoryDashboardScreen(
                     onOpenOrder = { order ->
                         isNotificationsOpen = false
                         scope.launch {
-                            viewingOrderWithItems = viewModel.getOrderWithItems(order.id)
+                            viewingOrderWithItems = loadOrderWithItemsAction(order.id)
                         }
                     },
                     onOpenPartnerRequests = {
@@ -1220,7 +1447,8 @@ fun InventoryDashboardScreen(
                     onViewAllCatalog = {
                         isNotificationsOpen = false
                         activeTab = 1
-                        viewModel.onCategorySelected("Low Stock")
+                        if (inventoryCatalogViewModel != null) inventoryCatalogViewModel.onCategorySelected("Low Stock")
+                        else viewModel.onCategorySelected("Low Stock")
                     }
                 )
             }
@@ -1238,7 +1466,7 @@ fun InventoryDashboardScreen(
                         viewingProductDetails = product
                     },
                     onRestockProduct = { product, delta ->
-                        viewModel.adjustStock(product, delta, "STOCK_IN", "Restock from Available Stock Sheet")
+                        adjustStockAction(product, delta, "STOCK_IN", "Restock from Available Stock Sheet")
                         scope.launch {
                             snackbarHostState.showSnackbar("Restocked +$delta ${product.unit} for '${product.name}'")
                         }
@@ -1257,7 +1485,7 @@ fun InventoryDashboardScreen(
                         viewingProductDetails = product
                     },
                     onRestockProduct = { product, delta ->
-                        viewModel.adjustStock(product, delta, "STOCK_IN", "Restock from Low Stock Alerts")
+                        adjustStockAction(product, delta, "STOCK_IN", "Restock from Low Stock Alerts")
                         scope.launch {
                             snackbarHostState.showSnackbar("Restocked +$delta ${product.unit} for '${product.name}'")
                         }
@@ -1275,7 +1503,7 @@ fun InventoryDashboardScreen(
                     products = uiState.products,
                     onDismiss = { isUpcomingSheetOpen = false },
                     onRestockProduct = { product, delta ->
-                        viewModel.adjustStock(product, delta, "STOCK_IN", "Restock from Upcoming Alerts")
+                        adjustStockAction(product, delta, "STOCK_IN", "Restock from Upcoming Alerts")
                         scope.launch {
                             snackbarHostState.showSnackbar("Restocked +$delta ${product.unit} for '${product.name}'")
                         }
@@ -1324,16 +1552,17 @@ fun InventoryDashboardScreen(
                     onDismiss = { viewingProductDetails = null },
                     onQuantityAdjust = { delta, note ->
                         val type = if (delta > 0) "STOCK_IN" else "STOCK_OUT"
-                        viewModel.adjustStock(liveProduct, delta, type, note)
+                        adjustStockAction(liveProduct, delta, type, note)
                     },
                     onProductUpdated = { updatedProduct ->
-                        viewModel.updateProduct(updatedProduct)
+                        if (inventoryCatalogViewModel != null) inventoryCatalogViewModel.updateProduct(updatedProduct)
+                        else viewModel.updateProduct(updatedProduct)
                         scope.launch {
                             snackbarHostState.showSnackbar("Updated '${updatedProduct.name}' details")
                         }
                     },
                     onDeleteProduct = {
-                        viewModel.deleteProduct(liveProduct)
+                        deleteProductAction(liveProduct)
                         viewingProductDetails = null
                         scope.launch {
                             snackbarHostState.showSnackbar("Deleted '${liveProduct.name}'")
@@ -1352,7 +1581,8 @@ fun InventoryDashboardScreen(
                     isDarkTheme = isDarkTheme,
                     onDismiss = { viewingOrderWithItems = null },
                     onAcceptOrder = { orderId ->
-                        viewModel.confirmOrder(orderId)
+                        if (ordersViewModel != null) ordersViewModel.confirmOrder(orderId)
+                        else viewModel.confirmOrder(orderId)
                         scope.launch {
                             snackbarHostState.showSnackbar("Order accepted & confirmed with supplier!")
                         }
@@ -1360,7 +1590,7 @@ fun InventoryDashboardScreen(
                     },
                     onReceiveOrder = { orderId ->
                         val isCodOrder = currentOrderWithItems.order.paymentMethod == com.example.inventoryapp.data.local.entity.SupplierPaymentMethod.COD
-                        viewModel.receiveOrder(orderId, markPaymentPaidOnReceive = isCodOrder) { success ->
+                        receiveOrderAction(orderId, isCodOrder) { success ->
                             if (success) {
                                 scope.launch {
                                     val msg = if (isCodOrder) {
@@ -1375,12 +1605,17 @@ fun InventoryDashboardScreen(
                         viewingOrderWithItems = null
                     },
                     onPaySupplier = { orderId, method ->
-                        viewModel.paySupplierOrder(orderId, method) { success ->
+                        val onPaid: (Boolean) -> Unit = { success ->
                             if (success) {
                                 scope.launch {
                                     snackbarHostState.showSnackbar("Supplier payment recorded via ${method.label}")
                                 }
                             }
+                        }
+                        if (ordersViewModel != null) {
+                            ordersViewModel.paySupplierOrder(orderId, method) { onPaid(it.isSuccess) }
+                        } else {
+                            viewModel.paySupplierOrder(orderId, method, onPaid)
                         }
                         viewingOrderWithItems = null
                     },
@@ -1440,21 +1675,42 @@ fun InventoryDashboardScreen(
                         selectedProductForPo = null
                     },
                     onSubmit = { sup, title, pic, items, note, estArrival, paymentMethod ->
-                        viewModel.createPurchaseOrder(
-                            supplier = sup,
-                            title = title,
-                            picSender = pic,
-                            items = items,
-                            ownerNote = note,
-                            estArrival = estArrival,
-                            paymentMethod = paymentMethod,
-                            middlemanId = localUser.id
-                        ) { created ->
+                                                val buyerName = effectiveUser.fullName.ifBlank { localUser.fullName }.ifBlank { userName }
+                        val resolvedPic = pic.trim().takeIf {
+                            it.isNotBlank() && !it.equals(sup.name, ignoreCase = true) && !it.equals(sup.contactName, ignoreCase = true)
+                        } ?: buyerName
+                        val onCreated: (PurchaseOrderEntity?) -> Unit = { created ->
                             showNewPoDialog = false
                             selectedProductForPo = null
                             scope.launch {
                                 snackbarHostState.showSnackbar("Purchase Order ${created?.orderNumber ?: ""} (${paymentMethod.label}) created!")
                             }
+                        }
+                        if (ordersViewModel != null) {
+                            ordersViewModel.createOrder(
+                                supplier = sup,
+                                title = title,
+                                picSender = resolvedPic,
+                                items = items,
+                                ownerNote = note,
+                                estArrival = estArrival,
+                                paymentMethod = paymentMethod,
+                                middlemanId = localUser.id
+                            ) { res ->
+                                onCreated(res.getOrNull())
+                            }
+                        } else {
+                            viewModel.createPurchaseOrder(
+                                supplier = sup,
+                                title = title,
+                                picSender = resolvedPic,
+                                items = items,
+                                ownerNote = note,
+                                estArrival = estArrival,
+                                paymentMethod = paymentMethod,
+                                middlemanId = localUser.id,
+                                onComplete = onCreated
+                            )
                         }
                     }
                 )
@@ -1467,7 +1723,8 @@ fun InventoryDashboardScreen(
                     isDarkTheme = isDarkTheme,
                     onDismiss = { showAddSupplierDialog = false },
                     onConfirm = { newSupplier ->
-                        viewModel.saveSupplier(newSupplier)
+                        if (partnerViewModel != null) partnerViewModel.saveSupplier(newSupplier)
+                        else viewModel.saveSupplier(newSupplier)
                         showAddSupplierDialog = false
                         scope.launch {
                             snackbarHostState.showSnackbar("Supplier '${newSupplier.name}' added successfully!")
@@ -1516,16 +1773,24 @@ fun InventoryDashboardScreen(
                 ConnectPartnerBottomSheet(
                     currentUser = effectiveUser,
                     partnerUiState = partnerUiState,
-                    onSearch = { query -> viewModel.searchPartner(query, effectiveUser) },
-                    onClearSearch = { viewModel.clearPartnerSearch() },
+                    onSearch = { query ->
+                        if (partnerViewModel != null) partnerViewModel.searchPartner(query, effectiveUser)
+                        else viewModel.searchPartner(query, effectiveUser)
+                    },
+                    onClearSearch = {
+                        if (partnerViewModel != null) partnerViewModel.clearPartnerSearch()
+                        else viewModel.clearPartnerSearch()
+                    },
                     onSendRequest = { target, note ->
-                        viewModel.sendConnectionRequest(effectiveUser, target, note) { success ->
+                        val onSent: (Boolean) -> Unit = { success ->
                             if (success) {
                                 scope.launch {
                                     snackbarHostState.showSnackbar("Connection request sent to ${target.fullName}!")
                                 }
                             }
                         }
+                        if (partnerViewModel != null) partnerViewModel.sendConnectionRequest(effectiveUser, target, note, onSent)
+                        else viewModel.sendConnectionRequest(effectiveUser, target, note, onSent)
                     },
                     onOpenRequests = {
                         isConnectPartnerOpen = false
@@ -1545,32 +1810,40 @@ fun InventoryDashboardScreen(
                     sentRequests = sentPartnerRequests,
                     activeConnections = activePartnerConnections,
                     onAccept = { connectionId ->
-                        viewModel.acceptConnection(connectionId) {
+                        val onDone: () -> Unit = {
                             scope.launch {
                                 snackbarHostState.showSnackbar("Connected! Supplier added to your ordering directory.")
                             }
                         }
+                        if (partnerViewModel != null) partnerViewModel.acceptConnection(connectionId) { onDone() }
+                        else viewModel.acceptConnection(connectionId) { onDone() }
                     },
                     onDecline = { connectionId ->
-                        viewModel.declineConnection(connectionId) {
+                        val onDone: () -> Unit = {
                             scope.launch {
                                 snackbarHostState.showSnackbar("Connection request declined")
                             }
                         }
+                        if (partnerViewModel != null) partnerViewModel.declineConnection(connectionId) { onDone() }
+                        else viewModel.declineConnection(connectionId) { onDone() }
                     },
                     onCancelSent = { connectionId ->
-                        viewModel.cancelConnectionRequest(connectionId) {
+                        val onDone: () -> Unit = {
                             scope.launch {
                                 snackbarHostState.showSnackbar("Request cancelled")
                             }
                         }
+                        if (partnerViewModel != null) partnerViewModel.cancelConnectionRequest(connectionId) { onDone() }
+                        else viewModel.cancelConnectionRequest(connectionId) { onDone() }
                     },
                     onDisconnect = { connectionId ->
-                        viewModel.disconnectPartner(connectionId) {
+                        val onDone: () -> Unit = {
                             scope.launch {
                                 snackbarHostState.showSnackbar("Partner disconnected (order records kept)")
                             }
                         }
+                        if (partnerViewModel != null) partnerViewModel.disconnectPartner(connectionId) { onDone() }
+                        else viewModel.disconnectPartner(connectionId) { onDone() }
                     },
                     onOpenAddPartner = {
                         isPartnerRequestsOpen = false
@@ -1659,7 +1932,7 @@ fun InventoryDashboardScreen(
                             Button(
                                 onClick = {
                                     pendingDeleteProduct = null
-                                    viewModel.deleteProduct(productToDelete)
+                                    deleteProductAction(productToDelete)
                                     scope.launch {
                                         snackbarHostState.showSnackbar("Deleted '${productToDelete.name}'")
                                     }
@@ -1904,7 +2177,7 @@ private fun InventoryItemsCatalogTab(
                     decorationBox = { innerTextField ->
                         if (uiState.searchQuery.isEmpty()) {
                             Text(
-                                text = "Search ${uiState.products.size} products, SKU...",
+                                text = "Search ${uiState.products.size} ${if (uiState.products.size == 1) "product" else "products"}, SKU...",
                                 color = textSecondary,
                                 fontSize = 14.sp
                             )
@@ -2119,28 +2392,66 @@ private fun InventoryItemsCatalogTab(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // 3. Category Filter Capsules Row (Matte Black for active, White with hairline border for inactive)
+        // 3. Category Filter Dropdown Pill (matches Supplier Items)
+        var isCategoryFilterExpanded by remember { mutableStateOf(false) }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            categoryList.forEach { cat ->
-                val isSelected = uiState.selectedCategory == cat
+            Box {
                 Surface(
-                    onClick = { onCategorySelected(cat) },
-                    shape = CircleShape,
-                    color = if (isSelected) M3PrimaryPurple else cardBg,
-                    border = if (isSelected) null else BorderStroke(1.dp, cardBorder)
+                    onClick = { isCategoryFilterExpanded = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, cardBorder)
                 ) {
-                    Text(
-                        text = cat,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isSelected) Color.White else textPrimary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Category,
+                            contentDescription = null,
+                            tint = textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (uiState.selectedCategory == "All") "Category: All" else uiState.selectedCategory,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (uiState.selectedCategory == "All") textPrimary else M3PrimaryPurple
+                        )
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = isCategoryFilterExpanded,
+                    onDismissRequest = { isCategoryFilterExpanded = false }
+                ) {
+                    categoryList.forEach { cat ->
+                        val isSelected = uiState.selectedCategory == cat
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = cat,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSelected) M3PrimaryPurple else textPrimary
+                                )
+                            },
+                            onClick = {
+                                onCategorySelected(cat)
+                                isCategoryFilterExpanded = false
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -2478,7 +2789,7 @@ private fun HeroInventorySummaryCard(
 
                 // Footer: 484 items · 8 categories
                 Text(
-                    text = "${uiState.totalItemsCount} items  ·  $catCount categories",
+                    text = "${uiState.totalItemsCount} ${if (uiState.totalItemsCount == 1) "item" else "items"}  ·  $catCount ${if (catCount == 1) "category" else "categories"}",
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
@@ -2538,7 +2849,7 @@ private fun OperationalCardsGrid(
             OverviewStripCard(
                 label = "Available",
                 labelColor = if (isDarkTheme) Color(0xFF2DD4BF) else Color(0xFF0F766E),
-                value = "${uiState.totalItemsCount} Items",
+                value = "${uiState.totalItemsCount} ${if (uiState.totalItemsCount == 1) "Item" else "Items"}",
                 isDarkTheme = isDarkTheme,
                 onClick = onNavigateToQtyChanges
             )
@@ -2547,7 +2858,7 @@ private fun OperationalCardsGrid(
             OverviewStripCard(
                 label = "Pending",
                 labelColor = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706),
-                value = "${uiState.orders.count { it.status == PurchaseOrderStatus.PENDING }} Orders",
+                value = "${uiState.orders.count { it.status == PurchaseOrderStatus.PENDING }} ${if (uiState.orders.count { it.status == PurchaseOrderStatus.PENDING } == 1) "Order" else "Orders"}",
                 isDarkTheme = isDarkTheme,
                 onClick = onNavigateToUpcoming
             )
@@ -2556,7 +2867,7 @@ private fun OperationalCardsGrid(
             OverviewStripCard(
                 label = "Transfers",
                 labelColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
-                value = "${uiState.transactions.size} Order",
+                value = "${uiState.transactions.size} ${if (uiState.transactions.size == 1) "Order" else "Orders"}",
                 isDarkTheme = isDarkTheme,
                 onClick = onNavigateToMoveSummary
             )
@@ -2565,7 +2876,7 @@ private fun OperationalCardsGrid(
             OverviewStripCard(
                 label = "Low Stock",
                 labelColor = if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg,
-                value = "${uiState.lowStockCount} Items",
+                value = "${uiState.lowStockCount} ${if (uiState.lowStockCount == 1) "Item" else "Items"}",
                 isDarkTheme = isDarkTheme,
                 onClick = onNavigateToLowStock
             )
@@ -4483,20 +4794,17 @@ private fun InventorySettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp)
     ) {
-        Text(
-            text = "Settings & Database",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
-        )
         Text(
             text = "Manage your local inventory storage and system preferences",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         // Currency & Exchange Rate Setting Card
         Card(

@@ -605,9 +605,17 @@ private fun CompactSupplierCard(
                         color = AppPrimary,
                         modifier = Modifier.size(38.dp)
                     ) {
+                        val supplierInitials = remember(supplier.name) {
+                            val parts = supplier.name.trim().split(SUPPLIER_MGMT_WHITESPACE_REGEX).filter { it.isNotEmpty() }
+                            if (parts.size >= 2) {
+                                "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
+                            } else {
+                                supplier.name.trim().take(2).uppercase().ifBlank { "SP" }
+                            }
+                        }
                         Box(contentAlignment = Alignment.Center) {
                             Text(
-                                text = supplier.name.take(2).uppercase(),
+                                text = supplierInitials,
                                 color = Color.White,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -627,12 +635,16 @@ private fun CompactSupplierCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(2.dp))
+                        val cleanContact = supplier.contactName.replace(" (Supplier)", "").trim()
+                        val subtitleParts = listOfNotNull(
+                            cleanContact.takeIf { it.isNotBlank() && !it.equals(supplier.name.trim(), ignoreCase = true) },
+                            supplier.address.trim().ifBlank { null },
+                            supplier.phone.trim().ifBlank { supplier.email.trim().ifBlank { null } }
+                        )
                         Text(
-                            text = listOfNotNull(
-                                supplier.contactName.ifBlank { null },
-                                supplier.address.ifBlank { null },
-                                supplier.id.take(8).uppercase().ifBlank { null }
-                            ).joinToString(" · "),
+                            text = subtitleParts.joinToString(" · ").ifBlank {
+                                if (supplier.isActive) "Active Partner" else "Inactive Partner"
+                            },
                             fontSize = 11.5.sp,
                             color = textSecondary,
                             maxLines = 1,
@@ -779,6 +791,8 @@ private fun CompactSupplierCard(
         }
     }
 }
+
+private val SUPPLIER_MGMT_WHITESPACE_REGEX = Regex("\\s+")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

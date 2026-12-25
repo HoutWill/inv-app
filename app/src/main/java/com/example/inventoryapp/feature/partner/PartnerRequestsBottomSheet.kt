@@ -34,6 +34,21 @@ import com.example.inventoryapp.data.local.entity.PartnerConnectionWithUser
 import com.example.inventoryapp.data.local.entity.UserEntity
 import com.example.inventoryapp.core.theme.*
 
+private val PARTNER_REQ_WHITESPACE_REGEX = Regex("\\s+")
+
+private fun formatPartnerReqInitials(name: String): String {
+    val words = name.trim().split(PARTNER_REQ_WHITESPACE_REGEX).filter { it.isNotBlank() }
+    return when {
+        words.isEmpty() -> "?"
+        words.size == 1 -> words[0].take(2).uppercase()
+        else -> words.mapNotNull { part -> part.firstOrNull { it.isLetterOrDigit() }?.toString() }
+            .take(2)
+            .joinToString("")
+            .uppercase()
+            .ifEmpty { words[0].take(2).uppercase() }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PartnerRequestsBottomSheet(
@@ -585,7 +600,7 @@ private fun IncomingRequestCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = item.partnerUser.fullName.take(2).uppercase(),
+                            text = remember(item.partnerUser.fullName) { formatPartnerReqInitials(item.partnerUser.fullName) },
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             color = Color.White
@@ -774,7 +789,7 @@ private fun ConnectedPartnerCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = item.partnerUser.fullName.take(2).uppercase(),
+                        text = remember(item.partnerUser.fullName) { formatPartnerReqInitials(item.partnerUser.fullName) },
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
                         color = AppEmerald

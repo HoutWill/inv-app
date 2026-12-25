@@ -30,6 +30,21 @@ import com.example.inventoryapp.data.local.entity.UserRole
 import com.example.inventoryapp.feature.dashboard.PartnerConnectionUiState
 import com.example.inventoryapp.core.theme.*
 
+private val PARTNER_WHITESPACE_REGEX = Regex("\\s+")
+
+private fun formatPartnerInitials(name: String): String {
+    val words = name.trim().split(PARTNER_WHITESPACE_REGEX).filter { it.isNotBlank() }
+    return when {
+        words.isEmpty() -> "?"
+        words.size == 1 -> words[0].take(2).uppercase()
+        else -> words.mapNotNull { part -> part.firstOrNull { it.isLetterOrDigit() }?.toString() }
+            .take(2)
+            .joinToString("")
+            .uppercase()
+            .ifEmpty { words[0].take(2).uppercase() }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConnectPartnerBottomSheet(
@@ -322,7 +337,7 @@ fun ConnectPartnerBottomSheet(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = partner.fullName.take(2).uppercase(),
+                                        text = remember(partner.fullName) { formatPartnerInitials(partner.fullName) },
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 16.sp,
                                         color = Color.White

@@ -95,7 +95,8 @@ fun SupplierOrdersScreen(
     onLoadOrderDetails: suspend (String) -> OrderWithItems? = { null },
     onLogout: () -> Unit = {},
     onSwitchToMiddleman: (() -> Unit)? = null,
-    viewModel: InventoryViewModel? = null
+    viewModel: InventoryViewModel? = null,
+    supplierViewModel: SupplierViewModel? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -104,25 +105,124 @@ fun SupplierOrdersScreen(
         factory = InventoryViewModelFactory(context.applicationContext as android.app.Application)
     )
 
+    LaunchedEffect(user.id, supplierViewModel) {
+        supplierViewModel?.bindSupplier(user.id)
+    }
+
+    val supplierUiState = supplierViewModel?.uiState?.collectAsState()?.value
+    val activeSupplierState = supplierUiState?.takeIf { it.activeSupplierId == user.id }
+
     val partnerUiState by effectiveViewModel.partnerUiState.collectAsState()
-    val incomingRequestsFlow = remember(user.id) { effectiveViewModel.observeIncomingRequests(user.id) }
+    val useLegacySupplierFlows = supplierViewModel == null
+    val incomingRequestsFlow = remember(user.id, useLegacySupplierFlows) {
+        if (useLegacySupplierFlows) effectiveViewModel.observeIncomingRequests(user.id)
+        else kotlinx.coroutines.flow.flowOf(emptyList())
+    }
     val sentRequestsFlow = remember(user.id) { effectiveViewModel.observeSentRequests(user.id) }
-    val activeConnectionsFlow = remember(user.id) { effectiveViewModel.observeActiveConnections(user.id) }
-    val pendingPartnerCountFlow = remember(user.id) { effectiveViewModel.observePendingIncomingCount(user.id) }
-    val incomingPartnerRequests by incomingRequestsFlow.collectAsState(initial = emptyList())
+    val activeConnectionsFlow = remember(user.id, useLegacySupplierFlows) {
+        if (useLegacySupplierFlows) effectiveViewModel.observeActiveConnections(user.id)
+        else kotlinx.coroutines.flow.flowOf(emptyList())
+    }
+    val pendingPartnerCountFlow = remember(user.id, useLegacySupplierFlows) {
+        if (useLegacySupplierFlows) effectiveViewModel.observePendingIncomingCount(user.id)
+        else kotlinx.coroutines.flow.flowOf(0)
+    }
+    val supplierIssuesFlow = remember(user.id, useLegacySupplierFlows) {
+        if (useLegacySupplierFlows) effectiveViewModel.observeIssuesForSupplier(user.id)
+        else kotlinx.coroutines.flow.flowOf(emptyList())
+    }
+
+    val legacyIncomingPartnerRequests by incomingRequestsFlow.collectAsState(initial = emptyList())
     val sentPartnerRequests by sentRequestsFlow.collectAsState(initial = emptyList())
-    val activePartnerConnections by activeConnectionsFlow.collectAsState(initial = emptyList())
-    val pendingPartnerCount by pendingPartnerCountFlow.collectAsState(initial = 0)
-    val supplierIssuesFlow = remember(user.id) { effectiveViewModel.observeIssuesForSupplier(user.id) }
-    val supplierIssues by supplierIssuesFlow.collectAsState(initial = emptyList())
-    val openIssuesCount = remember(supplierIssues) {
+    val legacyActivePartnerConnections by activeConnectionsFlow.collectAsState(initial = emptyList())
+    val legacyPendingPartnerCount by pendingPartnerCountFlow.collectAsState(initial = 0)
+    val legacySupplierIssues by supplierIssuesFlow.collectAsState(initial = emptyList())
+
+    val resolvedOrders = activeSupplierState?.orders ?: orders
+    val scopedFallbackProducts = remember(products, user.id) {
+        products.filter { it.supplierId == user.id }
+    }
+    val resolvedProducts = activeSupplierState?.catalogProducts ?: scopedFallbackProducts
+    val supplierIssues = activeSupplierState?.issues ?: legacySupplierIssues
+    val incomingPartnerRequests = activeSupplierState?.incomingPartnerRequests ?: legacyIncomingPartnerRequests
+    val activePartnerConnections = activeSupplierState?.activeConnections ?: legacyActivePartnerConnections
+    val pendingPartnerCount = activeSupplierState?.pendingPartnerCount ?: legacyPendingPartnerCount
+    val legacyOpenIssuesCount = remember(supplierIssues) {
         supplierIssues.count {
             it.status == SupplierIssueStatus.OPEN ||
                 it.status == SupplierIssueStatus.ACKNOWLEDGED ||
                 it.status == SupplierIssueStatus.REPLACEMENT_SENT
         }
     }
+    val openIssuesCount = activeSupplierState?.openIssuesCount ?: legacyOpenIssuesCount
     val middlemanUsers by effectiveViewModel.middlemanUsers.collectAsState()
+
+    fun handleConfirmOrder(orderId: String, orderNumber: String, note: String? = null) {
+        if (supplierViewModel != null) {
+            supplierViewModel.confirmOrder(orderId, note) { res ->
+                if (res.isSuccess) {
+                    Toast.makeText(context, "Order $orderNumber Accepted!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, res.exceptionOrNull()?.message ?: "Failed to confirm order", Toast.LENGTH_LONG).show()
+                }
+            }
+        } else {
+            onConfirmOrder(orderId, note)
+            Toast.makeText(context, "Order $orderNumber Accepted!", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun handleRejectOrder(orderId: String, orderNumber: String, reason: String = "Rejected by supplier") {
+        if (supplierViewModel != null) {
+            supplierViewModel.rejectOrder(orderId, reason) { res ->
+                if (res.isSuccess) {
+                    Toast.makeText(context, "Order $orderNumber Rejected.", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, res.exceptionOrNull()?.message ?: "Failed to reject order", Toast.LENGTH_LONG).show()
+                }
+            }
+        } else {
+            onRejectOrder(orderId, reason)
+            Toast.makeText(context, "Order $orderNumber Rejected.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun handleDispatchOrder(
+        orderId: String,
+        orderNumber: String,
+        tracking: String?,
+        carrier: String?,
+        eta: String?,
+        weight: String?,
+        note: String?
+    ) {
+        if (supplierViewModel != null) {
+            supplierViewModel.dispatchOrder(orderId, tracking, carrier, eta, weight, note) { res ->
+                if (res.isSuccess) {
+                    Toast.makeText(context, "Dispatched $orderNumber via ${carrier.orEmpty().ifBlank { "carrier" }}!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, res.exceptionOrNull()?.message ?: "Failed to dispatch order", Toast.LENGTH_LONG).show()
+                }
+            }
+        } else {
+            onMarkDelivered(orderId, tracking, carrier, eta, weight, note)
+            Toast.makeText(context, "Dispatched $orderNumber via ${carrier.orEmpty().ifBlank { "carrier" }}!", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    suspend fun handleLoadOrderDetails(orderId: String): OrderWithItems? {
+        return if (supplierViewModel != null) supplierViewModel.loadOrderDetails(orderId)
+        else onLoadOrderDetails(orderId)
+    }
+
+    fun handleAdjustStock(prod: ProductEntity, delta: Int, note: String) {
+        if (supplierViewModel != null) {
+            supplierViewModel.adjustCatalogStock(prod, delta, note)
+        } else {
+            val type = if (delta > 0) "STOCK_IN" else "STOCK_OUT"
+            effectiveViewModel.adjustStock(prod, delta, type, note)
+        }
+    }
 
     var isConnectPartnerOpen by remember { mutableStateOf(false) }
     var isPartnerRequestsOpen by remember { mutableStateOf(false) }
@@ -160,33 +260,33 @@ fun SupplierOrdersScreen(
     var showQuickAddChoiceSheet by remember { mutableStateOf(false) }
 
     // Metrics calculations
-    val totalValue = remember(orders) { orders.sumOf { it.totalAmount } }
-    val inTransitCount = remember(orders) { orders.count { it.status == PurchaseOrderStatus.DELIVERED } }
-    val pendingCount = remember(orders) { orders.count { it.status == PurchaseOrderStatus.PENDING } }
-    val confirmedCount = remember(orders) { orders.count { it.status == PurchaseOrderStatus.CONFIRMED } }
-    val completedCount = remember(orders) { orders.count { it.status == PurchaseOrderStatus.RECEIVED } }
+    val totalValue = remember(resolvedOrders) { resolvedOrders.sumOf { it.totalAmount } }
+    val inTransitCount = remember(resolvedOrders) { resolvedOrders.count { it.status == PurchaseOrderStatus.DELIVERED } }
+    val pendingCount = remember(resolvedOrders) { resolvedOrders.count { it.status == PurchaseOrderStatus.PENDING } }
+    val confirmedCount = remember(resolvedOrders) { resolvedOrders.count { it.status == PurchaseOrderStatus.CONFIRMED } }
+    val completedCount = remember(resolvedOrders) { resolvedOrders.count { it.status == PurchaseOrderStatus.RECEIVED } }
 
     var selectedMiddlemanFilter by remember { mutableStateOf<String?>(null) }
     var showMiddlemenDropdown by remember { mutableStateOf(false) }
     var showSortDropdown by remember { mutableStateOf(false) }
 
-    val middlemanDirectory = remember(middlemanUsers, activePartnerConnections, orders, supplierIssues) {
+    val middlemanDirectory = remember(middlemanUsers, activePartnerConnections, resolvedOrders, supplierIssues) {
         buildMiddlemanDirectory(
             middlemanUsers = middlemanUsers,
             activeConnections = activePartnerConnections,
-            orders = orders,
+            orders = resolvedOrders,
             issues = supplierIssues
         )
     }
 
-    val availableMiddlemen = remember(orders, middlemanDirectory) {
+    val availableMiddlemen = remember(resolvedOrders, middlemanDirectory) {
         val list = mutableListOf<String>()
         middlemanDirectory.forEach {
             if (it.displayName.isNotBlank() && !list.contains(it.displayName)) {
                 list.add(it.displayName)
             }
         }
-        orders.forEach {
+        resolvedOrders.forEach {
             val pic = it.picSender.trim()
             if (pic.isNotBlank() && !list.contains(pic)) {
                 list.add(pic)
@@ -197,9 +297,9 @@ fun SupplierOrdersScreen(
 
     var showStatusDropdown by remember { mutableStateOf(false) }
 
-    val filterTabsList = remember(orders.size, pendingCount, confirmedCount, inTransitCount, completedCount) {
+    val filterTabsList = remember(resolvedOrders.size, pendingCount, confirmedCount, inTransitCount, completedCount) {
         listOf(
-            "All (${orders.size})",
+            "All (${resolvedOrders.size})",
             "Pending ($pendingCount)",
             "Confirmed ($confirmedCount)",
             "Transit ($inTransitCount)",
@@ -207,13 +307,13 @@ fun SupplierOrdersScreen(
         )
     }
 
-    val filteredOrders = remember(orders, selectedFilterIndex, isSortAscending, searchQuery, selectedMiddlemanFilter) {
+    val filteredOrders = remember(resolvedOrders, selectedFilterIndex, isSortAscending, searchQuery, selectedMiddlemanFilter) {
         val list = when (selectedFilterIndex) {
-            1 -> orders.filter { it.status == PurchaseOrderStatus.PENDING }
-            2 -> orders.filter { it.status == PurchaseOrderStatus.CONFIRMED }
-            3 -> orders.filter { it.status == PurchaseOrderStatus.DELIVERED }
-            4 -> orders.filter { it.status == PurchaseOrderStatus.RECEIVED }
-            else -> orders
+            1 -> resolvedOrders.filter { it.status == PurchaseOrderStatus.PENDING }
+            2 -> resolvedOrders.filter { it.status == PurchaseOrderStatus.CONFIRMED }
+            3 -> resolvedOrders.filter { it.status == PurchaseOrderStatus.DELIVERED }
+            4 -> resolvedOrders.filter { it.status == PurchaseOrderStatus.RECEIVED }
+            else -> resolvedOrders
         }.filter {
             if (searchQuery.isBlank()) true
             else it.orderNumber.contains(searchQuery, ignoreCase = true) || it.title.contains(searchQuery, ignoreCase = true)
@@ -241,15 +341,15 @@ fun SupplierOrdersScreen(
         }
     }
 
-    val filteredCatalogProducts = remember(products, searchQuery, isSortAscending) {
-        val list = if (searchQuery.isBlank()) products
-        else products.filter {
+    val filteredCatalogProducts = remember(resolvedProducts, searchQuery, isSortAscending) {
+        val list = if (searchQuery.isBlank()) resolvedProducts
+        else resolvedProducts.filter {
             it.name.contains(searchQuery, ignoreCase = true) || it.sku.contains(searchQuery, ignoreCase = true)
         }
         if (isSortAscending) list.sortedBy { it.costPrice } else list.sortedByDescending { it.updatedAt }
     }
 
-    val existingSkus = remember(products) { products.map { it.sku }.toSet() }
+    val existingSkus = remember(resolvedProducts) { resolvedProducts.map { it.sku }.toSet() }
 
     val initials = remember(user.fullName) {
         val parts = user.fullName.trim().split(SUPPLIER_WHITESPACE_REGEX).filter { it.isNotEmpty() }
@@ -269,19 +369,19 @@ fun SupplierOrdersScreen(
                     SupplierScannerTarget.GENERAL_SCAN -> {
                         scannerTarget = SupplierScannerTarget.NONE
                         // Check if matches order number or tracking
-                        val matchedOrder = orders.find {
+                        val matchedOrder = resolvedOrders.find {
                             it.orderNumber.contains(clean, ignoreCase = true) ||
                             (it.trackingNumber.isNotBlank() && it.trackingNumber.contains(clean, ignoreCase = true))
                         }
                         if (matchedOrder != null) {
                             orderToViewDetails = matchedOrder
                             scope.launch {
-                                detailedOrderWithItems = onLoadOrderDetails(matchedOrder.id)
+                                detailedOrderWithItems = handleLoadOrderDetails(matchedOrder.id)
                             }
                             Toast.makeText(context, "Matched Order: ${matchedOrder.orderNumber}", Toast.LENGTH_SHORT).show()
                         } else {
                             // Check if matches catalog product
-                            val matchedProd = products.find { it.sku.contains(clean, ignoreCase = true) }
+                            val matchedProd = resolvedProducts.find { it.sku.contains(clean, ignoreCase = true) }
                             if (matchedProd != null) {
                                 catalogItemToEdit = matchedProd
                                 Toast.makeText(context, "Matched Catalog Item: ${matchedProd.name}", Toast.LENGTH_SHORT).show()
@@ -339,8 +439,8 @@ fun SupplierOrdersScreen(
                     activeViewTab = tab
                     scope.launch { drawerState.close() }
                 },
-                ordersCount = orders.size,
-                catalogCount = products.size,
+                ordersCount = resolvedOrders.size,
+                catalogCount = resolvedProducts.size,
                 shipmentsCount = inTransitCount,
                 middlemenCount = middlemanDirectory.size,
                 openIssuesCount = openIssuesCount,
@@ -397,8 +497,8 @@ fun SupplierOrdersScreen(
                     userName = user.fullName.replace(" (Supplier)", ""),
                     initials = initials,
                     activeViewTab = activeViewTab,
-                    ordersCount = orders.size,
-                    catalogCount = products.size,
+                    ordersCount = resolvedOrders.size,
+                    catalogCount = resolvedProducts.size,
                     shipmentsCount = inTransitCount,
                     pendingNotificationCount = pendingCount + openIssuesCount,
                     isDarkTheme = isDarkTheme,
@@ -465,7 +565,7 @@ fun SupplierOrdersScreen(
                                             )
                                             Spacer(Modifier.height(6.dp))
                                             Text(
-                                                text = "$pendingCount pending  ·  $inTransitCount transit  ·  ${middlemanDirectory.size} buyers",
+                                                text = "$pendingCount pending  ·  $inTransitCount transit  ·  ${middlemanDirectory.size} ${if (middlemanDirectory.size == 1) "buyer" else "buyers"}",
                                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Medium,
@@ -746,12 +846,10 @@ fun SupplierOrdersScreen(
                                         order = order,
                                         isDarkTheme = isDarkTheme,
                                         onAccept = {
-                                            onConfirmOrder(order.id, null)
-                                            Toast.makeText(context, "Order ${order.orderNumber} Accepted!", Toast.LENGTH_SHORT).show()
+                                            handleConfirmOrder(order.id, order.orderNumber, null)
                                         },
                                         onReject = {
-                                            onRejectOrder(order.id, "Rejected by supplier")
-                                            Toast.makeText(context, "Order ${order.orderNumber} Rejected.", Toast.LENGTH_SHORT).show()
+                                            handleRejectOrder(order.id, order.orderNumber, "Rejected by supplier")
                                         },
                                         onSend = {
                                             orderToDispatch = order
@@ -761,7 +859,7 @@ fun SupplierOrdersScreen(
                                         onView = {
                                             orderToViewDetails = order
                                             scope.launch {
-                                                detailedOrderWithItems = onLoadOrderDetails(order.id)
+                                                detailedOrderWithItems = handleLoadOrderDetails(order.id)
                                             }
                                         }
                                     )
@@ -772,7 +870,7 @@ fun SupplierOrdersScreen(
                     1 -> {
                         // TAB 1: Dedicated Wholesale Catalog Tab
                         SupplierCatalogTab(
-                            products = products,
+                            products = resolvedProducts,
                             isDarkTheme = isDarkTheme,
                             isSortAscending = isSortAscending,
                             onToggleSort = { isSortAscending = !isSortAscending },
@@ -788,8 +886,7 @@ fun SupplierOrdersScreen(
                             onQuantityChange = { prod, delta ->
                                 val actualDelta = if (prod.quantity + delta < 0) -prod.quantity else delta
                                 if (actualDelta != 0) {
-                                    val type = if (actualDelta > 0) "STOCK_IN" else "STOCK_OUT"
-                                    effectiveViewModel.adjustStock(prod, actualDelta, type, "Supplier catalog adjustment")
+                                    handleAdjustStock(prod, actualDelta, "Supplier catalog adjustment")
                                 }
                             },
                             onScanClicked = {
@@ -800,8 +897,8 @@ fun SupplierOrdersScreen(
                     2 -> {
                         // TAB 2: Vendor Analytics & Performance Screen (Stats)
                         SupplierAnalyticsScreen(
-                            orders = orders,
-                            products = products,
+                            orders = resolvedOrders,
+                            products = resolvedProducts,
                             isDarkTheme = isDarkTheme
                         )
                     }
@@ -818,25 +915,43 @@ fun SupplierOrdersScreen(
                         // TAB 4: Middleman List / Directory
                         SupplierMiddlemenScreen(
                             middlemen = middlemanDirectory,
-                            orders = orders,
+                            orders = resolvedOrders,
                             issues = supplierIssues,
                             pendingPartnerRequestsCount = pendingPartnerCount,
                             incomingRequests = incomingPartnerRequests,
                             isDarkTheme = isDarkTheme,
                             onOpenConnectPartner = { isConnectPartnerOpen = true },
                             onAcceptRequest = { connId ->
-                                effectiveViewModel.acceptConnection(connId) {
-                                    Toast.makeText(context, "Partner request accepted", Toast.LENGTH_SHORT).show()
+                                if (supplierViewModel != null) {
+                                    supplierViewModel.acceptPartnerRequest(connId) {
+                                        Toast.makeText(context, "Partner request accepted", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    effectiveViewModel.acceptConnection(connId) {
+                                        Toast.makeText(context, "Partner request accepted", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             },
                             onDeclineRequest = { connId ->
-                                effectiveViewModel.declineConnection(connId) {
-                                    Toast.makeText(context, "Partner request declined", Toast.LENGTH_SHORT).show()
+                                if (supplierViewModel != null) {
+                                    supplierViewModel.declinePartnerRequest(connId) {
+                                        Toast.makeText(context, "Partner request declined", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    effectiveViewModel.declineConnection(connId) {
+                                        Toast.makeText(context, "Partner request declined", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             },
                             onDisconnectPartner = { connId ->
-                                effectiveViewModel.disconnectPartner(connId) {
-                                    Toast.makeText(context, "Partner disconnected", Toast.LENGTH_SHORT).show()
+                                if (supplierViewModel != null) {
+                                    supplierViewModel.disconnectPartner(connId) {
+                                        Toast.makeText(context, "Partner disconnected", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    effectiveViewModel.disconnectPartner(connId) {
+                                        Toast.makeText(context, "Partner disconnected", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             },
                             onViewOrdersForMiddleman = { mmName ->
@@ -857,7 +972,11 @@ fun SupplierOrdersScreen(
                             initialMiddlemanFilter = issueMiddlemanFilter,
                             isDarkTheme = isDarkTheme,
                             onUpdateIssueStatus = { issueId, newStatus, response ->
-                                effectiveViewModel.updateSupplierIssueStatus(issueId, newStatus, response)
+                                if (supplierViewModel != null) {
+                                    supplierViewModel.updateIssueStatus(issueId, newStatus, response)
+                                } else {
+                                    effectiveViewModel.updateSupplierIssueStatus(issueId, newStatus, response)
+                                }
                             },
                             onFilterOrdersByMiddleman = { mmName ->
                                 selectedMiddlemanFilter = mmName
@@ -865,7 +984,7 @@ fun SupplierOrdersScreen(
                                 activeViewTab = 0
                             },
                             onViewOrderByNumber = { poNumber ->
-                                val match = orders.find { it.orderNumber.equals(poNumber, ignoreCase = true) }
+                                val match = resolvedOrders.find { it.orderNumber.equals(poNumber, ignoreCase = true) }
                                 if (match != null) {
                                     orderToViewDetails = match
                                 } else {
@@ -880,12 +999,11 @@ fun SupplierOrdersScreen(
                         // TAB 6: Supplier Outbound Freight & Order Tracking
                         androidx.activity.compose.BackHandler { activeViewTab = 0 }
                         SupplierTrackingScreen(
-                            orders = orders,
+                            orders = resolvedOrders,
                             isDarkTheme = isDarkTheme,
                             onViewOrder = { order -> orderToViewDetails = order },
                             onConfirmOrder = { order ->
-                                onConfirmOrder(order.id, null)
-                                Toast.makeText(context, "Confirmed ${order.orderNumber}", Toast.LENGTH_SHORT).show()
+                                handleConfirmOrder(order.id, order.orderNumber, null)
                             },
                             onDispatchOrder = { order -> orderToDispatch = order }
                         )
@@ -946,7 +1064,7 @@ fun SupplierOrdersScreen(
     // Modal 1: Supplier Notifications Sheet
     if (showNotificationSheet) {
         SupplierNotificationsSheet(
-            orders = orders,
+            orders = resolvedOrders,
             issues = supplierIssues,
             isDarkTheme = isDarkTheme,
             onOpenIssues = {
@@ -956,7 +1074,7 @@ fun SupplierOrdersScreen(
             onOpenOrder = { order ->
                 orderToViewDetails = order
                 scope.launch {
-                    detailedOrderWithItems = onLoadOrderDetails(order.id)
+                    detailedOrderWithItems = handleLoadOrderDetails(order.id)
                 }
             },
             onDismiss = { showNotificationSheet = false }
@@ -1017,13 +1135,25 @@ fun SupplierOrdersScreen(
             sentRequests = sentPartnerRequests,
             activeConnections = activePartnerConnections,
             onAccept = { connectionId ->
-                effectiveViewModel.acceptConnection(connectionId) {
-                    Toast.makeText(context, "Connected with Middle Man!", Toast.LENGTH_SHORT).show()
+                if (supplierViewModel != null) {
+                    supplierViewModel.acceptPartnerRequest(connectionId) {
+                        Toast.makeText(context, "Connected with Middleman!", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    effectiveViewModel.acceptConnection(connectionId) {
+                        Toast.makeText(context, "Connected with Middleman!", Toast.LENGTH_SHORT).show()
+                    }
                 }
             },
             onDecline = { connectionId ->
-                effectiveViewModel.declineConnection(connectionId) {
-                    Toast.makeText(context, "Request declined", Toast.LENGTH_SHORT).show()
+                if (supplierViewModel != null) {
+                    supplierViewModel.declinePartnerRequest(connectionId) {
+                        Toast.makeText(context, "Request declined", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    effectiveViewModel.declineConnection(connectionId) {
+                        Toast.makeText(context, "Request declined", Toast.LENGTH_SHORT).show()
+                    }
                 }
             },
             onCancelSent = { connectionId ->
@@ -1032,8 +1162,14 @@ fun SupplierOrdersScreen(
                 }
             },
             onDisconnect = { connectionId ->
-                effectiveViewModel.disconnectPartner(connectionId) {
-                    Toast.makeText(context, "Partner disconnected", Toast.LENGTH_SHORT).show()
+                if (supplierViewModel != null) {
+                    supplierViewModel.disconnectPartner(connectionId) {
+                        Toast.makeText(context, "Partner disconnected", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    effectiveViewModel.disconnectPartner(connectionId) {
+                        Toast.makeText(context, "Partner disconnected", Toast.LENGTH_SHORT).show()
+                    }
                 }
             },
             onOpenAddPartner = {
@@ -1066,12 +1202,10 @@ fun SupplierOrdersScreen(
                 orderToDispatch = order
             },
             onAccept = {
-                onConfirmOrder(order.id, null)
-                Toast.makeText(context, "Order ${order.orderNumber} Accepted!", Toast.LENGTH_SHORT).show()
+                handleConfirmOrder(order.id, order.orderNumber, null)
             },
             onReject = {
-                onRejectOrder(order.id, "Rejected by supplier")
-                Toast.makeText(context, "Order ${order.orderNumber} Rejected.", Toast.LENGTH_SHORT).show()
+                handleRejectOrder(order.id, order.orderNumber, "Rejected by supplier")
             },
             onRequestScanToPack = {
                 scannerTarget = SupplierScannerTarget.PACKING_CHECKLIST_SCAN
@@ -1108,10 +1242,9 @@ fun SupplierOrdersScreen(
                 scannerTarget = SupplierScannerTarget.DISPATCH_TRACKING_SCAN
             },
             onConfirmDispatch = { tracking, carrier, eta, weight, note ->
-                onMarkDelivered(order.id, tracking, carrier, eta, weight, note)
+                handleDispatchOrder(order.id, order.orderNumber, tracking, carrier, eta, weight, note)
                 orderToDispatch = null
                 scannedTrackingForDispatch = ""
-                Toast.makeText(context, "Dispatched ${order.orderNumber} via $carrier!", Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1151,9 +1284,19 @@ fun SupplierOrdersScreen(
             isDarkTheme = isDarkTheme,
             onDismiss = { productToDelete = null },
             onConfirmDelete = {
-                onDeleteProduct(prod)
+                if (supplierViewModel != null) {
+                    supplierViewModel.deleteCatalogProduct(prod) { ok ->
+                        if (ok) {
+                            Toast.makeText(context, "Removed ${prod.name}", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "Failed to remove ${prod.name}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                } else {
+                    onDeleteProduct(prod)
+                    Toast.makeText(context, "Removed ${prod.name}", Toast.LENGTH_SHORT).show()
+                }
                 productToDelete = null
-                Toast.makeText(context, "Removed ${prod.name}", Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1172,22 +1315,37 @@ fun SupplierOrdersScreen(
                 showAddCatalogItemDialog = false
                 scannerTarget = SupplierScannerTarget.CATALOG_SKU_SCAN
             },
-            onSave = { newProd ->
-                if (viewModel != null) {
-                    viewModel.addProduct(newProd) { success, err ->
-                        if (success) {
-                            showAddCatalogItemDialog = false
-                            scannedSkuForCatalog = ""
-                            Toast.makeText(context, "Added '${newProd.name}' to Wholesale Catalog!", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, err ?: "Failed to add product", Toast.LENGTH_LONG).show()
+            onSave = { rawProd ->
+                val newProd = if (rawProd.supplierId.isNullOrBlank()) rawProd.copy(supplierId = user.id) else rawProd
+                when {
+                    supplierViewModel != null -> {
+                        supplierViewModel.addCatalogProduct(newProd) { success, err ->
+                            if (success) {
+                                showAddCatalogItemDialog = false
+                                scannedSkuForCatalog = ""
+                                Toast.makeText(context, "Added '${newProd.name}' to Wholesale Catalog!", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, err ?: "Failed to add product", Toast.LENGTH_LONG).show()
+                            }
                         }
                     }
-                } else {
-                    onAddProduct(newProd)
-                    showAddCatalogItemDialog = false
-                    scannedSkuForCatalog = ""
-                    Toast.makeText(context, "Added '${newProd.name}' to Wholesale Catalog!", Toast.LENGTH_SHORT).show()
+                    viewModel != null -> {
+                        viewModel.addProduct(newProd) { success, err ->
+                            if (success) {
+                                showAddCatalogItemDialog = false
+                                scannedSkuForCatalog = ""
+                                Toast.makeText(context, "Added '${newProd.name}' to Wholesale Catalog!", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, err ?: "Failed to add product", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                    else -> {
+                        onAddProduct(newProd)
+                        showAddCatalogItemDialog = false
+                        scannedSkuForCatalog = ""
+                        Toast.makeText(context, "Added '${newProd.name}' to Wholesale Catalog!", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         )
@@ -1201,9 +1359,20 @@ fun SupplierOrdersScreen(
             isDarkTheme = isDarkTheme,
             onDismiss = { catalogItemToEdit = null },
             onSave = { updatedProd ->
-                onUpdateProduct(updatedProd)
-                catalogItemToEdit = null
-                Toast.makeText(context, "Updated '${updatedProd.name}'!", Toast.LENGTH_SHORT).show()
+                if (supplierViewModel != null) {
+                    supplierViewModel.updateCatalogProduct(updatedProd) { ok ->
+                        if (ok) {
+                            catalogItemToEdit = null
+                            Toast.makeText(context, "Updated '${updatedProd.name}'!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "Failed to update '${updatedProd.name}'", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                } else {
+                    onUpdateProduct(updatedProd)
+                    catalogItemToEdit = null
+                    Toast.makeText(context, "Updated '${updatedProd.name}'!", Toast.LENGTH_SHORT).show()
+                }
             }
         )
     }
@@ -1215,7 +1384,7 @@ fun SupplierOrdersScreen(
             isDarkTheme = isDarkTheme,
             onDismiss = { productToRestock = null },
             onRestockConfirmed = { qtyToAdd ->
-                effectiveViewModel.adjustStock(prod, qtyToAdd, "STOCK_IN", "Supplier catalog restock")
+                handleAdjustStock(prod, qtyToAdd, "Supplier catalog restock")
                 productToRestock = null
                 Toast.makeText(context, "Restocked +$qtyToAdd ${prod.unit} of ${prod.name}!", Toast.LENGTH_SHORT).show()
             }

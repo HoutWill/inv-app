@@ -104,7 +104,16 @@ class SupplierViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val catalogProducts: StateFlow<List<ProductEntity>> = inventoryRepository.allProducts
+    val catalogProducts: StateFlow<List<ProductEntity>> = _activeSupplierId
+        .flatMapLatest { id ->
+            if (id.isBlank()) {
+                flowOf(emptyList())
+            } else {
+                inventoryRepository.allProducts.map { list ->
+                    list.filter { it.supplierId == id }
+                }
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val incomingPartnerRequests: StateFlow<List<PartnerConnectionWithUser>> = _activeSupplierId
@@ -275,7 +284,13 @@ class SupplierViewModel(
         onResult: (Boolean, String?) -> Unit = { _, _ -> }
     ) {
         viewModelScope.launch {
-            val result = inventoryRepository.addProductResult(product)
+            val activeId = _activeSupplierId.value
+            val stamped = if (product.supplierId.isNullOrBlank() && activeId.isNotBlank()) {
+                product.copy(supplierId = activeId)
+            } else {
+                product
+            }
+            val result = inventoryRepository.addProductResult(stamped)
             if (result.isSuccess) {
                 onResult(true, null)
             } else {
