@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -93,8 +94,13 @@ fun StatisticsScreen(
     outOfStockCount: Int,
     products: List<ProductEntity> = emptyList(),
     transactions: List<StockTransactionEntity> = emptyList(),
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
     modifier: Modifier = Modifier
 ) {
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val gaugeTrackColor = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E4F0)
+    val chartGridColor = if (isDarkTheme) AppDarkOutline.copy(alpha = 0.7f) else M3CardBorder
     // 1. Filter State
     var dateFilterType by remember { mutableStateOf(DateFilterType.THIS_MONTH) }
     var selectedCalendar by remember { mutableStateOf(Calendar.getInstance()) }
@@ -532,8 +538,8 @@ fun StatisticsScreen(
                     expanded = filterDropdownExpanded,
                     onDismissRequest = { filterDropdownExpanded = false },
                     shape = RoundedCornerShape(14.dp),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 6.dp
+                    containerColor = cardBg,
+                    tonalElevation = 0.dp
                 ) {
                     DropdownMenuItem(
                         text = { Text("All Dates", fontWeight = if (dateFilterType == DateFilterType.ALL_TIME) FontWeight.Bold else FontWeight.Normal) },
@@ -725,7 +731,7 @@ fun StatisticsScreen(
                             val arcSize = Size(diameter, diameter)
 
                             drawArc(
-                                color = Color(0xFFE2E4F0).copy(alpha = 0.4f),
+                                color = gaugeTrackColor,
                                 startAngle = 0f,
                                 sweepAngle = 360f,
                                 useCenter = false,
@@ -833,7 +839,7 @@ fun StatisticsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Weekly Bar Chart with Sales Count under each day
-                WeeklyBarChartCanvas(points = chartPoints)
+                WeeklyBarChartCanvas(points = chartPoints, gridLineColor = chartGridColor)
 
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
@@ -970,6 +976,7 @@ fun StatisticsScreen(
         DatePickerBottomSheet(
             selectedDate = selectedCalendar,
             transactions = transactions,
+            isDarkTheme = isDarkTheme,
             onDateSelected = { clickedCal ->
                 selectedCalendar = clickedCal
                 dateFilterType = DateFilterType.CUSTOM_DATE
@@ -981,6 +988,7 @@ fun StatisticsScreen(
     if (showSetTargetDialog) {
         SetTargetDialog(
             currentTarget = salesTarget,
+            isDarkTheme = isDarkTheme,
             onDismiss = { showSetTargetDialog = false },
             onTargetSaved = { newTarget ->
                 salesTarget = newTarget
@@ -990,7 +998,10 @@ fun StatisticsScreen(
     }
 
     if (showAbcGuideDialog) {
-        AbcAnalysisGuideDialog(onDismiss = { showAbcGuideDialog = false })
+        AbcAnalysisGuideDialog(
+            isDarkTheme = isDarkTheme,
+            onDismiss = { showAbcGuideDialog = false }
+        )
     }
 }
 
@@ -1003,6 +1014,7 @@ fun StatisticsScreen(
 private fun DatePickerBottomSheet(
     selectedDate: Calendar,
     transactions: List<StockTransactionEntity>,
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
     onDateSelected: (Calendar) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1011,20 +1023,18 @@ private fun DatePickerBottomSheet(
         mutableStateOf((selectedDate.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) })
     }
     val monthFormat = remember { SimpleDateFormat("MMMM yyyy", Locale.US) }
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val handleCol = if (isDarkTheme) AppTextSecondaryDark.copy(alpha = 0.4f) else M3DragHandle
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = sheetBg,
         dragHandle = {
-            Surface(
-                shape = RoundedCornerShape(3.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                modifier = Modifier
-                    .padding(vertical = 8.dp)
-                    .size(width = 36.dp, height = 3.dp)
-            ) {}
+            BottomSheetDefaults.DragHandle(
+                color = handleCol
+            )
         }
     ) {
         Column(
@@ -1332,24 +1342,30 @@ private fun MinimalExpenseRowItem(expense: ExpenseReportItem) {
 @Composable
 private fun SetTargetDialog(
     currentTarget: Double,
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
     onDismiss: () -> Unit,
     onTargetSaved: (Double) -> Unit
 ) {
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
     var targetInput by remember { mutableStateOf(currentTarget.toInt().toString()) }
     val quickPresets = listOf(5000, 7500, 10000, 15000, 20000)
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val innerBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = sheetBg,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 width = 44.dp,
                 height = 5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                color = if (isDarkTheme) textSecondary.copy(alpha = 0.4f) else M3DragHandle
             )
         }
     ) {
@@ -1373,10 +1389,21 @@ private fun SetTargetDialog(
                 value = targetInput,
                 onValueChange = { targetInput = it.filter { char -> char.isDigit() } },
                 label = { Text("Target Amount ($)") },
-                prefix = { Text("$ ", fontWeight = FontWeight.Bold, color = AppPrimary) },
+                prefix = { Text("$ ", fontWeight = FontWeight.Bold, color = if (isDarkTheme) AppPrimaryLight else AppPrimary) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = textPrimary,
+                    unfocusedTextColor = textPrimary,
+                    focusedBorderColor = M3PrimaryPurple,
+                    unfocusedBorderColor = borderCol,
+                    focusedLabelColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
+                    unfocusedLabelColor = textSecondary,
+                    focusedContainerColor = innerBg,
+                    unfocusedContainerColor = innerBg,
+                    cursorColor = M3PrimaryPurple
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -1442,19 +1469,24 @@ private fun SetTargetDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AbcAnalysisGuideDialog(onDismiss: () -> Unit) {
+private fun AbcAnalysisGuideDialog(
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    onDismiss: () -> Unit
+) {
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val handleCol = if (isDarkTheme) AppTextSecondaryDark.copy(alpha = 0.4f) else M3DragHandle
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = sheetBg,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 width = 44.dp,
                 height = 5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                color = handleCol
             )
         }
     ) {
@@ -1598,7 +1630,10 @@ private fun MetricMiniPill(label: String, value: String, color: Color) {
 }
 
 @Composable
-private fun WeeklyBarChartCanvas(points: List<DayExpenseSalesPoint>) {
+private fun WeeklyBarChartCanvas(
+    points: List<DayExpenseSalesPoint>,
+    gridLineColor: Color = M3CardBorder
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Canvas(
             modifier = Modifier
@@ -1620,7 +1655,7 @@ private fun WeeklyBarChartCanvas(points: List<DayExpenseSalesPoint>) {
             for (i in 0..steps) {
                 val y = chartHeight * (i.toFloat() / steps)
                 drawLine(
-                    color = Color.LightGray.copy(alpha = 0.18f),
+                    color = gridLineColor,
                     start = Offset(0f, y),
                     end = Offset(totalWidth, y),
                     strokeWidth = 1.dp.toPx()

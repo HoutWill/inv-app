@@ -97,8 +97,8 @@ fun InventoryNavigationDrawer(
     onToggleTheme: () -> Unit,
     totalSkus: Int,
     activeTrackingCount: Int = 0,
-    userName: String = "Anthony",
-    userRole: String = "Middle Man • Inventory HQ",
+    userName: String = "Account",
+    userRole: String = "Middleman • Inventory HQ",
     onLogout: (() -> Unit)? = null,
     onSwitchToSupplier: (() -> Unit)? = null,
     onEditProfile: (() -> Unit)? = null,
@@ -151,8 +151,8 @@ fun InventoryDrawerSheet(
     onToggleTheme: () -> Unit,
     totalSkus: Int,
     activeTrackingCount: Int = 0,
-    userName: String = "Anthony",
-    userRole: String = "Middle Man • Inventory HQ",
+    userName: String = "Account",
+    userRole: String = "Middleman • Inventory HQ",
     onLogout: (() -> Unit)? = null,
     onSwitchToSupplier: (() -> Unit)? = null,
     onEditProfile: (() -> Unit)? = null,
@@ -161,8 +161,8 @@ fun InventoryDrawerSheet(
     val sheetBg = if (isDarkTheme) AppDarkSurface else M3BgLight
     val cardSurface = if (isDarkTheme) AppDarkCard else M3TonalBlueSurfaceAlt
     val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
-    val textPrimary = if (isDarkTheme) Color.White else M3TextPrimary
-    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else M3TextMuted
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     ModalDrawerSheet(
         modifier = modifier
@@ -223,7 +223,7 @@ fun InventoryDrawerSheet(
                         if (onEditProfile != null) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (isDarkTheme) Color(0xFF1C1C1E) else Color.White,
+                                color = if (isDarkTheme) AppDarkBackground else Color.White,
                                 border = BorderStroke(1.dp, cardBorder),
                                 modifier = Modifier
                                     .size(18.dp)
@@ -409,11 +409,11 @@ fun InventoryDrawerSheet(
             if (onLogout != null) {
                 DrawerNavRow(
                     icon = Icons.AutoMirrored.Filled.ExitToApp,
-                    label = "Logout",
+                    label = "Log Out",
                     isSelected = false,
                     badge = null,
-                    textColor = Color(0xFFB42318),
-                    iconColor = Color(0xFFB42318),
+                    textColor = if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg,
+                    iconColor = if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg,
                     isDarkTheme = isDarkTheme,
                     onClick = onLogout
                 )
@@ -429,7 +429,7 @@ fun InventoryDrawerSheet(
                     .padding(horizontal = 12.dp)
             ) {
                 Text(
-                    text = "Inventory App v2.4",
+                    text = "Inventory App v1.1.0",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = textPrimary
@@ -458,8 +458,8 @@ fun DrawerNavRow(
 ) {
     val activeBg = M3PrimaryPurple
     val activeFg = Color.White
-    val inactiveFg = textColor ?: if (isDarkTheme) Color.White else M3TextPrimary
-    val inactiveIconFg = iconColor ?: if (isDarkTheme) Color(0xFFA1A1AA) else M3TextMuted
+    val inactiveFg = textColor ?: if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val inactiveIconFg = iconColor ?: if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
     val badgeBg = if (isDarkTheme) AppDarkCard else M3TonalBlueSurface
 
     Surface(

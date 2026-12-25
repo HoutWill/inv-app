@@ -37,7 +37,7 @@ import com.example.inventoryapp.ui.theme.*
  * Shared minimalist Material 3 component kit used by both Supplier and Middleman portals.
  * Designed for:
  * - Zero heavy shadows & zero decorative gradients (smooth 60fps on 4GB RAM devices)
- * - Consistent Purple (#6C63FF) & Blue (#2563EB) tokens on clean white hairline cards (#E4E7F2)
+ * - Consistent Purple (#6C63FF) & Violet (#7C3AED) tokens on clean white hairline cards (#E4E7F2)
  * - Tabular numerals ("tnum") on all counts and amounts
  */
 
@@ -110,7 +110,7 @@ fun PortalSearchBar(
             if (query.isNotEmpty()) {
                 IconButton(
                     onClick = { onQueryChange("") },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -123,7 +123,7 @@ fun PortalSearchBar(
             if (onScanClick != null) {
                 IconButton(
                     onClick = onScanClick,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_pos_barcode),

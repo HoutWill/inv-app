@@ -161,7 +161,7 @@ fun SupplierTopBar(
                 border = BorderStroke(1.dp, buttonBorder),
                 modifier = Modifier.size(40.dp)
             ) {
-                val badgeCount = if (pendingPartnerRequestsCount > 0) pendingPartnerRequestsCount else pendingNotificationCount
+                val badgeCount = pendingPartnerRequestsCount + pendingNotificationCount
                 Box(contentAlignment = Alignment.Center) {
                     BadgedBox(
                         badge = {

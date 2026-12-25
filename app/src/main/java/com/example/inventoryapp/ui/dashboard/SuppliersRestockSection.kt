@@ -39,7 +39,8 @@ fun SuppliersRestockSection(
     val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
     val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
     val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
-    val cardBorder = if (isDarkTheme) AppDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val accentFg = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -64,7 +65,7 @@ fun SuppliersRestockSection(
                         Icon(
                             imageVector = Icons.Default.Storefront,
                             contentDescription = null,
-                            tint = AppPrimary,
+                            tint = accentFg,
                             modifier = Modifier.size(13.dp)
                         )
                     }
@@ -79,13 +80,13 @@ fun SuppliersRestockSection(
 
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = AppPrimary.copy(alpha = 0.10f)
+                    color = AppPrimary.copy(alpha = 0.14f)
                 ) {
                     Text(
                         text = "${suppliers.size}",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AppPrimary,
+                        color = accentFg,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                     )
                 }
@@ -99,7 +100,7 @@ fun SuppliersRestockSection(
                 Surface(
                     onClick = onAddSupplier,
                     shape = RoundedCornerShape(8.dp),
-                    color = AppPrimary.copy(alpha = 0.10f)
+                    color = AppPrimary.copy(alpha = 0.14f)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -108,7 +109,7 @@ fun SuppliersRestockSection(
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = "Add",
-                            tint = AppPrimary,
+                            tint = accentFg,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(Modifier.width(2.dp))
@@ -116,7 +117,7 @@ fun SuppliersRestockSection(
                             text = "Add",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = AppPrimary
+                            color = accentFg
                         )
                     }
                 }
@@ -126,7 +127,7 @@ fun SuppliersRestockSection(
                     text = "All >",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = AppPrimary,
+                    color = accentFg,
                     modifier = Modifier
                         .clickable { onViewAllSuppliers() }
                         .padding(horizontal = 2.dp, vertical = 2.dp)
@@ -173,7 +174,7 @@ fun SuppliersRestockSection(
                                         text = initials,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = AppPrimary
+                                        color = accentFg
                                     )
                                 }
                             }
@@ -265,7 +266,7 @@ fun SuppliersRestockSection(
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = "Add",
-                                tint = AppPrimary,
+                                tint = accentFg,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -275,7 +276,7 @@ fun SuppliersRestockSection(
                         text = "Add",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AppPrimary
+                        color = accentFg
                     )
                     Text(
                         text = "Partner",

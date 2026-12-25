@@ -37,6 +37,7 @@ import com.example.inventoryapp.util.AppCurrency
 import com.example.inventoryapp.util.CurrencyFormatter
 import com.example.inventoryapp.util.StockNotificationHelper
 import android.content.Context
+import androidx.room.withTransaction
 import java.util.Calendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -126,8 +127,14 @@ data class PartnerConnectionUiState(
 )
 
 class InventoryViewModel(application: Application) : AndroidViewModel(application) {
+    companion object {
+        private val INVOICE_DATE_FORMAT = ThreadLocal.withInitial {
+            SimpleDateFormat("MMdd", Locale.US)
+        }
+    }
+
     private val database = AppDatabase.getDatabase(application)
-    private val repository = InventoryRepository(database.productDao(), database.stockTransactionDao())
+    private val repository = InventoryRepository(database.productDao(), database.stockTransactionDao(), database)
     val supplierRepository = SupplierRepository(database.supplierDao())
     val orderRepository = OrderRepository(database, database.purchaseOrderDao(), database.productDao(), database.stockTransactionDao())
     val partnerConnectionRepository = PartnerConnectionRepository(database.partnerConnectionDao(), database.userDao(), database.supplierDao())
@@ -172,6 +179,9 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
     fun observeIssuesForSupplier(supplierId: String): Flow<List<SupplierIssueEntity>> =
         supplierIssueRepository.observeIssuesForSupplier(supplierId)
 
+    fun observeOpenIssuesCountForSupplier(supplierId: String): Flow<Int> =
+        database.supplierIssueDao().observeOpenIssuesCountForSupplier(supplierId)
+
     fun processPosSale(
         items: List<Pair<ProductEntity, Int>>,
         paymentMethod: PosPaymentMethod,
@@ -186,28 +196,61 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
         taxRate: Double = 0.0,
         taxAmountUsd: Double = 0.0,
         splitDetails: String = "",
+        itemDiscounts: Map<String, Double> = emptyMap(),
         onSuccess: (SalesOrderEntity) -> Unit = {}
     ) {
         viewModelScope.launch(Dispatchers.IO) {
-            val totalUsd = (subtotalUsd - discountAmountUsd + taxAmountUsd).coerceAtLeast(0.0)
-            val totalKhr = (totalUsd * 4050.0).toLong()
+            if (items.isEmpty()) {
+                Log.w("InventoryViewModel", "Refusing to process POS sale with empty cart")
+                return@launch
+            }
+            val invalidItem = items.firstOrNull { it.second <= 0 }
+            if (invalidItem != null) {
+                Log.w("InventoryViewModel", "Refusing to process POS sale with invalid qty=${invalidItem.second} for ${invalidItem.first.name}")
+                return@launch
+            }
+            val safeSubtotalUsd = subtotalUsd.takeIf { it.isFinite() && it >= 0.0 } ?: return@launch
+            if (!discountAmountUsd.isFinite() || discountAmountUsd < 0.0 || discountAmountUsd > safeSubtotalUsd + 0.01) {
+                Log.w("InventoryViewModel", "Refusing to process POS sale with out-of-bounds discount=$discountAmountUsd (subtotal=$safeSubtotalUsd)")
+                return@launch
+            }
+            if (!taxRate.isFinite() || taxRate < 0.0 || !taxAmountUsd.isFinite() || taxAmountUsd < 0.0) {
+                Log.w("InventoryViewModel", "Refusing to process POS sale with invalid tax values")
+                return@launch
+            }
+
+            val clampedDiscountUsd = discountAmountUsd.coerceIn(0.0, safeSubtotalUsd)
+            val totalUsd = (safeSubtotalUsd - clampedDiscountUsd + taxAmountUsd).coerceAtLeast(0.0)
+            val exchangeRate = _exchangeRateUsdToKhr.value.takeIf { it > 0.0 } ?: CurrencyFormatter.DEFAULT_EXCHANGE_RATE
+            val totalKhr = (totalUsd * exchangeRate).toLong()
             val itemCount = items.sumOf { it.second }
             val itemsSummary = items.joinToString(", ") { "${it.second}x ${it.first.name}" }
-            val invoiceNo = "INV-${SimpleDateFormat("MMdd", Locale.getDefault()).format(Date())}-${(System.currentTimeMillis() % 10000).toString().padStart(4, '0')}"
+            val datePart = INVOICE_DATE_FORMAT.get()?.format(Date()) ?: "0000"
+            val randomSuffix = UUID.randomUUID().toString().replace("-", "").take(6).uppercase(Locale.US)
+            val invoiceNo = "INV-$datePart-$randomSuffix"
 
             val jsonArray = org.json.JSONArray()
             for ((prod, qty) in items) {
+                val grossLineTotal = (prod.sellingPrice * qty).coerceAtLeast(0.0)
+                val lineDiscountUsd = (itemDiscounts[prod.id] ?: 0.0)
+                    .takeIf { it.isFinite() }?.coerceIn(0.0, grossLineTotal) ?: 0.0
+                val netLineTotalUsd = (grossLineTotal - lineDiscountUsd).coerceAtLeast(0.0)
+                val netUnitPrice = if (qty > 0) netLineTotalUsd / qty else prod.sellingPrice
                 val itemObj = org.json.JSONObject().apply {
                     put("productId", prod.id)
                     put("sku", prod.sku)
                     put("name", prod.name)
                     put("quantity", qty)
                     put("unitPrice", prod.sellingPrice)
+                    put("lineDiscountUsd", lineDiscountUsd)
+                    put("netUnitPrice", netUnitPrice)
+                    put("netLineTotalUsd", netLineTotalUsd)
                 }
                 jsonArray.put(itemObj)
             }
 
             val isPayLater = paymentMethod == PosPaymentMethod.PAY_LATER || paymentMethod == PosPaymentMethod.COD
+            val now = System.currentTimeMillis()
             val order = SalesOrderEntity(
                 invoiceNumber = invoiceNo,
                 customerName = if (isPayLater) customerName.ifBlank { "Customer (COD Tab)" } else customerName.ifBlank { "Walk-in Customer" },
@@ -223,95 +266,118 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
                 itemsSummary = itemsSummary,
                 itemsJson = jsonArray.toString(),
                 itemCount = itemCount,
-                subtotalUsd = subtotalUsd,
+                subtotalUsd = safeSubtotalUsd,
                 discountType = discountType,
                 discountValue = discountValue,
-                discountAmountUsd = discountAmountUsd,
+                discountAmountUsd = clampedDiscountUsd,
                 taxRate = taxRate,
                 taxAmountUsd = taxAmountUsd,
                 splitDetails = splitDetails,
-                createdAt = System.currentTimeMillis(),
-                settledAt = if (isPayLater) null else System.currentTimeMillis()
+                createdAt = now,
+                settledAt = if (isPayLater) null else now
             )
 
-            // 1. Insert Sales Order
-            database.salesOrderDao().insertOrder(order)
+            try {
+                database.withTransaction {
+                    // 1. Insert Sales Order
+                    database.salesOrderDao().insertOrder(order)
 
-            // 2. Deduct inventory & record StockTransaction
-            for ((product, qty) in items) {
-                val newQty = (product.quantity - qty).coerceAtLeast(0)
-                database.productDao().updateProduct(product.copy(quantity = newQty, updatedAt = System.currentTimeMillis()))
-                database.stockTransactionDao().insertTransaction(
-                    StockTransactionEntity(
-                        productId = product.id,
-                        sku = product.sku,
-                        productName = product.name,
-                        transactionType = if (isPayLater) "POS_SALE_PAY_LATER" else "POS_SALE",
-                        quantityDelta = -qty,
-                        previousQuantity = product.quantity,
-                        newQuantity = newQty,
-                        note = "POS ${order.invoiceNumber} (${order.paymentMethod})"
-                    )
-                )
-            }
+                    // 2. Re-read products inside tx, deduct inventory & record StockTransaction
+                    for ((prod, qty) in items) {
+                        val current = database.productDao().getProductById(prod.id)
+                            ?: database.productDao().getProductBySku(prod.sku)
+                            ?: throw IllegalStateException("Product '${prod.name}' no longer exists")
+                        val newQty = (current.quantity - qty).coerceAtLeast(0)
+                        val actualDelta = newQty - current.quantity
+                        database.productDao().updateProduct(
+                            current.copy(quantity = newQty, updatedAt = now)
+                        )
+                        database.stockTransactionDao().insertTransaction(
+                            StockTransactionEntity(
+                                productId = current.id,
+                                sku = current.sku,
+                                productName = current.name,
+                                transactionType = if (isPayLater) "POS_SALE_PAY_LATER" else "POS_SALE",
+                                quantityDelta = actualDelta,
+                                previousQuantity = current.quantity,
+                                newQuantity = newQty,
+                                note = "POS ${order.invoiceNumber} (${order.paymentMethod})"
+                            )
+                        )
+                    }
+                }
 
-            withContext(Dispatchers.Main) {
-                onSuccess(order)
+                withContext(Dispatchers.Main) {
+                    onSuccess(order)
+                }
+            } catch (e: Exception) {
+                Log.e("InventoryViewModel", "Failed to process POS sale transaction", e)
             }
         }
     }
 
     fun voidSalesOrder(orderId: String, reason: String, onComplete: () -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {
-            val order = database.salesOrderDao().getOrderById(orderId) ?: return@launch
-            if (order.paymentStatus == PosPaymentStatus.CANCELLED) return@launch
+            try {
+                val voided = database.withTransaction {
+                    val order = database.salesOrderDao().getOrderById(orderId) ?: return@withTransaction false
+                    if (order.paymentStatus == PosPaymentStatus.CANCELLED ||
+                        order.paymentStatus == PosPaymentStatus.REFUNDED ||
+                        order.paymentStatus == PosPaymentStatus.PARTIALLY_REFUNDED
+                    ) {
+                        return@withTransaction false
+                    }
 
-            val cancelledOrder = order.copy(
-                paymentStatus = PosPaymentStatus.CANCELLED,
-                cancelReason = reason,
-                cancelledAt = System.currentTimeMillis()
-            )
-            database.salesOrderDao().updateOrder(cancelledOrder)
+                    val now = System.currentTimeMillis()
+                    val cancelledOrder = order.copy(
+                        paymentStatus = PosPaymentStatus.CANCELLED,
+                        cancelReason = reason,
+                        cancelledAt = now
+                    )
+                    database.salesOrderDao().updateOrder(cancelledOrder)
 
-            // Restock inventory
-            if (order.itemsJson.isNotBlank()) {
-                try {
-                    val jsonArray = org.json.JSONArray(order.itemsJson)
-                    for (i in 0 until jsonArray.length()) {
-                        val itemObj = jsonArray.getJSONObject(i)
-                        val prodId = itemObj.optString("productId")
-                        val sku = itemObj.optString("sku")
-                        val qty = itemObj.optInt("quantity", 0)
-                        if (qty > 0) {
-                            val product = if (prodId.isNotBlank()) database.productDao().getProductById(prodId) else null
-                                ?: database.productDao().getProductBySku(sku)
-                            if (product != null) {
-                                val restoredQty = product.quantity + qty
-                                database.productDao().updateProduct(
-                                    product.copy(quantity = restoredQty, updatedAt = System.currentTimeMillis())
-                                )
-                                database.stockTransactionDao().insertTransaction(
-                                    StockTransactionEntity(
-                                        productId = product.id,
-                                        sku = product.sku,
-                                        productName = product.name,
-                                        transactionType = "POS_VOID_RESTOCK",
-                                        quantityDelta = qty,
-                                        previousQuantity = product.quantity,
-                                        newQuantity = restoredQty,
-                                        note = "Restock: Void sale ${order.invoiceNumber} ($reason)"
+                    // Restock inventory
+                    if (order.itemsJson.isNotBlank()) {
+                        val jsonArray = org.json.JSONArray(order.itemsJson)
+                        for (i in 0 until jsonArray.length()) {
+                            val itemObj = jsonArray.getJSONObject(i)
+                            val prodId = itemObj.optString("productId")
+                            val sku = itemObj.optString("sku")
+                            val qty = itemObj.optInt("quantity", 0)
+                            if (qty > 0) {
+                                val product = (if (prodId.isNotBlank()) database.productDao().getProductById(prodId) else null)
+                                    ?: (if (sku.isNotBlank()) database.productDao().getProductBySku(sku) else null)
+                                if (product != null) {
+                                    val restoredQty = product.quantity + qty
+                                    database.productDao().updateProduct(
+                                        product.copy(quantity = restoredQty, updatedAt = now)
                                     )
-                                )
+                                    database.stockTransactionDao().insertTransaction(
+                                        StockTransactionEntity(
+                                            productId = product.id,
+                                            sku = product.sku,
+                                            productName = product.name,
+                                            transactionType = "POS_VOID_RESTOCK",
+                                            quantityDelta = qty,
+                                            previousQuantity = product.quantity,
+                                            newQuantity = restoredQty,
+                                            note = "Restock: Void sale ${order.invoiceNumber} ($reason)"
+                                        )
+                                    )
+                                }
                             }
                         }
                     }
-                } catch (e: Exception) {
-                    Log.e("InventoryViewModel", "Failed to restock items for voided order", e)
+                    true
                 }
-            }
 
-            withContext(Dispatchers.Main) {
-                onComplete()
+                if (voided) {
+                    withContext(Dispatchers.Main) {
+                        onComplete()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("InventoryViewModel", "Failed to void sales order $orderId", e)
             }
         }
     }
@@ -331,137 +397,211 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
         onComplete: (SalesOrderEntity) -> Unit = {}
     ) {
         viewModelScope.launch(Dispatchers.IO) {
-            val order = database.salesOrderDao().getOrderById(orderId) ?: return@launch
-            if (order.paymentStatus == PosPaymentStatus.CANCELLED || order.paymentStatus == PosPaymentStatus.REFUNDED) {
-                return@launch
-            }
-            val validReturns = returnedItems.filter { it.quantity > 0 }
-            if (validReturns.isEmpty()) return@launch
-
-            val allLineItems = com.example.inventoryapp.data.local.entity.parseSalesOrderLineItems(order)
-            val existingReturnedMap = com.example.inventoryapp.data.local.entity.parseReturnedQuantitiesMap(order.returnedItemsJson)
-            val newReturnedMap = existingReturnedMap.toMutableMap()
-            validReturns.forEach { item ->
-                val key = item.productId.ifBlank { item.name }
-                newReturnedMap[key] = (newReturnedMap[key] ?: 0) + item.quantity
-            }
-
-            // Determine whether every item from the original order has now been returned
-            val totalPurchasedQty = allLineItems.sumOf { it.quantity }.coerceAtLeast(order.itemCount.coerceAtLeast(1))
-            val totalReturnedQty = allLineItems.sumOf { line ->
-                val key = line.productId.ifBlank { line.name }
-                (newReturnedMap[key] ?: 0).coerceAtMost(line.quantity)
-            }
-            val isFullReturn = totalReturnedQty >= totalPurchasedQty
-
-            // Calculate proportional refund amount against order subtotal -> net total (discount & VAT aware)
-            val rawReturnedSubtotalUsd = validReturns.sumOf { it.lineTotalUsd }
-            val effectiveSubtotal = order.subtotalUsd.takeIf { it > 0.0 } ?: order.totalAmountUsd.coerceAtLeast(0.01)
-            val ratioToGrandTotal = (order.totalAmountUsd / effectiveSubtotal).coerceAtLeast(0.0)
-            val computedRefundUsd = (rawReturnedSubtotalUsd * ratioToGrandTotal)
-
-            val maxRefundablePaid = (order.paidAmountUsd - order.refundedAmountUsd).coerceAtLeast(0.0)
-            val actualRefundUsd = if (order.paymentStatus == PosPaymentStatus.PAID || order.paymentStatus == PosPaymentStatus.PARTIALLY_REFUNDED) {
-                if (isFullReturn) maxRefundablePaid else computedRefundUsd.coerceIn(0.0, maxRefundablePaid)
-            } else {
-                0.0 // Unpaid/COD tab: reduce remaining balance instead of cash payout
-            }
-
-            // Merge returnedItemsJson array for full audit history
-            val mergedArr = org.json.JSONArray()
-            if (order.returnedItemsJson.isNotBlank()) {
-                try {
-                    val oldArr = org.json.JSONArray(order.returnedItemsJson)
-                    for (i in 0 until oldArr.length()) mergedArr.put(oldArr.getJSONObject(i))
-                } catch (_: Exception) { }
-            }
-            validReturns.forEach { item ->
-                mergedArr.put(
-                    org.json.JSONObject().apply {
-                        put("productId", item.productId)
-                        put("sku", item.sku)
-                        put("name", item.name)
-                        put("quantity", item.quantity)
-                        put("unitPrice", item.unitPriceUsd)
-                        put("issueType", issueType)
-                        put("restocked", restockItems)
+            try {
+                val updatedOrder = database.withTransaction {
+                    val order = database.salesOrderDao().getOrderById(orderId) ?: return@withTransaction null
+                    if (order.paymentStatus == PosPaymentStatus.CANCELLED || order.paymentStatus == PosPaymentStatus.REFUNDED) {
+                        return@withTransaction null
                     }
-                )
-            }
+                    val positiveInputs = returnedItems.filter { it.quantity > 0 }
+                    if (positiveInputs.isEmpty()) return@withTransaction null
 
-            val updatedRefundedTotal = order.refundedAmountUsd + actualRefundUsd
-            val updatedRemainingUsd = if (order.paymentStatus == PosPaymentStatus.UNPAID || order.paymentStatus == PosPaymentStatus.PARTIAL) {
-                if (isFullReturn) 0.0 else (order.remainingAmountUsd - computedRefundUsd).coerceAtLeast(0.0)
-            } else {
-                order.remainingAmountUsd
-            }
+                    val allLineItems = com.example.inventoryapp.data.local.entity.parseSalesOrderLineItems(order)
+                    val purchasedByKey = mutableMapOf<String, Int>()
+                    allLineItems.forEach { line ->
+                        val key = line.productId.ifBlank { line.name }
+                        purchasedByKey[key] = (purchasedByKey[key] ?: 0) + line.quantity
+                    }
 
-            val newStatus = when {
-                isFullReturn && (order.paymentStatus == PosPaymentStatus.UNPAID && actualRefundUsd == 0.0) -> PosPaymentStatus.CANCELLED
-                isFullReturn || (maxRefundablePaid > 0.0 && updatedRefundedTotal >= order.paidAmountUsd - 0.005) -> PosPaymentStatus.REFUNDED
-                else -> PosPaymentStatus.PARTIALLY_REFUNDED
-            }
+                    // Parse net unit prices from itemsJson when persisted (for per-item discounted orders)
+                    val netUnitPriceByKey = mutableMapOf<String, Double>()
+                    if (order.itemsJson.isNotBlank()) {
+                        try {
+                            val arr = org.json.JSONArray(order.itemsJson)
+                            for (i in 0 until arr.length()) {
+                                val obj = arr.getJSONObject(i)
+                                val key = obj.optString("productId").ifBlank { obj.optString("name") }
+                                if (key.isNotBlank()) {
+                                    val qty = obj.optInt("quantity", 0)
+                                    val netUnit = when {
+                                        obj.has("netUnitPrice") && !obj.isNull("netUnitPrice") -> obj.optDouble("netUnitPrice", -1.0)
+                                        obj.has("netLineTotalUsd") && qty > 0 -> obj.optDouble("netLineTotalUsd", -1.0) / qty
+                                        obj.has("lineDiscountUsd") && qty > 0 -> {
+                                            val gross = obj.optDouble("unitPrice", 0.0) * qty
+                                            val disc = obj.optDouble("lineDiscountUsd", 0.0).coerceIn(0.0, gross)
+                                            (gross - disc) / qty
+                                        }
+                                        else -> -1.0
+                                    }
+                                    if (netUnit >= 0.0 && netUnit.isFinite()) {
+                                        netUnitPriceByKey[key] = netUnit
+                                    }
+                                }
+                            }
+                        } catch (_: Exception) { }
+                    }
 
-            val updatedOrder = order.copy(
-                paymentStatus = newStatus,
-                refundedAmountUsd = updatedRefundedTotal,
-                remainingAmountUsd = updatedRemainingUsd,
-                refundIssueType = issueType,
-                refundConditionAnswer = conditionAnswer,
-                refundReason = reason,
-                refundRestockAction = if (restockItems) "RESTOCK" else "DAMAGED",
-                refundMethod = refundMethod,
-                refundProofImageUri = proofImageUri.ifBlank { order.refundProofImageUri },
-                returnedItemsJson = mergedArr.toString(),
-                refundedAt = System.currentTimeMillis(),
-                cancelReason = if (newStatus == PosPaymentStatus.CANCELLED) "$issueType: $reason" else order.cancelReason,
-                cancelledAt = if (newStatus == PosPaymentStatus.CANCELLED) System.currentTimeMillis() else order.cancelledAt
-            )
-            database.salesOrderDao().updateOrder(updatedOrder)
+                    val existingReturnedMap = com.example.inventoryapp.data.local.entity.parseReturnedQuantitiesMap(order.returnedItemsJson)
+                    val newReturnedMap = existingReturnedMap.toMutableMap()
 
-            // Update inventory & write StockTransaction audit trail
-            for (ret in validReturns) {
-                val product = (if (ret.productId.isNotBlank()) database.productDao().getProductById(ret.productId) else null)
-                    ?: (if (ret.sku.isNotBlank()) database.productDao().getProductBySku(ret.sku) else null)
-                    ?: database.productDao().getAllProducts().first().find { it.name.equals(ret.name, ignoreCase = true) }
+                    // Cap each return item against purchased - alreadyReturned
+                    val validReturns = mutableListOf<com.example.inventoryapp.data.local.entity.SalesOrderLineItem>()
+                    for (item in positiveInputs) {
+                        val key = item.productId.ifBlank { item.name }
+                        val purchased = purchasedByKey[key] ?: item.quantity
+                        val alreadyReturned = newReturnedMap[key] ?: 0
+                        val remainingReturnable = (purchased - alreadyReturned).coerceAtLeast(0)
+                        val cappedQty = item.quantity.coerceAtMost(remainingReturnable)
+                        if (cappedQty > 0) {
+                            newReturnedMap[key] = alreadyReturned + cappedQty
+                            val effectiveUnitPrice = netUnitPriceByKey[key] ?: item.unitPriceUsd
+                            validReturns.add(item.copy(quantity = cappedQty, unitPriceUsd = effectiveUnitPrice))
+                        }
+                    }
+                    if (validReturns.isEmpty()) return@withTransaction null
 
-                if (product != null) {
-                    if (restockItems) {
-                        val restoredQty = product.quantity + ret.quantity
-                        database.productDao().updateProduct(
-                            product.copy(quantity = restoredQty, updatedAt = System.currentTimeMillis())
+                    // Determine whether every item from the original order has now been returned
+                    val totalPurchasedQty = allLineItems.sumOf { it.quantity }.coerceAtLeast(order.itemCount.coerceAtLeast(1))
+                    val totalReturnedQty = allLineItems.sumOf { line ->
+                        val key = line.productId.ifBlank { line.name }
+                        (newReturnedMap[key] ?: 0).coerceAtMost(line.quantity)
+                    }
+                    val isFullReturn = totalReturnedQty >= totalPurchasedQty
+
+                    // Calculate proportional refund using actual net line prices (per-item discount + bill discount + VAT aware)
+                    val rawReturnedNetSubtotalUsd = validReturns.sumOf { it.lineTotalUsd }
+                    val effectiveNetBase = allLineItems.sumOf { line ->
+                        val key = line.productId.ifBlank { line.name }
+                        val unit = netUnitPriceByKey[key] ?: line.unitPriceUsd
+                        unit * line.quantity
+                    }.takeIf { it > 0.0 } ?: order.subtotalUsd.takeIf { it > 0.0 } ?: order.totalAmountUsd.coerceAtLeast(0.01)
+                    val ratioToGrandTotal = (order.totalAmountUsd / effectiveNetBase).coerceAtLeast(0.0)
+                    val computedRefundUsd = (rawReturnedNetSubtotalUsd * ratioToGrandTotal)
+
+                    val maxRefundablePaid = (order.paidAmountUsd - order.refundedAmountUsd).coerceAtLeast(0.0)
+                    val actualRefundUsd = when (order.paymentStatus) {
+                        PosPaymentStatus.PAID, PosPaymentStatus.PARTIALLY_REFUNDED -> {
+                            if (isFullReturn) maxRefundablePaid else computedRefundUsd.coerceIn(0.0, maxRefundablePaid)
+                        }
+                        PosPaymentStatus.PARTIAL -> {
+                            if (isFullReturn) maxRefundablePaid
+                            else (computedRefundUsd - order.remainingAmountUsd).coerceAtLeast(0.0).coerceAtMost(maxRefundablePaid)
+                        }
+                        else -> 0.0 // Unpaid/COD tab: reduce remaining balance instead of cash payout
+                    }
+
+                    // Merge returnedItemsJson array for full audit history
+                    val mergedArr = org.json.JSONArray()
+                    if (order.returnedItemsJson.isNotBlank()) {
+                        try {
+                            val oldArr = org.json.JSONArray(order.returnedItemsJson)
+                            for (i in 0 until oldArr.length()) mergedArr.put(oldArr.getJSONObject(i))
+                        } catch (_: Exception) { }
+                    }
+                    validReturns.forEach { item ->
+                        mergedArr.put(
+                            org.json.JSONObject().apply {
+                                put("productId", item.productId)
+                                put("sku", item.sku)
+                                put("name", item.name)
+                                put("quantity", item.quantity)
+                                put("unitPrice", item.unitPriceUsd)
+                                put("issueType", issueType)
+                                put("restocked", restockItems)
+                            }
                         )
-                        database.stockTransactionDao().insertTransaction(
-                            StockTransactionEntity(
-                                productId = product.id,
-                                sku = product.sku,
-                                productName = product.name,
-                                transactionType = "POS_RETURN_RESTOCK",
-                                quantityDelta = ret.quantity,
-                                previousQuantity = product.quantity,
-                                newQuantity = restoredQty,
-                                note = "Return restock (${order.invoiceNumber}): $issueType - $reason"
-                            )
-                        )
+                    }
+
+                    val updatedRefundedTotal = order.refundedAmountUsd + actualRefundUsd
+                    val updatedRemainingUsd = if (order.paymentStatus == PosPaymentStatus.UNPAID || order.paymentStatus == PosPaymentStatus.PARTIAL) {
+                        if (isFullReturn) 0.0 else (order.remainingAmountUsd - computedRefundUsd).coerceAtLeast(0.0)
                     } else {
-                        database.stockTransactionDao().insertTransaction(
-                            StockTransactionEntity(
-                                productId = product.id,
-                                sku = product.sku,
-                                productName = product.name,
-                                transactionType = "POS_RETURN_DAMAGED",
-                                quantityDelta = 0,
-                                previousQuantity = product.quantity,
-                                newQuantity = product.quantity,
-                                note = "Return write-off (${order.invoiceNumber}, ${ret.quantity}x): $issueType ($conditionAnswer) - $reason"
-                            )
-                        )
+                        order.remainingAmountUsd
+                    }
+
+                    val newStatus = when {
+                        isFullReturn && order.paymentStatus == PosPaymentStatus.UNPAID && order.paidAmountUsd <= 0.0 -> PosPaymentStatus.CANCELLED
+                        isFullReturn && order.paymentStatus == PosPaymentStatus.PARTIAL -> PosPaymentStatus.REFUNDED
+                        isFullReturn || (maxRefundablePaid > 0.0 && updatedRefundedTotal >= order.paidAmountUsd - 0.005) -> PosPaymentStatus.REFUNDED
+                        else -> PosPaymentStatus.PARTIALLY_REFUNDED
+                    }
+
+                    val now = System.currentTimeMillis()
+                    val nextOrder = order.copy(
+                        paymentStatus = newStatus,
+                        refundedAmountUsd = updatedRefundedTotal,
+                        remainingAmountUsd = updatedRemainingUsd,
+                        refundIssueType = issueType,
+                        refundConditionAnswer = conditionAnswer,
+                        refundReason = reason,
+                        refundRestockAction = if (restockItems) "RESTOCK" else "DAMAGED",
+                        refundMethod = refundMethod,
+                        refundProofImageUri = proofImageUri.ifBlank { order.refundProofImageUri },
+                        returnedItemsJson = mergedArr.toString(),
+                        refundedAt = now,
+                        cancelReason = if (newStatus == PosPaymentStatus.CANCELLED) "$issueType: $reason" else order.cancelReason,
+                        cancelledAt = if (newStatus == PosPaymentStatus.CANCELLED) now else order.cancelledAt
+                    )
+                    database.salesOrderDao().updateOrder(nextOrder)
+
+                    // Lazy-load name lookup map at most once instead of querying full table per loop item
+                    var productsByName: Map<String, ProductEntity>? = null
+                    for (ret in validReturns) {
+                        val product = (if (ret.productId.isNotBlank()) database.productDao().getProductById(ret.productId) else null)
+                            ?: (if (ret.sku.isNotBlank()) database.productDao().getProductBySku(ret.sku) else null)
+                            ?: run {
+                                if (productsByName == null) {
+                                    productsByName = database.productDao().getAllProducts().first()
+                                        .associateBy { it.name.lowercase(Locale.ROOT) }
+                                }
+                                productsByName?.get(ret.name.lowercase(Locale.ROOT))
+                            }
+
+                        if (product != null) {
+                            if (restockItems) {
+                                val restoredQty = product.quantity + ret.quantity
+                                database.productDao().updateProduct(
+                                    product.copy(quantity = restoredQty, updatedAt = now)
+                                )
+                                database.stockTransactionDao().insertTransaction(
+                                    StockTransactionEntity(
+                                        productId = product.id,
+                                        sku = product.sku,
+                                        productName = product.name,
+                                        transactionType = "POS_RETURN_RESTOCK",
+                                        quantityDelta = ret.quantity,
+                                        previousQuantity = product.quantity,
+                                        newQuantity = restoredQty,
+                                        note = "Return restock (${order.invoiceNumber}): $issueType - $reason"
+                                    )
+                                )
+                            } else {
+                                database.stockTransactionDao().insertTransaction(
+                                    StockTransactionEntity(
+                                        productId = product.id,
+                                        sku = product.sku,
+                                        productName = product.name,
+                                        transactionType = "POS_RETURN_DAMAGED",
+                                        quantityDelta = 0,
+                                        previousQuantity = product.quantity,
+                                        newQuantity = product.quantity,
+                                        note = "Return write-off (${order.invoiceNumber}, ${ret.quantity}x): $issueType ($conditionAnswer) - $reason"
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    nextOrder
+                }
+
+                if (updatedOrder != null) {
+                    withContext(Dispatchers.Main) {
+                        onComplete(updatedOrder)
                     }
                 }
-            }
-
-            withContext(Dispatchers.Main) {
-                onComplete(updatedOrder)
+            } catch (e: Exception) {
+                Log.e("InventoryViewModel", "Failed to process POS refund for $orderId", e)
             }
         }
     }
@@ -650,26 +790,18 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
             try {
                 val userDao = database.userDao()
                 val existing = userDao.findById(userId)
-                if (existing != null) {
-                    userDao.updateProfile(
-                        id = userId,
-                        fullName = fullName,
-                        phoneNumber = phoneNumber,
-                        uniqueCode = uniqueCode
-                    )
-                } else {
-                    userDao.insert(
-                        UserEntity(
-                            id = userId,
-                            fullName = fullName,
-                            email = "",
-                            passwordHash = "",
-                            role = UserRole.OWNER,
-                            uniqueCode = uniqueCode,
-                            phoneNumber = phoneNumber
-                        )
-                    )
+                if (existing == null) {
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(false, "User account not found")
+                    }
+                    return@launch
                 }
+                userDao.updateProfile(
+                    id = existing.id,
+                    fullName = fullName,
+                    phoneNumber = phoneNumber,
+                    uniqueCode = uniqueCode
+                )
                 withContext(Dispatchers.Main) {
                     onComplete?.invoke(true, null)
                 }
@@ -955,7 +1087,7 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
 
         val salesToday = sales
             .filter { it.createdAt >= todayStart && it.paymentStatus != PosPaymentStatus.CANCELLED }
-            .sumOf { it.totalAmountUsd }
+            .sumOf { (it.totalAmountUsd - it.refundedAmountUsd).coerceAtLeast(0.0) }
 
         base.copy(
             totalSalesToday = salesToday,
@@ -1085,18 +1217,22 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun adjustStock(product: ProductEntity, delta: Int, type: String, note: String? = null) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             try {
-                repository.updateStock(product, delta, type, note)
-                val newQty = (product.quantity + delta).coerceAtLeast(0)
-                if (newQty <= product.reorderLevel) {
-                    StockNotificationHelper.notifyLowStock(
-                        context = getApplication(),
-                        productName = product.name,
-                        sku = product.sku,
-                        remainingQty = newQty,
-                        reorderLevel = product.reorderLevel
-                    )
+                val before = database.productDao().getProductById(product.id) ?: product
+                val updated = repository.updateStock(before, delta, type, note)
+                if (updated) {
+                    val newQty = (before.quantity + delta).coerceAtLeast(0)
+                    // Notify only on downward crossing into low stock
+                    if (delta < 0 && before.quantity > before.reorderLevel && newQty <= before.reorderLevel) {
+                        StockNotificationHelper.notifyLowStock(
+                            context = getApplication(),
+                            productName = before.name,
+                            sku = before.sku,
+                            remainingQty = newQty,
+                            reorderLevel = before.reorderLevel
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 Log.e("InventoryViewModel", "Error in adjustStock", e)
@@ -1259,6 +1395,13 @@ class InventoryViewModel(application: Application) : AndroidViewModel(applicatio
 
     suspend fun getOrderWithItems(orderId: String): OrderWithItems? {
         return orderRepository.getOrderWithItems(orderId)
+    }
+
+    fun cancelOrder(orderId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = orderRepository.cancelOrder(orderId)
+            withContext(Dispatchers.Main) { onResult(result) }
+        }
     }
 
     fun deleteOrder(orderId: String, onComplete: () -> Unit = {}) {

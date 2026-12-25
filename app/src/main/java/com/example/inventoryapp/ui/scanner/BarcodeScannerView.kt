@@ -8,11 +8,13 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.mlkit.vision.MlKitAnalyzer
 import androidx.camera.view.PreviewView
+import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -154,6 +156,7 @@ fun BarcodeScannerScreen(
     }
 }
 
+@androidx.annotation.OptIn(ExperimentalGetImage::class)
 @Composable
 private fun CameraPreview(
     onBarcodeScanned: (String) -> Unit
@@ -162,9 +165,23 @@ private fun CameraPreview(
     val context = LocalContext.current
     val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
     val safeExecutor = remember { SafeCameraExecutor() }
+    val hasDispatchedBarcode = remember { AtomicBoolean(false) }
+    val isDisposed = remember { AtomicBoolean(false) }
+    val barcodeScanner = remember {
+        val options = BarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
+            .build()
+        BarcodeScanning.getClient(options)
+    }
+    val toneGenerator = remember {
+        try {
+            ToneGenerator(AudioManager.STREAM_MUSIC, 70)
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
-    var hasDispatchedBarcode by remember { mutableStateOf(false) }
     val currentOnBarcodeScanned by rememberUpdatedState(onBarcodeScanned)
 
     AndroidView(
@@ -175,6 +192,7 @@ private fun CameraPreview(
 
             val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
             cameraProviderFuture.addListener({
+                if (isDisposed.get()) return@addListener
                 try {
                     val cameraProvider = cameraProviderFuture.get()
                     cameraProviderRef = cameraProvider
@@ -183,61 +201,79 @@ private fun CameraPreview(
                         it.surfaceProvider = previewView.surfaceProvider
                     }
 
-                    val imageAnalysisBuilder = ImageAnalysis.Builder()
+                    val imageAnalysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-
-                    val options = BarcodeScannerOptions.Builder()
-                        .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
                         .build()
-                    val barcodeScanner = BarcodeScanning.getClient(options)
 
-                    val analyzer = MlKitAnalyzer(
-                        listOf(barcodeScanner),
-                        ImageAnalysis.COORDINATE_SYSTEM_ORIGINAL,
-                        safeExecutor
-                    ) { result ->
-                        if (hasDispatchedBarcode) return@MlKitAnalyzer
-                        val barcodes = result?.getValue(barcodeScanner)
-                        if (!barcodes.isNullOrEmpty()) {
-                            // Target the barcode closest to the viewfinder center
-                            val targetBarcode = if (barcodes.size > 1) {
-                                barcodes.minByOrNull { b ->
-                                    val box = b.boundingBox
-                                    if (box != null) {
-                                        val cx = box.centerX()
-                                        val cy = box.centerY()
-                                        cx * cx + cy * cy
+                    imageAnalysis.setAnalyzer(safeExecutor) { imageProxy ->
+                        if (isDisposed.get() || hasDispatchedBarcode.get()) {
+                            imageProxy.close()
+                            return@setAnalyzer
+                        }
+                        val mediaImage = imageProxy.image
+                        if (mediaImage == null) {
+                            imageProxy.close()
+                            return@setAnalyzer
+                        }
+                        val rotation = imageProxy.imageInfo.rotationDegrees
+                        val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
+                        val uprightWidth = if (rotation == 90 || rotation == 270) imageProxy.height else imageProxy.width
+                        val uprightHeight = if (rotation == 90 || rotation == 270) imageProxy.width else imageProxy.height
+                        val frameCenterX = uprightWidth / 2f
+                        val frameCenterY = uprightHeight / 2f
+
+                        try {
+                            barcodeScanner.process(inputImage)
+                                .addOnSuccessListener(safeExecutor) { barcodes ->
+                                    if (isDisposed.get() || hasDispatchedBarcode.get() || barcodes.isEmpty()) return@addOnSuccessListener
+                                    // Target the barcode closest to the frame center
+                                    val targetBarcode = if (barcodes.size > 1) {
+                                        barcodes.minByOrNull { b ->
+                                            val box = b.boundingBox
+                                            if (box != null) {
+                                                val dx = box.centerX() - frameCenterX
+                                                val dy = box.centerY() - frameCenterY
+                                                dx * dx + dy * dy
+                                            } else {
+                                                Float.MAX_VALUE
+                                            }
+                                        } ?: barcodes.first()
                                     } else {
-                                        Int.MAX_VALUE
+                                        barcodes.first()
                                     }
-                                } ?: barcodes.first()
-                            } else {
-                                barcodes.first()
-                            }
 
-                            val exactCode = extractExactBarcodeNumber(targetBarcode)
-                            if (!exactCode.isNullOrBlank() && !hasDispatchedBarcode) {
-                                hasDispatchedBarcode = true
-                                mainExecutor.execute {
-                                    try {
-                                        val toneGen = ToneGenerator(AudioManager.STREAM_MUSIC, 70)
-                                        toneGen.startTone(ToneGenerator.TONE_PROP_BEEP, 100)
-                                    } catch (e: Exception) {
-                                        // Ignore tone generator errors if unsupported or muted
+                                    val exactCode = extractExactBarcodeNumber(targetBarcode)
+                                    if (!exactCode.isNullOrBlank() && hasDispatchedBarcode.compareAndSet(false, true)) {
+                                        mainExecutor.execute {
+                                            if (isDisposed.get()) return@execute
+                                            try {
+                                                toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 100)
+                                            } catch (_: Exception) {
+                                                // Ignore tone generator errors if unsupported or muted
+                                            }
+                                            try {
+                                                cameraProvider.unbindAll()
+                                            } catch (e: Exception) {
+                                                Log.e("CameraPreview", "Error unbinding camera upon scan", e)
+                                            }
+                                            currentOnBarcodeScanned(exactCode)
+                                        }
                                     }
-                                    try {
-                                        cameraProvider.unbindAll()
-                                    } catch (e: Exception) {
-                                        Log.e("CameraPreview", "Error unbinding camera upon scan", e)
-                                    }
-                                    currentOnBarcodeScanned(exactCode)
                                 }
+                                .addOnFailureListener { e ->
+                                    if (!isDisposed.get()) {
+                                        Log.w("CameraPreview", "Barcode analysis failed", e)
+                                    }
+                                }
+                                .addOnCompleteListener {
+                                    imageProxy.close()
+                                }
+                        } catch (e: Exception) {
+                            imageProxy.close()
+                            if (!isDisposed.get()) {
+                                Log.w("CameraPreview", "Scanner process error", e)
                             }
                         }
-                    }
-
-                    val imageAnalysis = imageAnalysisBuilder.build().also {
-                        it.setAnalyzer(safeExecutor, analyzer)
                     }
 
                     cameraProvider.unbindAll()
@@ -259,12 +295,23 @@ private fun CameraPreview(
 
     DisposableEffect(Unit) {
         onDispose {
+            isDisposed.set(true)
             try {
                 cameraProviderRef?.unbindAll()
             } catch (e: Exception) {
                 Log.e("CameraPreview", "Error on camera unbind", e)
             }
             safeExecutor.shutdown()
+            try {
+                barcodeScanner.close()
+            } catch (e: Exception) {
+                Log.w("CameraPreview", "Error closing barcode scanner", e)
+            }
+            try {
+                toneGenerator?.release()
+            } catch (e: Exception) {
+                Log.w("CameraPreview", "Error releasing tone generator", e)
+            }
         }
     }
 }

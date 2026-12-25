@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -37,7 +36,6 @@ import com.example.inventoryapp.ui.components.ProofPhotoGallery
 import com.example.inventoryapp.ui.theme.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -134,7 +132,7 @@ fun SupplierIssuesScreen(
                     selectedIndex = selectedStatusFilter,
                     onSelected = { selectedStatusFilter = it },
                     isDarkTheme = isDarkTheme,
-                    modifier = Modifier.width(106.dp)
+                    modifier = Modifier.widthIn(min = 106.dp)
                 )
 
                 if (selectedMiddlemanFilter != null) {
@@ -254,7 +252,7 @@ fun SupplierIssuesScreen(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.35f) else M3StatusDoneBg,
+                            color = if (isDarkTheme) AppEmerald.copy(alpha = 0.2f) else M3StatusDoneBg,
                             modifier = Modifier.size(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -359,53 +357,6 @@ fun SupplierIssuesScreen(
 }
 
 @Composable
-private fun IssueKpiCard(
-    icon: ImageVector,
-    iconBg: Color,
-    iconTint: Color,
-    label: String,
-    count: Int,
-    countColor: Color,
-    isSelected: Boolean,
-    isDarkTheme: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
-    val borderCol = if (isSelected) iconTint else (if (isDarkTheme) AppDarkOutline else M3CardBorder)
-    val textMuted = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
-
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = cardBg,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderCol),
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = iconBg,
-                modifier = Modifier.size(30.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(label, fontSize = 11.5.sp, color = textMuted)
-            Text(
-                text = "$count",
-                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = countColor
-            )
-        }
-    }
-}
-
-@Composable
 private fun CompactIssueRow(
     issue: SupplierIssueEntity,
     isDarkTheme: Boolean,
@@ -473,7 +424,7 @@ private fun CompactIssueRow(
                             text = issue.orderNumber,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isDarkTheme) Color(0xFF93C5FD) else M3SecondaryBlue,
+                            color = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -508,8 +459,27 @@ private fun IssueDetailBottomSheet(
     val (statusLabel, statusBg, statusFg) = issueStatusStyle(issue.status, isDarkTheme)
     val timeAgo = remember(issue.createdAt) { formatRelativeTime(issue.createdAt) }
     val buyerInitials = remember(issue.middlemanName) {
-        issue.middlemanName.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("").ifBlank { "MM" }
+        issue.middlemanName.trim().split(ISSUE_WHITESPACE_REGEX).mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("").ifBlank { "MM" }
     }
+
+    val proofPhotoUris = remember(issue.proofImageUri) {
+        issue.proofImageUri
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+    }
+
+    val statusChoices = remember {
+        listOf(
+            SupplierIssueStatus.OPEN to "Open",
+            SupplierIssueStatus.ACKNOWLEDGED to "In Progress",
+            SupplierIssueStatus.REPLACEMENT_SENT to "Replacement Sent",
+            SupplierIssueStatus.RESOLVED to "Resolved",
+            SupplierIssueStatus.DISMISSED to "Dismissed"
+        )
+    }
+    var selectedStatus by remember(issue.id) { mutableStateOf(issue.status) }
+    var statusMenuExpanded by remember { mutableStateOf(false) }
 
     val resolutionOptions = listOf(
         "Replace Items",
@@ -591,7 +561,7 @@ private fun IssueDetailBottomSheet(
                             text = "${issue.orderNumber} ↗",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isDarkTheme) Color(0xFF93C5FD) else M3SecondaryBlue,
+                            color = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
@@ -644,17 +614,60 @@ private fun IssueDetailBottomSheet(
                         fontWeight = FontWeight.Medium,
                         color = textPrimary
                     )
-                    if (issue.proofImageUri.isNotBlank()) {
+                    if (proofPhotoUris.isNotEmpty()) {
                         Spacer(Modifier.height(4.dp))
                         ProofPhotoGallery(
-                            photoUris = listOf(issue.proofImageUri),
+                            photoUris = proofPhotoUris,
+                            isReadOnly = true,
                             isDarkTheme = isDarkTheme
                         )
                     }
                 }
             }
 
-            // 4. Resolution Dropdown Box
+            // 4. Status Selector Dropdown (exposes ACKNOWLEDGED, REPLACEMENT_SENT, RESOLVED, DISMISSED)
+            Box(modifier = Modifier.fillMaxWidth()) {
+                val selectedStatusLabel = statusChoices.find { it.first == selectedStatus }?.second ?: selectedStatus.name
+                Surface(
+                    onClick = { statusMenuExpanded = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = sheetBg,
+                    border = BorderStroke(1.dp, borderCol),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Issue Status", fontSize = 11.sp, color = textSecondary)
+                            Spacer(Modifier.height(2.dp))
+                            Text(selectedStatusLabel, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textPrimary)
+                        }
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = textSecondary, modifier = Modifier.size(20.dp))
+                    }
+                }
+                DropdownMenu(
+                    expanded = statusMenuExpanded,
+                    onDismissRequest = { statusMenuExpanded = false },
+                    modifier = Modifier.background(sheetBg)
+                ) {
+                    statusChoices.forEach { (st, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label, color = textPrimary, fontWeight = if (st == selectedStatus) FontWeight.Bold else FontWeight.Normal) },
+                            onClick = {
+                                selectedStatus = st
+                                statusMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            // 5. Resolution Dropdown Box
             Box(modifier = Modifier.fillMaxWidth()) {
                 Surface(
                     onClick = { resolutionMenuExpanded = true },
@@ -708,7 +721,7 @@ private fun IssueDetailBottomSheet(
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.25f) else M3TonalBlueSurface,
-                        contentColor = if (isDarkTheme) Color(0xFF93C5FD) else M3SecondaryBlue
+                        contentColor = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue
                     ),
                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                     modifier = Modifier.weight(1f).height(48.dp)
@@ -716,19 +729,33 @@ private fun IssueDetailBottomSheet(
                     Text("View PO", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
 
-                val (nextStatus, nextLabel, nextBg) = when (issue.status) {
-                    SupplierIssueStatus.OPEN -> Triple(SupplierIssueStatus.ACKNOWLEDGED, "Mark Progress", M3PrimaryPurple)
-                    SupplierIssueStatus.ACKNOWLEDGED,
-                    SupplierIssueStatus.REPLACEMENT_SENT -> Triple(SupplierIssueStatus.RESOLVED, "Mark Resolved", M3StatusDoneFg)
-                    else -> Triple(SupplierIssueStatus.RESOLVED, "Resolved", M3StatusDoneFg)
+                val hasStatusChanged = selectedStatus != issue.status
+                val (nextStatus, nextLabel, nextBg) = if (hasStatusChanged) {
+                    val label = statusChoices.find { it.first == selectedStatus }?.second ?: "Save Status"
+                    val bg = when (selectedStatus) {
+                        SupplierIssueStatus.RESOLVED -> M3StatusDoneFg
+                        SupplierIssueStatus.DISMISSED -> M3StatusErrorFg
+                        SupplierIssueStatus.REPLACEMENT_SENT -> M3SecondaryBlue
+                        else -> M3PrimaryPurple
+                    }
+                    Triple(selectedStatus, "Update Status", bg)
+                } else {
+                    when (issue.status) {
+                        SupplierIssueStatus.OPEN -> Triple(SupplierIssueStatus.ACKNOWLEDGED, "Mark Progress", M3PrimaryPurple)
+                        SupplierIssueStatus.ACKNOWLEDGED,
+                        SupplierIssueStatus.REPLACEMENT_SENT -> Triple(SupplierIssueStatus.RESOLVED, "Mark Resolved", M3StatusDoneFg)
+                        SupplierIssueStatus.DISMISSED -> Triple(SupplierIssueStatus.DISMISSED, "Dismissed", textSecondary)
+                        SupplierIssueStatus.RESOLVED -> Triple(SupplierIssueStatus.RESOLVED, "Resolved", M3StatusDoneFg)
+                    }
                 }
-                val isAlreadyResolved = issue.status == SupplierIssueStatus.RESOLVED || issue.status == SupplierIssueStatus.DISMISSED
+                val isAlreadyClosed = !hasStatusChanged &&
+                    (issue.status == SupplierIssueStatus.RESOLVED || issue.status == SupplierIssueStatus.DISMISSED)
 
                 Button(
                     onClick = {
-                        if (!isAlreadyResolved) {
+                        if (!isAlreadyClosed) {
                             onUpdateStatus(nextStatus, selectedResolution)
-                            Toast.makeText(context, "Updated to $nextLabel", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Updated status", Toast.LENGTH_SHORT).show()
                         } else {
                             animateDismiss()
                         }
@@ -753,22 +780,32 @@ private fun issueStatusStyle(
 ): Triple<String, Color, Color> = when (status) {
     SupplierIssueStatus.OPEN -> Triple(
         "Open",
-        if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.45f) else M3StatusErrorBg,
+        if (isDarkTheme) AppRose.copy(alpha = 0.2f) else M3StatusErrorBg,
         if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
     )
-    SupplierIssueStatus.ACKNOWLEDGED,
-    SupplierIssueStatus.REPLACEMENT_SENT -> Triple(
+    SupplierIssueStatus.ACKNOWLEDGED -> Triple(
         "Progress",
         if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.3f) else M3StatusConfirmedBg,
-        if (isDarkTheme) Color(0xFFC7D2FE) else M3PrimaryPurple
+        if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple
     )
-    SupplierIssueStatus.RESOLVED,
-    SupplierIssueStatus.DISMISSED -> Triple(
+    SupplierIssueStatus.REPLACEMENT_SENT -> Triple(
+        "Replacement",
+        if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.28f) else M3StatusTransitBg,
+        if (isDarkTheme) Color(0xFFC4B5FD) else M3StatusTransitFg
+    )
+    SupplierIssueStatus.RESOLVED -> Triple(
         "Resolved",
-        if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else M3StatusDoneBg,
+        if (isDarkTheme) AppEmerald.copy(alpha = 0.2f) else M3StatusDoneBg,
         if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
     )
+    SupplierIssueStatus.DISMISSED -> Triple(
+        "Dismissed",
+        if (isDarkTheme) AppDarkCard else Color(0xFFEEF0F6),
+        if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    )
 }
+
+private val ISSUE_WHITESPACE_REGEX = Regex("\\s+")
 
 private val ISSUE_SHORT_DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
     override fun initialValue(): SimpleDateFormat = SimpleDateFormat("MMM d", Locale.US)

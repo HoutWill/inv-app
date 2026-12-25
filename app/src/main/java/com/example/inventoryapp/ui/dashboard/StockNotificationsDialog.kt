@@ -1,11 +1,5 @@
 package com.example.inventoryapp.ui.dashboard
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -24,41 +18,77 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.inventoryapp.data.local.entity.PartnerConnectionWithUser
 import com.example.inventoryapp.data.local.entity.ProductEntity
 import com.example.inventoryapp.data.local.entity.PurchaseOrderEntity
 import com.example.inventoryapp.data.local.entity.PurchaseOrderStatus
 import com.example.inventoryapp.data.local.entity.StockTransactionEntity
 import com.example.inventoryapp.data.local.entity.SupplierEntity
 import com.example.inventoryapp.ui.theme.*
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+
+private val NOTIF_DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("MMM d", Locale.US)
+}
+
+private val NOTIF_WHITESPACE_REGEX = Regex("\\s+")
 
 data class NotificationItemData(
     val id: String,
     val title: String,
     val details: String,
+    val timestampMs: Long,
     val timeAgo: String,
     val categoryLabel: String,
     val initials: String,
     val avatarBgColor: Color,
+    val avatarTextColor: Color,
     val badgeIcon: ImageVector,
     val badgeBgColor: Color,
     val badgeTintColor: Color,
-    val isUnread: Boolean = true,
     val productRef: ProductEntity? = null,
-    val orderRef: PurchaseOrderEntity? = null
+    val orderRef: PurchaseOrderEntity? = null,
+    val isPartnerRequest: Boolean = false
 )
 
+private fun formatRelativeTime(timestampMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    if (timestampMs <= 0L) return "Unknown"
+    val diffMs = (nowMs - timestampMs).coerceAtLeast(0L)
+    val minutes = diffMs / 60_000L
+    val hours = minutes / 60L
+    val days = hours / 24L
+    return when {
+        minutes < 1 -> "Just now"
+        minutes < 60 -> "${minutes}m ago"
+        hours < 24 -> "${hours}h ago"
+        days < 7 -> "${days}d ago"
+        else -> {
+            val fmt = NOTIF_DATE_FORMAT.get() ?: SimpleDateFormat("MMM d", Locale.US)
+            fmt.format(Date(timestampMs))
+        }
+    }
+}
+
+private fun initialsFromName(name: String, fallback: String): String {
+    return name.trim().split(NOTIF_WHITESPACE_REGEX)
+        .mapNotNull { it.firstOrNull()?.toString() }
+        .take(2)
+        .joinToString("")
+        .ifBlank { fallback }
+        .uppercase(Locale.ROOT)
+}
+
 /**
- * Redesigned Notifications & Alerts Bottom Sheet.
- * Matching the exact visual layout:
- * - Header: "Notifications" title, "X stock · Y supplier" subtitle, circular X close button
- * - Filter dropdown pill: "All (9) ˅"
- * - Subheader row: "Today" on left, "X updates" on right
- * - List rows: Avatar circle with initials + overlay badge icon + Title — Details line + Time in blue · Category + Blue unread dot + More Options (···)
+ * Notifications & Alerts Bottom Sheet driven strictly by real Room data:
+ * - Low stock & out-of-stock products (real `updatedAt` timestamps; opens product details on tap)
+ * - Purchase order status updates (real `updatedAt` timestamps & accurate status descriptions)
+ * - Pending incoming partner connection requests (real `createdAt` timestamps)
+ * - Working `MoreHoriz` menu (40dp target) with Mark as read/unread and Open.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,114 +97,176 @@ fun StockNotificationsDialog(
     recentTransactions: List<StockTransactionEntity>,
     purchaseOrders: List<PurchaseOrderEntity> = emptyList(),
     suppliers: List<SupplierEntity> = emptyList(),
+    partnerRequests: List<PartnerConnectionWithUser> = emptyList(),
     isDarkTheme: Boolean = isSystemInDarkTheme(),
     onDismiss: () -> Unit,
     onRestock: (ProductEntity, Int) -> Unit,
+    onOpenProduct: (ProductEntity) -> Unit = {},
     onOpenOrder: (PurchaseOrderEntity) -> Unit = {},
+    onOpenPartnerRequests: () -> Unit = {},
     onOpenSuppliers: () -> Unit = {},
     onViewAllCatalog: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedFilterIndex by remember { mutableIntStateOf(0) }
     var isDropdownExpanded by remember { mutableStateOf(false) }
+    var readIds by remember { mutableStateOf(setOf<String>()) }
 
     val bgCard = if (isDarkTheme) AppDarkSurface else Color.White
-    val unreadBg = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF0F7FF)
-    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else Color(0xFF0F172A)
-    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else Color(0xFF64748B)
-    val borderCol = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val unreadBg = if (isDarkTheme) AppDarkCard else M3TonalBlueSurfaceAlt
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
     val chipBg = if (isDarkTheme) AppDarkBackground else Color(0xFFF1F5F9)
 
-    // Build notification data items
-    val notificationItems = remember(lowStockProducts, purchaseOrders, recentTransactions) {
+    val notificationItems = remember(lowStockProducts, purchaseOrders, partnerRequests, isDarkTheme) {
+        val now = System.currentTimeMillis()
         val list = mutableListOf<NotificationItemData>()
 
-        // 1. Out of Stock & Low Stock Items
+        // 1. Incoming Partner Requests
+        partnerRequests.forEach { req ->
+            val partnerName = req.partnerUser.fullName.ifBlank { req.partnerUser.uniqueCode }
+            list.add(
+                NotificationItemData(
+                    id = "partner_${req.connection.id}",
+                    title = partnerName,
+                    details = if (req.connection.requestNote.isNotBlank()) {
+                        "Partner request · \"${req.connection.requestNote}\""
+                    } else {
+                        "Sent a partner connection request (${req.partnerUser.uniqueCode})"
+                    },
+                    timestampMs = req.connection.createdAt,
+                    timeAgo = formatRelativeTime(req.connection.createdAt, now),
+                    categoryLabel = "Partner",
+                    initials = initialsFromName(partnerName, "PR"),
+                    avatarBgColor = if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.6f) else M3TonalBlueSurface,
+                    avatarTextColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
+                    badgeIcon = Icons.Outlined.PersonAdd,
+                    badgeBgColor = M3PrimaryPurple,
+                    badgeTintColor = Color.White,
+                    isPartnerRequest = true
+                )
+            )
+        }
+
+        // 2. Out of Stock & Low Stock Items
         lowStockProducts.forEach { p ->
             val isOutOfStock = p.quantity <= 0
-            val initials = p.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString("").ifBlank { "P" }.uppercase(Locale.ROOT)
-
             list.add(
                 NotificationItemData(
                     id = "prod_${p.id}",
                     title = p.name,
-                    details = if (isOutOfStock) "Out of stock · 0 left (reorder at ${p.reorderLevel})" else "Low stock · ${p.quantity} left (reorder at ${p.reorderLevel})",
-                    timeAgo = if (isOutOfStock) "10m ago" else "45m ago",
+                    details = if (isOutOfStock) {
+                        "Out of stock · 0 left (reorder at ${p.reorderLevel})"
+                    } else {
+                        "Low stock · ${p.quantity} left (reorder at ${p.reorderLevel})"
+                    },
+                    timestampMs = p.updatedAt,
+                    timeAgo = formatRelativeTime(p.updatedAt, now),
                     categoryLabel = if (isOutOfStock) "Out of Stock" else "Low Stock",
-                    initials = initials,
-                    avatarBgColor = if (isOutOfStock) Color(0xFFFFE4E6) else Color(0xFFFEF3C7),
-                    badgeIcon = if (isOutOfStock) Icons.Default.Warning else Icons.Default.Inventory2,
-                    badgeBgColor = if (isOutOfStock) Color(0xFFEF4444) else Color(0xFFF59E0B),
+                    initials = initialsFromName(p.name, "P"),
+                    avatarBgColor = when {
+                        isOutOfStock && isDarkTheme -> Color(0xFF7F1D1D).copy(alpha = 0.55f)
+                        isOutOfStock -> M3StatusErrorBg
+                        isDarkTheme -> Color(0xFF78350F).copy(alpha = 0.55f)
+                        else -> M3StatusPendingBg
+                    },
+                    avatarTextColor = when {
+                        isOutOfStock && isDarkTheme -> Color(0xFFF87171)
+                        isOutOfStock -> M3StatusErrorFg
+                        isDarkTheme -> Color(0xFFFBBF24)
+                        else -> M3StatusPendingFg
+                    },
+                    badgeIcon = if (isOutOfStock) Icons.Default.Warning else Icons.Outlined.Inventory2,
+                    badgeBgColor = if (isOutOfStock) M3StatusErrorFg else AppAmber,
                     badgeTintColor = Color.White,
-                    isUnread = true,
                     productRef = p
                 )
             )
         }
 
-        // 2. Supplier Orders (Purchase Orders)
-        purchaseOrders.filter { it.status != PurchaseOrderStatus.CANCELLED }.forEach { po ->
-            val initials = po.supplierName.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString("").ifBlank { "PO" }.uppercase(Locale.ROOT)
-            val statusLabel = when (po.status) {
-                PurchaseOrderStatus.DELIVERED -> "Shipped"
-                PurchaseOrderStatus.CONFIRMED -> "Confirmed"
-                PurchaseOrderStatus.RECEIVED -> "Received"
-                PurchaseOrderStatus.PENDING -> "Pending"
-                PurchaseOrderStatus.REJECTED -> "Rejected"
-                else -> "Update"
+        // 3. Supplier Orders (Purchase Orders) with accurate status-specific copy
+        purchaseOrders
+            .filter { it.status != PurchaseOrderStatus.CANCELLED }
+            .forEach { po ->
+                val (statusLabel, details, badgeColor, badgeIcon) = when (po.status) {
+                    PurchaseOrderStatus.DELIVERED -> Quad(
+                        "Transit",
+                        buildString {
+                            append(po.supplierName.ifBlank { "Supplier" })
+                            append(" · ${po.totalQuantity} units in transit")
+                            if (po.carrierName.isNotBlank()) append(" via ${po.carrierName}")
+                        },
+                        M3SecondaryBlue,
+                        Icons.Outlined.LocalShipping
+                    )
+                    PurchaseOrderStatus.CONFIRMED -> Quad(
+                        "Confirmed",
+                        "${po.supplierName.ifBlank { "Supplier" }} · ${po.totalQuantity} units confirmed",
+                        M3PrimaryPurple,
+                        Icons.Outlined.CheckCircle
+                    )
+                    PurchaseOrderStatus.RECEIVED -> Quad(
+                        "Received",
+                        "${po.supplierName.ifBlank { "Supplier" }} · ${po.totalQuantity} units received into stock",
+                        AppEmerald,
+                        Icons.Outlined.Inventory2
+                    )
+                    PurchaseOrderStatus.REJECTED -> Quad(
+                        "Rejected",
+                        "${po.supplierName.ifBlank { "Supplier" }} · order rejected",
+                        M3StatusErrorFg,
+                        Icons.Outlined.Cancel
+                    )
+                    else -> Quad(
+                        "Pending",
+                        "${po.supplierName.ifBlank { "Supplier" }} · ${po.totalQuantity} units awaiting confirmation",
+                        AppAmber,
+                        Icons.Outlined.Schedule
+                    )
+                }
+
+                list.add(
+                    NotificationItemData(
+                        id = "po_${po.id}",
+                        title = "${po.orderNumber} $statusLabel",
+                        details = details,
+                        timestampMs = po.updatedAt,
+                        timeAgo = formatRelativeTime(po.updatedAt, now),
+                        categoryLabel = "Order",
+                        initials = initialsFromName(po.supplierName, "PO"),
+                        avatarBgColor = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.55f) else M3StatusDoneBg,
+                        avatarTextColor = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg,
+                        badgeIcon = badgeIcon,
+                        badgeBgColor = badgeColor,
+                        badgeTintColor = Color.White,
+                        orderRef = po
+                    )
+                )
             }
 
-            list.add(
-                NotificationItemData(
-                    id = "po_${po.id}",
-                    title = "${po.orderNumber} $statusLabel",
-                    details = "${po.supplierName} · ${po.totalQuantity} cartons dispatched",
-                    timeAgo = "2m ago",
-                    categoryLabel = "Order",
-                    initials = initials,
-                    avatarBgColor = Color(0xFFDCFCE7),
-                    badgeIcon = Icons.Default.LocalShipping,
-                    badgeBgColor = Color(0xFF10B981),
-                    badgeTintColor = Color.White,
-                    isUnread = true,
-                    orderRef = po
-                )
-            )
-        }
-
-        // 3. Pricing Updates / Activity
-        if (lowStockProducts.isNotEmpty()) {
-            val p = lowStockProducts.first()
-            list.add(
-                NotificationItemData(
-                    id = "price_${p.id}",
-                    title = "Price update on ${p.name}",
-                    details = "Wholesale dropped to $${String.format(Locale.US, "%.2f", p.costPrice)}/unit",
-                    timeAgo = "18m ago",
-                    categoryLabel = "Pricing",
-                    initials = "PU",
-                    avatarBgColor = Color(0xFFE0F2FE),
-                    badgeIcon = Icons.Default.LocalOffer,
-                    badgeBgColor = Color(0xFF7871F8),
-                    badgeTintColor = Color.White,
-                    isUnread = true
-                )
-            )
-        }
-
-        list
+        list.sortedByDescending { it.timestampMs }
     }
 
     val stockAlertCount = notificationItems.count { it.categoryLabel == "Out of Stock" || it.categoryLabel == "Low Stock" }
-    val supplierAlertCount = notificationItems.count { it.categoryLabel == "Order" }
-    val pricingCount = notificationItems.count { it.categoryLabel == "Pricing" }
+    val orderAlertCount = notificationItems.count { it.categoryLabel == "Order" }
+    val partnerAlertCount = notificationItems.count { it.categoryLabel == "Partner" }
 
     val filteredNotifications = remember(notificationItems, selectedFilterIndex) {
         when (selectedFilterIndex) {
             1 -> notificationItems.filter { it.categoryLabel == "Out of Stock" || it.categoryLabel == "Low Stock" }
             2 -> notificationItems.filter { it.categoryLabel == "Order" }
-            3 -> notificationItems.filter { it.categoryLabel == "Pricing" }
+            3 -> notificationItems.filter { it.categoryLabel == "Partner" }
             else -> notificationItems
+        }
+    }
+
+    val openItemAction: (NotificationItemData) -> Unit = { item ->
+        readIds = readIds + item.id
+        when {
+            item.isPartnerRequest -> onOpenPartnerRequests()
+            item.productRef != null -> onOpenProduct(item.productRef)
+            item.orderRef != null -> onOpenOrder(item.orderRef)
         }
     }
 
@@ -188,9 +280,10 @@ fun StockNotificationsDialog(
                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
                 width = 38.dp,
                 height = 4.dp,
-                color = textSecondary.copy(alpha = 0.35f)
+                color = if (isDarkTheme) textSecondary.copy(alpha = 0.4f) else M3DragHandle
             )
         },
+        tonalElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
@@ -222,7 +315,7 @@ fun StockNotificationsDialog(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "$stockAlertCount stock · $supplierAlertCount supplier",
+                        text = "$stockAlertCount stock · $orderAlertCount orders · $partnerAlertCount partners",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = textSecondary
@@ -235,26 +328,26 @@ fun StockNotificationsDialog(
                     shape = CircleShape,
                     color = chipBg,
                     border = BorderStroke(1.dp, borderCol),
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
                             tint = textPrimary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
 
-            // Dropdown Filter Selector: "All (9) ˅"
+            // Dropdown Filter Selector
             Box(modifier = Modifier.fillMaxWidth()) {
                 val filterOptions = listOf(
                     "All (${notificationItems.size})",
                     "Stock Alerts ($stockAlertCount)",
-                    "Supplier Updates ($supplierAlertCount)",
-                    "Pricing Updates ($pricingCount)"
+                    "Orders ($orderAlertCount)",
+                    "Partner Requests ($partnerAlertCount)"
                 )
 
                 Surface(
@@ -288,9 +381,8 @@ fun StockNotificationsDialog(
                 DropdownMenu(
                     expanded = isDropdownExpanded,
                     onDismissRequest = { isDropdownExpanded = false },
-                    modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .background(bgCard)
+                    containerColor = bgCard,
+                    modifier = Modifier.fillMaxWidth(0.9f)
                 ) {
                     filterOptions.forEachIndexed { index, option ->
                         DropdownMenuItem(
@@ -299,7 +391,7 @@ fun StockNotificationsDialog(
                                     text = option,
                                     fontSize = 14.sp,
                                     fontWeight = if (selectedFilterIndex == index) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selectedFilterIndex == index) AppPrimary else textPrimary
+                                    color = if (selectedFilterIndex == index) M3PrimaryPurple else textPrimary
                                 )
                             },
                             onClick = {
@@ -313,7 +405,8 @@ fun StockNotificationsDialog(
 
             Spacer(Modifier.height(14.dp))
 
-            // Subheader: "Today" — "7 updates"
+            // Subheader with unread count and optional Mark all read
+            val unreadCount = filteredNotifications.count { it.id !in readIds }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -322,17 +415,36 @@ fun StockNotificationsDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Today",
+                    text = "Recent Updates",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = textPrimary
                 )
-                Text(
-                    text = "${filteredNotifications.size} updates",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = textSecondary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (unreadCount > 0) {
+                        TextButton(
+                            onClick = { readIds = readIds + filteredNotifications.map { it.id } },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.heightIn(min = 32.dp)
+                        ) {
+                            Text(
+                                text = "Mark all read",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = M3PrimaryPurple
+                            )
+                        }
+                    }
+                    Text(
+                        text = "${filteredNotifications.size} updates",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textSecondary
+                    )
+                }
             }
 
             // Notification List
@@ -365,22 +477,23 @@ fun StockNotificationsDialog(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .consumeBottomSheetNestedDismiss()
                 ) {
                     items(filteredNotifications, key = { it.id }) { item ->
+                        val isUnread = item.id !in readIds
                         NotificationCardRow(
                             item = item,
+                            isUnread = isUnread,
                             unreadBg = unreadBg,
                             bgCard = bgCard,
                             borderCol = borderCol,
                             textPrimary = textPrimary,
                             textSecondary = textSecondary,
-                            onItemClick = {
-                                if (item.productRef != null) {
-                                    onRestock(item.productRef, 10)
-                                } else if (item.orderRef != null) {
-                                    onOpenOrder(item.orderRef)
-                                }
-                            }
+                            onItemClick = { openItemAction(item) },
+                            onToggleRead = {
+                                readIds = if (isUnread) readIds + item.id else readIds - item.id
+                            },
+                            onOpen = { openItemAction(item) }
                         )
                     }
                 }
@@ -391,21 +504,29 @@ fun StockNotificationsDialog(
     }
 }
 
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
 @Composable
 private fun NotificationCardRow(
     item: NotificationItemData,
+    isUnread: Boolean,
     unreadBg: Color,
     bgCard: Color,
     borderCol: Color,
     textPrimary: Color,
     textSecondary: Color,
-    onItemClick: () -> Unit
+    onItemClick: () -> Unit,
+    onToggleRead: () -> Unit,
+    onOpen: () -> Unit
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
     Surface(
         onClick = onItemClick,
         shape = RoundedCornerShape(16.dp),
-        color = if (item.isUnread) unreadBg else bgCard,
+        color = if (isUnread) unreadBg else bgCard,
         border = BorderStroke(1.dp, borderCol.copy(alpha = 0.6f)),
+        shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -417,7 +538,6 @@ private fun NotificationCardRow(
                 modifier = Modifier.size(46.dp),
                 contentAlignment = Alignment.BottomEnd
             ) {
-                // Main Initials Avatar Circle
                 Surface(
                     shape = CircleShape,
                     color = item.avatarBgColor,
@@ -428,12 +548,11 @@ private fun NotificationCardRow(
                             text = item.initials,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF1E293B)
+                            color = item.avatarTextColor
                         )
                     }
                 }
 
-                // Overlay Badge Icon on bottom right
                 Surface(
                     shape = CircleShape,
                     color = item.badgeBgColor,
@@ -455,38 +574,24 @@ private fun NotificationCardRow(
 
             // Middle Content Column
             Column(modifier = Modifier.weight(1f)) {
-                // Line 1: Title — Details
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = item.title,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = " — ${item.details}",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = "${item.title} — ${item.details}",
+                    fontSize = 13.sp,
+                    fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Medium,
+                    color = textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 17.sp
+                )
 
                 Spacer(Modifier.height(3.dp))
 
-                // Line 2: Time (Blue) · Category (Muted Gray)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = item.timeAgo,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF7871F8) // Bright Purple
+                        color = M3PrimaryPurple
                     )
                     Text(
                         text = "  ·  ",
@@ -501,31 +606,75 @@ private fun NotificationCardRow(
                 }
             }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
 
-            // Right Actions: Blue Unread Dot + More Options (···)
+            // Right Actions: Unread Dot + Working More Options Menu (40dp target)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                if (item.isUnread) {
+                if (isUnread) {
                     Surface(
                         shape = CircleShape,
-                        color = Color(0xFF7871F8),
+                        color = M3PrimaryPurple,
                         modifier = Modifier.size(8.dp)
                     ) {}
                 }
 
-                IconButton(
-                    onClick = { /* More Options */ },
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreHoriz,
-                        contentDescription = "More Options",
-                        tint = textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreHoriz,
+                            contentDescription = "More Options",
+                            tint = textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        containerColor = bgCard
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Open", color = textPrimary) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.OpenInNew,
+                                    contentDescription = null,
+                                    tint = M3PrimaryPurple,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onOpen()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = if (isUnread) "Mark as read" else "Mark as unread",
+                                    color = textPrimary
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isUnread) Icons.Outlined.Done else Icons.Outlined.MarkEmailUnread,
+                                    contentDescription = null,
+                                    tint = textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onToggleRead()
+                            }
+                        )
+                    }
                 }
             }
         }

@@ -51,11 +51,13 @@ import com.example.inventoryapp.ui.theme.*
 fun EditProfileBottomSheet(
     user: UserEntity,
     isDarkTheme: Boolean = false,
+    saveError: String? = null,
     onDismiss: () -> Unit,
     onSave: (fullName: String, phoneNumber: String, uniqueCode: String) -> Unit,
+    onSaveAsync: ((fullName: String, phoneNumber: String, uniqueCode: String, onResult: (Boolean, String?) -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -67,12 +69,19 @@ fun EditProfileBottomSheet(
     var nameError by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
 
-    val bgCard = if (isDarkTheme) Color(0xFF1C1C1E) else M3BgLight
-    val cardSurface = if (isDarkTheme) Color(0xFF2C2C2E) else Color.White
-    val textPrimary = if (isDarkTheme) Color.White else M3TextPrimary
-    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else M3TextMuted
-    val borderCol = if (isDarkTheme) Color(0xFF38383A) else M3CardBorder
-    val pillBg = if (isDarkTheme) Color(0xFF38383A) else M3TonalBlueSurface
+    LaunchedEffect(saveError) {
+        if (!saveError.isNullOrBlank()) {
+            isSaving = false
+            nameError = saveError
+        }
+    }
+
+    val bgCard = if (isDarkTheme) AppDarkSurface else M3BgLight
+    val cardSurface = if (isDarkTheme) AppDarkCard else Color.White
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val pillBg = if (isDarkTheme) AppDarkOutline else M3TonalBlueSurface
 
     val dynamicInitials = remember(fullName) {
         fullName.trim().split("\\s+".toRegex())
@@ -84,7 +93,7 @@ fun EditProfileBottomSheet(
     }
 
     val roleLabel = when (user.role) {
-        UserRole.OWNER -> "Middle Man • HQ"
+        UserRole.OWNER -> "Middleman • HQ"
         UserRole.SUPPLIER -> "Supplier • Partner"
     }
 
@@ -282,7 +291,7 @@ fun EditProfileBottomSheet(
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = err,
-                                color = Color(0xFFC5221F),
+                                color = if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -348,7 +357,7 @@ fun EditProfileBottomSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "PARTNER CODE",
+                                text = "PARTNER ID",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = textSecondary,
@@ -367,7 +376,7 @@ fun EditProfileBottomSheet(
                         Surface(
                             onClick = {
                                 clipboardManager.setText(AnnotatedString(uniqueCode))
-                                Toast.makeText(context, "Copied Partner Code: $uniqueCode", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Copied Partner ID: $uniqueCode", Toast.LENGTH_SHORT).show()
                             },
                             shape = CircleShape,
                             color = pillBg
@@ -399,7 +408,7 @@ fun EditProfileBottomSheet(
 
             // Helper text
             Text(
-                text = "Share your partner code so suppliers can connect with your inventory.",
+                text = "Share your Partner ID so suppliers can connect with your inventory.",
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 color = textSecondary,
@@ -417,7 +426,17 @@ fun EditProfileBottomSheet(
                         return@Button
                     }
                     isSaving = true
-                    onSave(cleanName, phoneNumber.trim(), uniqueCode.trim())
+                    nameError = null
+                    if (onSaveAsync != null) {
+                        onSaveAsync(cleanName, phoneNumber.trim(), uniqueCode.trim()) { success, err ->
+                            isSaving = false
+                            if (!success) {
+                                nameError = err ?: "Failed to update profile"
+                            }
+                        }
+                    } else {
+                        onSave(cleanName, phoneNumber.trim(), uniqueCode.trim())
+                    }
                 },
                 enabled = !isSaving,
                 shape = CircleShape,

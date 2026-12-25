@@ -2,7 +2,6 @@ package com.example.inventoryapp.ui.supplier
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -15,14 +14,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.inventoryapp.data.local.entity.PurchaseOrderEntity
 import com.example.inventoryapp.ui.theme.*
 
@@ -32,14 +27,13 @@ import com.example.inventoryapp.ui.theme.*
  * 1. Top bar: <- Send Goods Out
  * 2. Delivery Info card:
  *    - Connected route: Pickup Address -> Dropoff Address
- *    - (+) Add More Stops
  *    - Delivery Time (Clock icon)
  *    - Transportation (Car/Truck icon)
  *    - Package Items (Box icon)
  * 3. Order Info card:
  *    - Link QR / Barcode with Scan/Upload action
- *    - Movement Name field
- * 4. Full-width gradient "Send Goods Out" action button
+ *    - Optional Dispatch Note field
+ * 4. Full-width solid pill "Confirm & Dispatch" action button
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,9 +61,7 @@ fun DispatchOutboundDialog(
     var carrier by remember { mutableStateOf(order.carrierName.ifBlank { "Pickup Car" }) }
     var etaWindow by remember { mutableStateOf(if (order.estArrival.isNotBlank()) order.estArrival else "Today, 10:00 - 11:00 AM") }
     var weight by remember { mutableStateOf(order.totalWeight) }
-    var movementName by remember {
-        mutableStateOf("Dispatched ${order.orderNumber}: ${order.title.ifBlank { "Goods" }}")
-    }
+    var dispatchNote by remember { mutableStateOf(order.supplierNote) }
 
     var pickupAddress by remember { mutableStateOf("Supplier Warehouse") }
     var dropoffAddress by remember { mutableStateOf(order.picSender.ifBlank { "Middleman HQ" }) }
@@ -96,79 +88,47 @@ fun DispatchOutboundDialog(
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(top = 24.dp)
-            .imePadding()
     ) {
-        Scaffold(
-            containerColor = bgMain,
-            topBar = {
-                Surface(
-                    color = bgMain,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = textPrimary
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Send Goods Out",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = textPrimary
-                        )
-                    }
-                }
-            },
-            bottomBar = {
-                Surface(
-                    color = bgMain,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .navigationBarsPadding()
+                .imePadding()
+        ) {
+            // Top bar
+            Surface(
+                color = bgMain,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Button(
-                        onClick = {
-                            onConfirmDispatch(trackingNumber, carrier, etaWindow, weight, movementName)
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = M3SecondaryBlue,
-                            contentColor = Color.White
-                        ),
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                    ) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
                         Icon(
-                            imageVector = Icons.Default.LocalShipping,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Confirm & Dispatch",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = textPrimary
                         )
                     }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Send Goods Out",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary
+                    )
                 }
             }
-        ) { paddingValues ->
+
+            // Scrollable body
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
+                    .weight(1f)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -178,7 +138,7 @@ fun DispatchOutboundDialog(
                     shape = RoundedCornerShape(20.dp),
                     color = cardBg,
                     border = BorderStroke(1.dp, cardBorder),
-                    shadowElevation = if (isDarkTheme) 0.dp else 1.5.dp,
+                    shadowElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
@@ -284,19 +244,6 @@ fun DispatchOutboundDialog(
                                 }
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // (+) Add More Stops
-                        Text(
-                            text = "+ Add More Stops",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AppPrimary,
-                            modifier = Modifier
-                                .clickable { }
-                                .padding(vertical = 4.dp)
-                        )
 
                         Spacer(modifier = Modifier.height(14.dp))
                         HorizontalDivider(color = dividerColor)
@@ -450,7 +397,7 @@ fun DispatchOutboundDialog(
                     shape = RoundedCornerShape(20.dp),
                     color = cardBg,
                     border = BorderStroke(1.dp, cardBorder),
-                    shadowElevation = if (isDarkTheme) 0.dp else 1.5.dp,
+                    shadowElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -547,12 +494,14 @@ fun DispatchOutboundDialog(
                             }
                         }
 
-                        // Movement Name Outlined Field
+                        // Dispatch Note Outlined Field (preserves supplierNote instead of overwriting with movement title)
                         OutlinedTextField(
-                            value = movementName,
-                            onValueChange = { movementName = it },
-                            label = { Text("Movement Name", color = textSecondary) },
-                            singleLine = true,
+                            value = dispatchNote,
+                            onValueChange = { dispatchNote = it },
+                            label = { Text("Dispatch Note (Optional)", color = textSecondary) },
+                            placeholder = { Text("Add carrier instructions or note...", color = textSecondary.copy(alpha = 0.6f)) },
+                            minLines = 2,
+                            maxLines = 3,
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = textPrimary,
@@ -565,7 +514,43 @@ fun DispatchOutboundDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            // Pinned bottom bar
+            HorizontalDivider(color = dividerColor)
+            Surface(
+                color = bgMain,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Button(
+                    onClick = {
+                        onConfirmDispatch(trackingNumber.trim(), carrier.trim(), etaWindow.trim(), weight.trim(), dispatchNote.trim())
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = M3SecondaryBlue,
+                        contentColor = Color.White
+                    ),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LocalShipping,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Confirm & Dispatch",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
             }
         }
     }

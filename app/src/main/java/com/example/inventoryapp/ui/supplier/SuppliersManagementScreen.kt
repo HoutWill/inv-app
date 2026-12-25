@@ -133,7 +133,8 @@ fun SuppliersManagementScreen(
                     Surface(
                         onClick = { showReportsSheet = true },
                         shape = RoundedCornerShape(999.dp),
-                        color = M3StatusErrorBg
+                        color = if (isDarkTheme) AppRose.copy(alpha = 0.2f) else M3StatusErrorBg,
+                        modifier = Modifier.defaultMinSize(minHeight = 40.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -143,14 +144,14 @@ fun SuppliersManagementScreen(
                             Icon(
                                 imageVector = Icons.Outlined.ReportProblem,
                                 contentDescription = "Reports",
-                                tint = Color(0xFFEF4444),
+                                tint = if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFEF4444),
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = "Reports",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFEF4444)
+                                color = if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFEF4444)
                             )
                             if (submittedReports.isNotEmpty()) {
                                 Surface(
@@ -177,7 +178,8 @@ fun SuppliersManagementScreen(
                             onClick = onOpenConnectPartner,
                             shape = RoundedCornerShape(999.dp),
                             color = AppPrimary,
-                            contentColor = Color.White
+                            contentColor = Color.White,
+                            modifier = Modifier.defaultMinSize(minHeight = 40.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -202,7 +204,7 @@ fun SuppliersManagementScreen(
 
                     if (onClearAllSuppliers != null) {
                         Box {
-                            IconButton(onClick = { isTopMenuOpen = true }, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = { isTopMenuOpen = true }, modifier = Modifier.size(40.dp)) {
                                 Icon(
                                     imageVector = Icons.Default.MoreVert,
                                     contentDescription = "Options",
@@ -212,7 +214,8 @@ fun SuppliersManagementScreen(
 
                             DropdownMenu(
                                 expanded = isTopMenuOpen,
-                                onDismissRequest = { isTopMenuOpen = false }
+                                onDismissRequest = { isTopMenuOpen = false },
+                                modifier = Modifier.background(cardBg)
                             ) {
                                 DropdownMenuItem(
                                     text = { Text("Clear All Suppliers", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold) },
@@ -307,7 +310,8 @@ fun SuppliersManagementScreen(
 
                     DropdownMenu(
                         expanded = isCategoryDropdownOpen,
-                        onDismissRequest = { isCategoryDropdownOpen = false }
+                        onDismissRequest = { isCategoryDropdownOpen = false },
+                        modifier = Modifier.background(cardBg)
                     ) {
                         categoryOptions.forEach { cat ->
                             DropdownMenuItem(
@@ -354,7 +358,8 @@ fun SuppliersManagementScreen(
 
                     DropdownMenu(
                         expanded = isStatusDropdownOpen,
-                        onDismissRequest = { isStatusDropdownOpen = false }
+                        onDismissRequest = { isStatusDropdownOpen = false },
+                        modifier = Modifier.background(cardBg)
                     ) {
                         statusOptions.forEach { st ->
                             DropdownMenuItem(
@@ -624,7 +629,11 @@ private fun CompactSupplierCard(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "${supplier.contactName.ifBlank { "Partner" }} · ${supplier.address.ifBlank { "Phnom Penh" }} · ${supplier.id.take(8).uppercase()}",
+                            text = listOfNotNull(
+                                supplier.contactName.ifBlank { null },
+                                supplier.address.ifBlank { null },
+                                supplier.id.take(8).uppercase().ifBlank { null }
+                            ).joinToString(" · "),
                             fontSize = 11.5.sp,
                             color = textSecondary,
                             maxLines = 1,
@@ -637,7 +646,7 @@ private fun CompactSupplierCard(
                 Box {
                     IconButton(
                         onClick = { isMenuExpanded = true },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.MoreHoriz,
@@ -649,7 +658,8 @@ private fun CompactSupplierCard(
 
                     DropdownMenu(
                         expanded = isMenuExpanded,
-                        onDismissRequest = { isMenuExpanded = false }
+                        onDismissRequest = { isMenuExpanded = false },
+                        modifier = Modifier.background(cardBg)
                     ) {
                         DropdownMenuItem(
                             text = { Text("Edit Supplier Details") },
@@ -685,36 +695,41 @@ private fun CompactSupplierCard(
 
             Spacer(Modifier.height(8.dp))
 
-            // Row 2: Category Pill + Open Order Count Badge
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = AppPrimaryContainer
+            // Row 2: Category Pill (only if real note exists) + Open Order Count Badge
+            if (supplier.note.isNotBlank() || openOrdersCount > 0) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = if (supplier.note.isNotBlank()) supplier.note else "Food & Beverage",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = AppPrimary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
+                    if (supplier.note.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.22f) else AppPrimaryContainer
+                        ) {
+                            Text(
+                                text = supplier.note,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDarkTheme) AppPrimaryLight else AppPrimary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
 
-                if (openOrdersCount > 0) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFFEA580C).copy(alpha = 0.14f)
-                    ) {
-                        Text(
-                            text = "$openOrdersCount open order${if (openOrdersCount > 1) "s" else ""}",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFEA580C),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                    if (openOrdersCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = M3PrimaryPurple.copy(alpha = if (isDarkTheme) 0.24f else 0.14f)
+                        ) {
+                            Text(
+                                text = "$openOrdersCount open order${if (openOrdersCount > 1) "s" else ""}",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -723,16 +738,19 @@ private fun CompactSupplierCard(
             HorizontalDivider(color = cardBorder)
             Spacer(Modifier.height(10.dp))
 
-            // Row 3: Catalog Count + Single "Order" Button
+            // Row 3: Real Contact Info + Single "Order" Button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "12 items available in catalog",
+                    text = supplier.phone.ifBlank { supplier.email.ifBlank { "No contact info" } },
                     fontSize = 12.sp,
-                    color = textSecondary
+                    color = textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
 
                 // Single "Order" Button
@@ -740,11 +758,11 @@ private fun CompactSupplierCard(
                     onClick = onOrder,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AppPrimary,
+                        containerColor = M3PrimaryPurple,
                         contentColor = Color.White
                     ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp)
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.height(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.AddShoppingCart,
@@ -779,11 +797,31 @@ fun SupplierAddEditDialog(
     var note by remember(supplier) { mutableStateOf(supplier?.note ?: "") }
 
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val fieldBg = if (isDarkTheme) AppDarkCard else M3TonalBlueSurfaceAlt
+    val fieldBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val supplierFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = textPrimary,
+        unfocusedTextColor = textPrimary,
+        focusedLabelColor = M3PrimaryPurple,
+        unfocusedLabelColor = textSecondary,
+        focusedBorderColor = M3PrimaryPurple,
+        unfocusedBorderColor = fieldBorder,
+        focusedContainerColor = fieldBg,
+        unfocusedContainerColor = fieldBg,
+        cursorColor = M3PrimaryPurple
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        containerColor = sheetBg,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = textSecondary.copy(alpha = 0.4f))
+        }
     ) {
         Column(
             modifier = Modifier
@@ -797,7 +835,8 @@ fun SupplierAddEditDialog(
             Text(
                 text = if (supplier == null) "Add Supplier" else "Edit Supplier Details",
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = textPrimary
             )
 
             OutlinedTextField(
@@ -805,6 +844,8 @@ fun SupplierAddEditDialog(
                 onValueChange = { name = it },
                 label = { Text("Supplier Name *") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = supplierFieldColors,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -813,6 +854,8 @@ fun SupplierAddEditDialog(
                 onValueChange = { contactName = it },
                 label = { Text("Contact Person") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = supplierFieldColors,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -822,6 +865,8 @@ fun SupplierAddEditDialog(
                     onValueChange = { phone = it },
                     label = { Text("Phone") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = supplierFieldColors,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
@@ -829,6 +874,8 @@ fun SupplierAddEditDialog(
                     onValueChange = { email = it },
                     label = { Text("Email") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = supplierFieldColors,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -838,6 +885,8 @@ fun SupplierAddEditDialog(
                 onValueChange = { address = it },
                 label = { Text("City / Address") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = supplierFieldColors,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -846,6 +895,8 @@ fun SupplierAddEditDialog(
                 onValueChange = { note = it },
                 label = { Text("Category / Note") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = supplierFieldColors,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -864,6 +915,10 @@ fun SupplierAddEditDialog(
                         onConfirm(updated)
                     }
                 },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = M3PrimaryPurple,
+                    contentColor = Color.White
+                ),
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {

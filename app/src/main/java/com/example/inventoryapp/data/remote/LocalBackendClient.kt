@@ -1,12 +1,19 @@
 package com.example.inventoryapp.data.remote
 
 import android.content.Context
+import com.example.inventoryapp.data.local.entity.ParkedCartEntity
+import com.example.inventoryapp.data.local.entity.PartnerConnectionEntity
 import com.example.inventoryapp.data.local.entity.ProductEntity
 import com.example.inventoryapp.data.local.entity.PurchaseOrderEntity
+import com.example.inventoryapp.data.local.entity.PurchaseOrderItemEntity
+import com.example.inventoryapp.data.local.entity.SalesOrderEntity
+import com.example.inventoryapp.data.local.entity.StockTransactionEntity
 import com.example.inventoryapp.data.local.entity.SupplierEntity
+import com.example.inventoryapp.data.local.entity.SupplierIssueEntity
 import com.example.inventoryapp.data.local.entity.UserEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
@@ -23,7 +30,10 @@ data class BackendHealthResult(
 
 data class BackendSyncResult(
     val isSuccess: Boolean,
-    val message: String
+    val message: String,
+    val syncedCount: Int = 0,
+    val failedCount: Int = 0,
+    val skippedCount: Int = 0
 )
 
 /**
@@ -40,6 +50,9 @@ object LocalBackendClient {
     // On a physical phone, change this in Settings to http://<PC_LAN_IP>:8000
     const val DEFAULT_BASE_URL = "http://10.0.2.2:8000"
 
+    @Volatile
+    private var cachedToken: String? = null
+
     private val ISO_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
         override fun initialValue(): SimpleDateFormat =
             SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
@@ -49,6 +62,9 @@ object LocalBackendClient {
 
     fun getBaseUrl(context: Context): String {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (cachedToken == null) {
+            cachedToken = prefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() }
+        }
         return (prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL)
             .trim()
             .trimEnd('/')
@@ -64,23 +80,32 @@ object LocalBackendClient {
         return clean
     }
 
-    fun getToken(context: Context): String? =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    fun getToken(context: Context): String? {
+        val token = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_TOKEN, null)
+            ?.takeIf { it.isNotBlank() }
+        cachedToken = token
+        return token
+    }
 
     fun saveToken(context: Context, token: String?) {
+        val normalized = token?.trim()?.takeIf { it.isNotBlank() }
+        cachedToken = normalized
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .apply {
-                if (token.isNullOrBlank()) remove(KEY_TOKEN) else putString(KEY_TOKEN, token)
+                if (normalized == null) remove(KEY_TOKEN) else putString(KEY_TOKEN, normalized)
             }
             .apply()
     }
 
-    suspend fun checkHealth(baseUrl: String): BackendHealthResult = withContext(Dispatchers.IO) {
+    suspend fun checkHealth(
+        baseUrl: String,
+        token: String? = cachedToken
+    ): BackendHealthResult = withContext(Dispatchers.IO) {
         try {
             val clean = baseUrl.trim().trimEnd('/')
-            val (code, body) = request("GET", "$clean/health", null, timeoutMs = 4000)
+            val (code, body) = request("GET", "$clean/health", null, token = token, timeoutMs = 4000)
             if (code in 200..299) {
                 val json = runCatching { JSONObject(body) }.getOrNull()
                 val db = json?.optString("database", "sqlite") ?: "sqlite"
@@ -94,25 +119,50 @@ object LocalBackendClient {
     }
 
     /**
-     * Pushes local Room records (suppliers, users, products, purchase orders) to the local FastAPI SQLite DB.
-     * Safe to run repeatedly (upserts by ID).
+     * Pushes local Room records to the local FastAPI SQLite DB in strict FK dependency order:
+     * suppliers -> users -> partner_connections -> products -> purchase_orders ->
+     * purchase_order_items -> stock_transactions -> supplier_issues -> sales_orders -> parked_carts.
+     * Safe to run repeatedly (PATCH first, POST only on 404).
      */
     suspend fun pushLocalData(
         baseUrl: String,
         currentUser: UserEntity?,
         suppliers: List<SupplierEntity>,
         products: List<ProductEntity>,
-        orders: List<PurchaseOrderEntity>
+        orders: List<PurchaseOrderEntity>,
+        purchaseOrderItems: List<PurchaseOrderItemEntity> = emptyList(),
+        partnerConnections: List<PartnerConnectionEntity> = emptyList(),
+        supplierIssues: List<SupplierIssueEntity> = emptyList(),
+        stockTransactions: List<StockTransactionEntity> = emptyList(),
+        salesOrders: List<SalesOrderEntity> = emptyList(),
+        parkedCarts: List<ParkedCartEntity> = emptyList(),
+        token: String? = cachedToken
     ): BackendSyncResult = withContext(Dispatchers.IO) {
         val clean = baseUrl.trim().trimEnd('/')
-        val health = checkHealth(clean)
+        val health = checkHealth(clean, token = token)
         if (!health.isConnected) {
             return@withContext BackendSyncResult(false, "Offline: ${health.message}")
         }
 
         var syncedCount = 0
+        var failedCount = 0
+        var skippedCount = 0
+        var lastError: String? = null
+
+        fun recordResult(label: String, result: UpsertResult) {
+            when (result) {
+                UpsertResult.Success -> syncedCount++
+                UpsertResult.Skipped -> skippedCount++
+                is UpsertResult.Failure -> {
+                    failedCount++
+                    lastError = "$label: HTTP ${result.code}"
+                }
+            }
+        }
+
         try {
             // 1. Suppliers
+            val validSupplierIds = mutableSetOf<String>()
             suppliers.forEach { sup ->
                 val payload = JSONObject().apply {
                     put("id", sup.id)
@@ -124,25 +174,62 @@ object LocalBackendClient {
                     put("note", sup.note)
                     put("is_active", sup.isActive)
                 }
-                if (upsert("$clean/api/v1/suppliers", sup.id, payload)) syncedCount++
+                val res = upsert("$clean/api/v1/suppliers", sup.id, payload, token)
+                if (res == UpsertResult.Success) validSupplierIds.add(sup.id)
+                recordResult("supplier", res)
             }
 
-            // 2. Current User (optional)
+            // 2. Current User (never push placeholder "local-sync" password_hash)
             if (currentUser != null) {
-                val payload = JSONObject().apply {
+                val patchPayload = JSONObject().apply {
                     put("id", currentUser.id)
                     put("full_name", currentUser.fullName)
                     put("email", currentUser.email)
-                    put("password_hash", currentUser.passwordHash.ifBlank { "local-sync" })
                     put("role", currentUser.role.name)
                     put("phone_number", currentUser.phoneNumber)
                     put("unique_code", currentUser.uniqueCode)
-                    if (!currentUser.supplierId.isNullOrBlank()) put("supplier_id", currentUser.supplierId)
+                    if (!currentUser.supplierId.isNullOrBlank() && currentUser.supplierId in validSupplierIds) {
+                        put("supplier_id", currentUser.supplierId)
+                    }
                 }
-                if (upsert("$clean/api/v1/users", currentUser.id, payload)) syncedCount++
+                val realHash = currentUser.passwordHash.trim()
+                val canCreate = realHash.isNotEmpty() && realHash != "local-sync"
+                val postPayload = if (canCreate) {
+                    JSONObject(patchPayload.toString()).apply {
+                        put("password_hash", realHash)
+                    }
+                } else {
+                    null
+                }
+                val res = upsert(
+                    collectionUrl = "$clean/api/v1/users",
+                    id = currentUser.id,
+                    patchPayload = patchPayload,
+                    postPayload = postPayload,
+                    token = token
+                )
+                recordResult("user", res)
             }
 
-            // 3. Products
+            // 3. Partner Connections (depends on users)
+            partnerConnections.forEach { pc ->
+                val payload = JSONObject().apply {
+                    put("id", pc.id)
+                    put("requester_id", pc.requesterId)
+                    put("receiver_id", pc.receiverId)
+                    put("requester_role", pc.requesterRole.name)
+                    put("receiver_role", pc.receiverRole.name)
+                    put("status", pc.status.name)
+                    put("request_note", pc.requestNote)
+                }
+                recordResult(
+                    "partner_connection",
+                    upsert("$clean/api/v1/partner-connections", pc.id, payload, token)
+                )
+            }
+
+            // 4. Products (depends on suppliers)
+            val validProductIds = mutableSetOf<String>()
             products.forEach { p ->
                 val payload = JSONObject().apply {
                     put("id", p.id)
@@ -151,29 +238,39 @@ object LocalBackendClient {
                     put("category", p.category)
                     put("subcategory", p.subcategory)
                     put("brand", p.brand)
-                    put("cost_price", String.format(Locale.US, "%.2f", p.costPrice))
-                    put("selling_price", String.format(Locale.US, "%.2f", p.sellingPrice))
-                    put("quantity", p.quantity)
+                    put("cost_price", formatDecimal(p.costPrice))
+                    put("selling_price", formatDecimal(p.sellingPrice))
+                    put("quantity", p.quantity.coerceAtLeast(0))
                     put("unit", p.unit)
-                    put("reorder_level", p.reorderLevel)
+                    put("reorder_level", p.reorderLevel.coerceAtLeast(0))
                     put("location", p.location)
-                    if (!p.supplierId.isNullOrBlank()) put("supplier_id", p.supplierId)
-                    put("reorder_qty", p.reorderQty)
+                    if (!p.imageUri.isNullOrBlank()) put("image_uri", p.imageUri)
+                    p.expirationDate?.let { put("expiration_date", toIso(it)) }
+                    if (!p.supplierId.isNullOrBlank() && p.supplierId in validSupplierIds) {
+                        put("supplier_id", p.supplierId)
+                    }
+                    put("reorder_qty", p.reorderQty.coerceAtLeast(0))
                 }
-                if (upsert("$clean/api/v1/products", p.id, payload)) syncedCount++
+                val res = upsert("$clean/api/v1/products", p.id, payload, token)
+                if (res == UpsertResult.Success) validProductIds.add(p.id)
+                recordResult("product", res)
             }
 
-            // 4. Purchase Orders (skip ones whose supplier_id isn't in suppliers to satisfy FK)
-            val validSupplierIds = suppliers.map { it.id }.toSet()
-            orders.filter { it.supplierId in validSupplierIds }.forEach { po ->
+            // 5. Purchase Orders (depends on suppliers)
+            val validOrderIds = mutableSetOf<String>()
+            orders.forEach { po ->
+                if (po.supplierId !in validSupplierIds) {
+                    skippedCount++
+                    return@forEach
+                }
                 val payload = JSONObject().apply {
                     put("id", po.id)
                     put("order_number", po.orderNumber)
                     put("supplier_id", po.supplierId)
                     put("supplier_name", po.supplierName)
                     put("status", po.status.name)
-                    put("total_amount", String.format(Locale.US, "%.2f", po.totalAmount))
-                    put("total_quantity", po.totalQuantity)
+                    put("total_amount", formatDecimal(po.totalAmount))
+                    put("total_quantity", po.totalQuantity.coerceAtLeast(0))
                     put("title", po.title)
                     put("movement_type", po.movementType)
                     put("pic_sender", po.picSender)
@@ -188,27 +285,233 @@ object LocalBackendClient {
                     put("payment_method", po.paymentMethod.name)
                     put("payment_status", po.paymentStatus.name)
                     po.paidAt?.let { put("paid_at", toIso(it)) }
+                    po.confirmedAt?.let { put("confirmed_at", toIso(it)) }
+                    po.deliveredAt?.let { put("delivered_at", toIso(it)) }
+                    po.receivedAt?.let { put("received_at", toIso(it)) }
+                    po.cancelledAt?.let { put("cancelled_at", toIso(it)) }
                 }
-                if (upsert("$clean/api/v1/purchase-orders", po.id, payload)) syncedCount++
+                val res = upsert("$clean/api/v1/purchase-orders", po.id, payload, token)
+                if (res == UpsertResult.Success) validOrderIds.add(po.id)
+                recordResult("purchase_order", res)
             }
 
-            BackendSyncResult(true, "Synced $syncedCount record(s) to SQLite backend")
+            // 6. Purchase Order Items (depends on purchase_orders & optional products)
+            purchaseOrderItems.forEach { item ->
+                if (item.orderId !in validOrderIds) {
+                    skippedCount++
+                    return@forEach
+                }
+                val payload = JSONObject().apply {
+                    put("id", item.id)
+                    put("order_id", item.orderId)
+                    if (!item.productId.isNullOrBlank() && item.productId in validProductIds) {
+                        put("product_id", item.productId)
+                    }
+                    put("sku", item.sku)
+                    put("product_name", item.productName)
+                    put("quantity", item.quantity.coerceAtLeast(0))
+                    put("unit_cost", formatDecimal(item.unitCost))
+                }
+                recordResult(
+                    "purchase_order_item",
+                    upsert("$clean/api/v1/purchase-order-items", item.id, payload, token)
+                )
+            }
+
+            // 7. Stock Transactions (depends on products & optional purchase_orders)
+            stockTransactions.forEach { tx ->
+                if (tx.productId !in validProductIds) {
+                    skippedCount++
+                    return@forEach
+                }
+                val payload = JSONObject().apply {
+                    put("id", tx.id)
+                    put("product_id", tx.productId)
+                    put("sku", tx.sku)
+                    put("product_name", tx.productName)
+                    put("transaction_type", tx.transactionType)
+                    put("quantity_delta", tx.quantityDelta)
+                    put("previous_quantity", tx.previousQuantity.coerceAtLeast(0))
+                    put("new_quantity", tx.newQuantity.coerceAtLeast(0))
+                    put("timestamp", toIso(tx.timestamp))
+                    tx.note?.let { put("note", it) }
+                    if (!tx.orderId.isNullOrBlank() && tx.orderId in validOrderIds) {
+                        put("order_id", tx.orderId)
+                    }
+                    tx.unitCost?.let { put("unit_cost", formatDecimal(it)) }
+                }
+                recordResult(
+                    "stock_transaction",
+                    upsert("$clean/api/v1/stock-transactions", tx.id, payload, token)
+                )
+            }
+
+            // 8. Supplier Issues (depends on suppliers & optional purchase_orders)
+            supplierIssues.forEach { issue ->
+                if (issue.supplierId !in validSupplierIds) {
+                    skippedCount++
+                    return@forEach
+                }
+                val payload = JSONObject().apply {
+                    put("id", issue.id)
+                    put("issue_code", issue.issueCode)
+                    if (!issue.orderId.isNullOrBlank() && issue.orderId in validOrderIds) {
+                        put("order_id", issue.orderId)
+                    }
+                    put("order_number", issue.orderNumber)
+                    put("supplier_id", issue.supplierId)
+                    put("supplier_name", issue.supplierName)
+                    put("middleman_id", issue.middlemanId)
+                    put("middleman_name", issue.middlemanName)
+                    put("middleman_code", issue.middlemanCode)
+                    put("issue_type", issue.issueType)
+                    put("severity", issue.severity.name)
+                    put("affected_item_name", issue.affectedItemName)
+                    put("affected_quantity", issue.affectedQuantity.coerceAtLeast(0))
+                    put("description", issue.description)
+                    if (issue.proofImageUri.isNotBlank()) put("proof_image_uri", issue.proofImageUri)
+                    put("status", issue.status.name)
+                    put("supplier_response", issue.supplierResponse)
+                    issue.resolvedAt?.let { put("resolved_at", toIso(it)) }
+                }
+                recordResult(
+                    "supplier_issue",
+                    upsert("$clean/api/v1/supplier-issues", issue.id, payload, token)
+                )
+            }
+
+            // 9. Sales Orders
+            salesOrders.forEach { so ->
+                val payload = JSONObject().apply {
+                    put("id", so.id)
+                    put("invoice_number", so.invoiceNumber)
+                    put("customer_name", so.customerName)
+                    put("customer_phone", so.customerPhone)
+                    put("total_amount_usd", formatDecimal(so.totalAmountUsd))
+                    put("total_amount_khr", so.totalAmountKhr.coerceAtLeast(0L))
+                    put("paid_amount_usd", formatDecimal(so.paidAmountUsd))
+                    put("remaining_amount_usd", formatDecimal(so.remainingAmountUsd))
+                    put("payment_status", so.paymentStatus.name)
+                    put("payment_method", so.paymentMethod.name)
+                    so.dueDate?.let { put("due_date", toIso(it)) }
+                    put("note", so.note)
+                    put("items_summary", so.itemsSummary)
+                    parseJsonOrNull(so.itemsJson)?.let { put("items_json", it) }
+                    put("item_count", so.itemCount.coerceAtLeast(0))
+                    put("subtotal_usd", formatDecimal(so.subtotalUsd))
+                    put("discount_type", so.discountType)
+                    put("discount_value", formatDecimal(so.discountValue))
+                    put("discount_amount_usd", formatDecimal(so.discountAmountUsd))
+                    put("tax_rate", String.format(Locale.US, "%.4f", so.taxRate.coerceAtLeast(0.0)))
+                    put("tax_amount_usd", formatDecimal(so.taxAmountUsd))
+                    parseJsonOrNull(so.splitDetails)?.let { put("split_details", it) }
+                    put("cancel_reason", so.cancelReason)
+                    so.cancelledAt?.let { put("cancelled_at", toIso(it)) }
+                    put("refunded_amount_usd", formatDecimal(so.refundedAmountUsd))
+                    put("refund_issue_type", so.refundIssueType)
+                    put("refund_condition_answer", so.refundConditionAnswer)
+                    put("refund_reason", so.refundReason)
+                    put("refund_restock_action", so.refundRestockAction)
+                    put("refund_method", so.refundMethod)
+                    if (so.refundProofImageUri.isNotBlank()) put("refund_proof_image_uri", so.refundProofImageUri)
+                    parseJsonOrNull(so.returnedItemsJson)?.let { put("returned_items_json", it) }
+                    so.refundedAt?.let { put("refunded_at", toIso(it)) }
+                    so.settledAt?.let { put("settled_at", toIso(it)) }
+                }
+                recordResult(
+                    "sales_order",
+                    upsert("$clean/api/v1/sales-orders", so.id, payload, token)
+                )
+            }
+
+            // 10. Parked Carts
+            parkedCarts.forEach { cart ->
+                val payload = JSONObject().apply {
+                    put("id", cart.id)
+                    put("label", cart.label)
+                    put("note", cart.note)
+                    parseJsonOrNull(cart.itemsJson)?.let { put("items_json", it) }
+                    put("total_amount_usd", formatDecimal(cart.totalAmountUsd))
+                    put("item_count", cart.itemCount.coerceAtLeast(0))
+                }
+                recordResult(
+                    "parked_cart",
+                    upsert("$clean/api/v1/parked-carts", cart.id, payload, token)
+                )
+            }
+
+            val skippedSuffix = if (skippedCount > 0) ", skipped $skippedCount" else ""
+            if (failedCount == 0) {
+                BackendSyncResult(
+                    isSuccess = true,
+                    message = "Synced $syncedCount record(s)$skippedSuffix to SQLite backend",
+                    syncedCount = syncedCount,
+                    failedCount = 0,
+                    skippedCount = skippedCount
+                )
+            } else {
+                val detail = lastError?.let { " ($it)" }.orEmpty()
+                BackendSyncResult(
+                    isSuccess = false,
+                    message = "Synced $syncedCount, failed $failedCount$skippedSuffix$detail",
+                    syncedCount = syncedCount,
+                    failedCount = failedCount,
+                    skippedCount = skippedCount
+                )
+            }
         } catch (e: Exception) {
-            BackendSyncResult(false, "Sync error: ${e.message ?: "Unknown"}")
+            BackendSyncResult(
+                isSuccess = false,
+                message = "Sync error after $syncedCount synced: ${e.message ?: "Unknown"}",
+                syncedCount = syncedCount,
+                failedCount = failedCount + 1,
+                skippedCount = skippedCount
+            )
         }
     }
 
-    private fun upsert(collectionUrl: String, id: String, payload: JSONObject): Boolean {
-        val (patchCode, _) = request("PATCH", "$collectionUrl/$id", payload.toString())
-        if (patchCode in 200..299) return true
-        val (postCode, _) = request("POST", collectionUrl, payload.toString())
-        return postCode in 200..299
+    private sealed class UpsertResult {
+        data object Success : UpsertResult()
+        data object Skipped : UpsertResult()
+        data class Failure(val code: Int, val body: String) : UpsertResult()
+    }
+
+    private fun upsert(
+        collectionUrl: String,
+        id: String,
+        payload: JSONObject,
+        token: String?
+    ): UpsertResult = upsert(collectionUrl, id, payload, payload, token)
+
+    private fun upsert(
+        collectionUrl: String,
+        id: String,
+        patchPayload: JSONObject,
+        postPayload: JSONObject?,
+        token: String?
+    ): UpsertResult {
+        val (patchCode, patchBody) = request("PATCH", "$collectionUrl/$id", patchPayload.toString(), token = token)
+        if (patchCode in 200..299) return UpsertResult.Success
+        // Only fall back to POST when the record does not exist yet (404).
+        if (patchCode != HttpURLConnection.HTTP_NOT_FOUND) {
+            return UpsertResult.Failure(patchCode, patchBody)
+        }
+        if (postPayload == null) {
+            return UpsertResult.Skipped
+        }
+        val (postCode, postBody) = request("POST", collectionUrl, postPayload.toString(), token = token)
+        return if (postCode in 200..299) {
+            UpsertResult.Success
+        } else {
+            UpsertResult.Failure(postCode, postBody)
+        }
     }
 
     private fun request(
         method: String,
         urlString: String,
         jsonBody: String?,
+        token: String? = cachedToken,
         timeoutMs: Int = 6000
     ): Pair<Int, String> {
         val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
@@ -216,6 +519,9 @@ object LocalBackendClient {
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
             setRequestProperty("Accept", "application/json")
+            if (!token.isNullOrBlank()) {
+                setRequestProperty("Authorization", "Bearer $token")
+            }
             if (jsonBody != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
@@ -234,6 +540,21 @@ object LocalBackendClient {
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun formatDecimal(value: Double): String =
+        String.format(Locale.US, "%.2f", value.coerceAtLeast(0.0))
+
+    private fun parseJsonOrNull(raw: String): Any? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        return runCatching {
+            when {
+                trimmed.startsWith("[") -> JSONArray(trimmed)
+                trimmed.startsWith("{") -> JSONObject(trimmed)
+                else -> trimmed
+            }
+        }.getOrNull()
     }
 
     private fun toIso(epochMs: Long): String =

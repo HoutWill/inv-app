@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.inventoryapp.ui.theme.*
 
 /**
  * Standardized Order & Inventory Status Badge Pill.
@@ -22,29 +23,29 @@ fun StatusBadge(
     modifier: Modifier = Modifier
 ) {
     val (badgeBg, badgeFg) = when (status.uppercase().trim()) {
-        "INCOMING", "PENDING", "UNPAID" -> Pair(
-            if (isDarkTheme) Color(0xFF451A03) else Color(0xFFFEF3C7),
-            if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
+        "INCOMING", "PENDING", "UNPAID", "UNDER REVIEW", "ACKNOWLEDGED" -> Pair(
+            if (isDarkTheme) AppAmber.copy(alpha = 0.2f) else M3StatusPendingBg,
+            if (isDarkTheme) Color(0xFFFCD34D) else M3StatusPendingFg
         )
         "CONFIRMED", "PROCESSING" -> Pair(
-            if (isDarkTheme) Color(0xFF1E1B4B) else Color(0xFFE0E7FF),
-            if (isDarkTheme) Color(0xFFC4B5FD) else Color(0xFF7871F8)
+            if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.24f) else M3StatusConfirmedBg,
+            if (isDarkTheme) AppPrimaryLight else M3StatusConfirmedFg
         )
-        "IN TRANSIT", "DELIVERED", "DISPATCHED", "EN ROUTE" -> Pair(
-            if (isDarkTheme) Color(0xFF3B2E7E) else Color(0xFFDBEAFE),
-            if (isDarkTheme) Color(0xFFC4B5FD) else Color(0xFF5B21B6)
+        "IN TRANSIT", "DELIVERED", "DISPATCHED", "EN ROUTE", "REPLACEMENT SENT" -> Pair(
+            if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.24f) else M3StatusTransitBg,
+            if (isDarkTheme) Color(0xFFC4B5FD) else M3StatusTransitFg
         )
         "RECEIVED", "COMPLETED", "PAID", "RESOLVED" -> Pair(
-            if (isDarkTheme) Color(0xFF064E3B) else Color(0xFFD1FAE5),
-            if (isDarkTheme) Color(0xFF6EE7B7) else Color(0xFF16A34A)
+            if (isDarkTheme) AppEmerald.copy(alpha = 0.2f) else M3StatusDoneBg,
+            if (isDarkTheme) Color(0xFF6EE7B7) else M3StatusDoneFg
         )
-        "REJECTED", "CANCELLED", "FAILED", "DAMAGED" -> Pair(
-            if (isDarkTheme) Color(0xFF450A0A) else Color(0xFFFEE2E2),
-            if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFEF4444)
+        "REJECTED", "CANCELLED", "FAILED", "DAMAGED", "DISMISSED" -> Pair(
+            if (isDarkTheme) AppRose.copy(alpha = 0.2f) else M3StatusErrorBg,
+            if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
         )
         else -> Pair(
-            if (isDarkTheme) Color(0xFF2C2C2E) else Color(0xFFEFEFEA),
-            if (isDarkTheme) Color(0xFFA1A1AA) else Color(0xFF141413)
+            if (isDarkTheme) AppDarkCard else M3TonalBlueSurfaceAlt,
+            if (isDarkTheme) AppTextSecondaryDark else M3TextPrimary
         )
     }
 

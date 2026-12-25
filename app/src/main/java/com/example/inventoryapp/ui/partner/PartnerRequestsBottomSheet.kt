@@ -50,9 +50,10 @@ fun PartnerRequestsBottomSheet(
     onDismiss: () -> Unit,
     isDarkTheme: Boolean = false
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Incoming, 1: Sent, 2: Connected
     var isDropdownExpanded by remember { mutableStateOf(false) }
+    var pendingDisconnect by remember { mutableStateOf<PartnerConnectionWithUser?>(null) }
 
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
@@ -127,13 +128,14 @@ fun PartnerRequestsBottomSheet(
                             onOpenAddPartner()
                         },
                         shape = RoundedCornerShape(20.dp),
-                        color = if (isDarkTheme) AppPrimary else Color.Black,
-                        contentColor = Color.White
+                        color = M3PrimaryPurple,
+                        contentColor = Color.White,
+                        modifier = Modifier.heightIn(min = 40.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Add,
@@ -154,14 +156,14 @@ fun PartnerRequestsBottomSheet(
                         shape = CircleShape,
                         color = chipBg,
                         border = BorderStroke(1.dp, borderCol),
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Close",
                                 tint = textPrimary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -173,7 +175,7 @@ fun PartnerRequestsBottomSheet(
                 shape = RoundedCornerShape(20.dp),
                 color = bgCard,
                 border = BorderStroke(1.dp, borderCol),
-                shadowElevation = if (isDarkTheme) 0.dp else 0.5.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -272,9 +274,8 @@ fun PartnerRequestsBottomSheet(
                 DropdownMenu(
                     expanded = isDropdownExpanded,
                     onDismissRequest = { isDropdownExpanded = false },
-                    modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .background(bgCard)
+                    containerColor = bgCard,
+                    modifier = Modifier.fillMaxWidth(0.9f)
                 ) {
                     tabLabels.forEachIndexed { index, label ->
                         DropdownMenuItem(
@@ -391,7 +392,7 @@ fun PartnerRequestsBottomSheet(
                                     items(activeConnections, key = { it.connection.id }) { item ->
                                         ConnectedPartnerCard(
                                             item = item,
-                                            onDisconnect = { onDisconnect(item.connection.id) },
+                                            onDisconnect = { pendingDisconnect = item },
                                             bgInner = bgInner,
                                             borderCol = borderCol,
                                             textPrimary = textPrimary,
@@ -406,6 +407,96 @@ fun PartnerRequestsBottomSheet(
             }
 
             Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    pendingDisconnect?.let { target ->
+        val confirmSheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { pendingDisconnect = null },
+            sheetState = confirmSheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = bgCard,
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                    width = 38.dp,
+                    height = 4.dp,
+                    color = textSecondary.copy(alpha = 0.35f)
+                )
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.45f) else M3StatusErrorBg,
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.LinkOff,
+                            contentDescription = null,
+                            tint = if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "Disconnect Partner?",
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = textPrimary
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Disconnect from '${target.partnerUser.fullName}'? Existing order history will be preserved.",
+                    fontSize = 13.5.sp,
+                    color = textSecondary,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { pendingDisconnect = null },
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, borderCol),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text("Cancel", fontWeight = FontWeight.Bold, color = textPrimary)
+                    }
+                    Button(
+                        onClick = {
+                            val id = target.connection.id
+                            pendingDisconnect = null
+                            onDisconnect(id)
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = M3StatusErrorFg,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text("Disconnect", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
     }
 }
@@ -562,7 +653,7 @@ private fun IncomingRequestCard(
             ) {
                 OutlinedButton(
                     onClick = onDecline,
-                    modifier = Modifier.weight(1f).height(38.dp),
+                    modifier = Modifier.weight(1f).height(40.dp),
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, borderCol),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = textSecondary)
@@ -572,10 +663,10 @@ private fun IncomingRequestCard(
 
                 Button(
                     onClick = onAccept,
-                    modifier = Modifier.weight(1f).height(38.dp),
+                    modifier = Modifier.weight(1f).height(40.dp),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AppPrimary,
+                        containerColor = M3PrimaryPurple,
                         contentColor = Color.White
                     )
                 ) {

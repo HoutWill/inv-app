@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -29,7 +30,11 @@ def get_parked_cart(cart_id: str, db: Session = Depends(get_db)):
 def create_parked_cart(payload: ParkedCartCreate, db: Session = Depends(get_db)):
     obj = ParkedCart(**payload.model_dump(exclude_unset=True))
     db.add(obj)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Parked cart conflicts with existing record") from exc
     db.refresh(obj)
     return obj
 
@@ -41,7 +46,11 @@ def update_parked_cart(cart_id: str, payload: ParkedCartUpdate, db: Session = De
         raise HTTPException(status_code=404, detail="Parked cart not found")
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, key, value)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Parked cart update violates a database constraint") from exc
     db.refresh(obj)
     return obj
 
@@ -52,5 +61,9 @@ def delete_parked_cart(cart_id: str, db: Session = Depends(get_db)):
     if not obj:
         raise HTTPException(status_code=404, detail="Parked cart not found")
     db.delete(obj)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Parked cart cannot be deleted due to database constraint") from exc
     return None

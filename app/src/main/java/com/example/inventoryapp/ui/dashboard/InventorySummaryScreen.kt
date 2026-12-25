@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,8 +52,15 @@ fun InventorySummaryScreen(
     onProductClick: (ProductEntity) -> Unit = {},
     currency: AppCurrency = AppCurrency.USD,
     exchangeRate: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE,
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
     modifier: Modifier = Modifier
 ) {
+    val bgColor = if (isDarkTheme) AppDarkBackground else M3BgLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val innerBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
     var selectedWeek by remember { mutableStateOf("This week, 29 - 04 Jun") }
     var weekDropdownExpanded by remember { mutableStateOf(false) }
     val weekOptions = listOf(
@@ -86,12 +94,13 @@ fun InventorySummaryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(bgColor)
     ) {
         // Top Header
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
+            color = cardBg,
+            tonalElevation = 0.dp,
+            border = BorderStroke(1.dp, borderCol.copy(alpha = 0.5f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -154,7 +163,8 @@ fun InventorySummaryScreen(
 
                     DropdownMenu(
                         expanded = weekDropdownExpanded,
-                        onDismissRequest = { weekDropdownExpanded = false }
+                        onDismissRequest = { weekDropdownExpanded = false },
+                        containerColor = cardBg
                     ) {
                         weekOptions.forEach { option ->
                             DropdownMenuItem(
@@ -162,7 +172,7 @@ fun InventorySummaryScreen(
                                     Text(
                                         text = option,
                                         fontWeight = if (option == selectedWeek) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (option == selectedWeek) AppPrimary else MaterialTheme.colorScheme.onSurface
+                                        color = if (option == selectedWeek) (if (isDarkTheme) AppPrimaryLight else AppPrimary) else textPrimary
                                     )
                                 },
                                 onClick = {
@@ -531,8 +541,13 @@ fun InventorySummaryScreen(
                         shape = RoundedCornerShape(14.dp),
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AppPrimary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                            focusedTextColor = textPrimary,
+                            unfocusedTextColor = textPrimary,
+                            focusedBorderColor = M3PrimaryPurple,
+                            unfocusedBorderColor = borderCol,
+                            focusedContainerColor = cardBg,
+                            unfocusedContainerColor = innerBg,
+                            cursorColor = M3PrimaryPurple
                         )
                     )
 
@@ -601,6 +616,7 @@ fun InventorySummaryScreen(
                                     product = item,
                                     currency = currency,
                                     exchangeRate = exchangeRate,
+                                    isDarkTheme = isDarkTheme,
                                     onClick = { onProductClick(item) }
                                 )
                             }
@@ -672,13 +688,18 @@ private fun InventorySummaryItemRow(
     product: ProductEntity,
     currency: AppCurrency = AppCurrency.USD,
     exchangeRate: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE,
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
     onClick: () -> Unit
 ) {
+    val innerBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val accentText = if (isDarkTheme) AppPrimaryLight else AppPrimary
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+        color = innerBg,
+        border = BorderStroke(1.dp, borderCol),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -717,17 +738,27 @@ private fun InventorySummaryItemRow(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(horizontalAlignment = Alignment.End) {
-                // Stock pill
+                // Stock pill (dark-mode aware)
                 val isLow = product.quantity <= product.reorderLevel
+                val pillBg = if (isLow) {
+                    if (isDarkTheme) AppRose.copy(alpha = 0.16f) else M3StatusErrorBg
+                } else {
+                    if (isDarkTheme) AppEmerald.copy(alpha = 0.16f) else M3StatusDoneBg
+                }
+                val pillFg = if (isLow) {
+                    if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
+                } else {
+                    if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+                }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isLow) Color(0xFFFEE2E2) else AppEmerald.copy(alpha = 0.12f)
+                    color = pillBg
                 ) {
                     Text(
                         text = "${product.quantity} ${product.unit}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (isLow) Color(0xFFDC2626) else Color(0xFF047857),
+                        color = pillFg,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
@@ -737,7 +768,7 @@ private fun InventorySummaryItemRow(
                     text = CurrencyFormatter.format(totalLineVal, currency, exchangeRate),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.ExtraBold,
-                    color = AppPrimary
+                    color = accentText
                 )
             }
         }

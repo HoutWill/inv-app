@@ -56,6 +56,9 @@ private val POS_HISTORY_DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
 private val POS_PARKED_TIME_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
     override fun initialValue(): SimpleDateFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
 }
+private val POS_ORDER_DETAIL_DATE_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("EEEE, MMMM dd, yyyy • hh:mm:ss a", Locale.getDefault())
+}
 
 /**
  * Modern App-styled Order Management & Payment History Modal Bottom Sheet:
@@ -100,7 +103,7 @@ fun PosOrdersManagementBottomSheet(
 
     val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
     val innerBg = if (isDarkTheme) AppDarkBackground else Color(0xFFF8FAFC)
-    val cardBg = if (isDarkTheme) Color(0xFF161A2B) else Color.White
+    val cardBg = if (isDarkTheme) AppDarkCard else Color.White
     val borderCol = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
     val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
     val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
@@ -146,7 +149,7 @@ fun PosOrdersManagementBottomSheet(
                     if (viewingOrderDetails != null) {
                         IconButton(
                             onClick = { viewingOrderDetails = null },
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = textPrimary)
                         }
@@ -196,7 +199,7 @@ fun PosOrdersManagementBottomSheet(
 
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(Icons.Default.Close, contentDescription = "Close", tint = textSecondary)
                 }
@@ -241,7 +244,7 @@ fun PosOrdersManagementBottomSheet(
                                         onClick = { selectedTab = index },
                                         shape = RoundedCornerShape(12.dp),
                                         color = if (isSelected) AppPrimary else Color.Transparent,
-                                        shadowElevation = if (isSelected) 2.dp else 0.dp,
+                                        shadowElevation = 0.dp,
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Box(
@@ -301,6 +304,7 @@ fun PosOrdersManagementBottomSheet(
                         order = detailOrder,
                         exchangeRate = exchangeRate,
                         currency = currency,
+                        isDarkTheme = isDarkTheme,
                         onOpenReceipt = { orderReceiptToView = detailOrder },
                         onRefundPrompt = { orderToRefund = detailOrder },
                         onVoidPrompt = { orderToVoid = detailOrder },
@@ -353,10 +357,21 @@ fun PosOrdersManagementBottomSheet(
     // Void Order Confirmation Sheet / Dialog (using Material 3 inline sub-sheet)
     if (orderToVoid != null) {
         val targetOrder = orderToVoid!!
+        val voidSheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+        val errFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
         ModalBottomSheet(
             onDismissRequest = { orderToVoid = null },
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            containerColor = MaterialTheme.colorScheme.surface
+            sheetState = voidSheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+                    width = 44.dp,
+                    height = 5.dp,
+                    color = if (isDarkTheme) AppDarkOutline else M3DragHandle
+                )
+            },
+            containerColor = sheetBg
         ) {
             Column(
                 modifier = Modifier
@@ -369,35 +384,35 @@ fun PosOrdersManagementBottomSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = CircleShape,
-                        color = Color(0xFFEF4444).copy(alpha = 0.15f),
-                        modifier = Modifier.size(36.dp)
+                        color = AppRose.copy(alpha = if (isDarkTheme) 0.22f else 0.14f),
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = errFg, modifier = Modifier.size(20.dp))
                         }
                     }
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text("Void / Cancel Order", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
-                        Text("Invoice #${targetOrder.invoiceNumber}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Void / Cancel Order", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = errFg)
+                        Text("Invoice #${targetOrder.invoiceNumber}", fontSize = 12.sp, color = textSecondary)
                     }
                 }
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFEF4444).copy(alpha = 0.08f),
-                    border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.2f)),
+                    color = AppRose.copy(alpha = if (isDarkTheme) 0.16f else 0.08f),
+                    border = BorderStroke(1.dp, AppRose.copy(alpha = 0.28f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "Voiding this order will mark it as CANCELLED and automatically RESTOCK ${targetOrder.itemCount} items back into inventory with an audit log.",
                         fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = textPrimary,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
 
-                Text("Reason for cancellation:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Reason for cancellation:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = textPrimary)
 
                 val reasons = listOf(
                     "Customer returned / cancelled item",
@@ -409,8 +424,8 @@ fun PosOrdersManagementBottomSheet(
                 reasons.forEach { r ->
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (voidReason == r) AppPrimary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                        border = BorderStroke(1.dp, if (voidReason == r) AppPrimary else Color.Transparent),
+                        color = if (voidReason == r) AppPrimary.copy(alpha = if (isDarkTheme) 0.22f else 0.12f) else cardBg,
+                        border = BorderStroke(1.dp, if (voidReason == r) (if (isDarkTheme) AppPrimaryLight else AppPrimary) else borderCol),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { voidReason = r }
@@ -422,10 +437,13 @@ fun PosOrdersManagementBottomSheet(
                             RadioButton(
                                 selected = voidReason == r,
                                 onClick = { voidReason = r },
-                                colors = RadioButtonDefaults.colors(selectedColor = AppPrimary)
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = if (isDarkTheme) AppPrimaryLight else AppPrimary,
+                                    unselectedColor = textSecondary
+                                )
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(text = r, fontSize = 13.sp)
+                            Text(text = r, fontSize = 13.sp, color = textPrimary)
                         }
                     }
                 }
@@ -436,6 +454,8 @@ fun PosOrdersManagementBottomSheet(
                 ) {
                     OutlinedButton(
                         onClick = { orderToVoid = null },
+                        border = BorderStroke(1.dp, borderCol),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = textPrimary),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),
@@ -479,7 +499,7 @@ private fun UnpaidTabsList(
     onSettle: (String, PosPaymentMethod) -> Unit,
     onSelectOrder: (SalesOrderEntity) -> Unit
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF161A2B) else Color.White
+    val cardBg = if (isDarkTheme) AppDarkCard else Color.White
     val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
     val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
     val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
@@ -507,7 +527,7 @@ private fun UnpaidTabsList(
                     shape = RoundedCornerShape(18.dp),
                     color = cardBg,
                     border = BorderStroke(1.dp, if (isOverdue) Color(0xFFEF4444).copy(alpha = 0.45f) else cardBorder),
-                    shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
+                    shadowElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -524,7 +544,7 @@ private fun UnpaidTabsList(
                                 text = CurrencyFormatter.format(tab.remainingAmountUsd, currency, exchangeRate),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Black,
-                                color = if (isOverdue) Color(0xFFDC2626) else AppPrimary
+                                color = if (isOverdue) (if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFDC2626)) else (if (isDarkTheme) AppPrimaryLight else AppPrimary)
                             )
                         }
 
@@ -540,13 +560,16 @@ private fun UnpaidTabsList(
                             OutlinedButton(
                                 onClick = { onSettle(tab.id, PosPaymentMethod.ABA_KHQR) },
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, AppPrimary.copy(alpha = 0.5f)),
+                                border = BorderStroke(1.dp, (if (isDarkTheme) AppPrimaryLight else AppPrimary).copy(alpha = 0.5f)),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = if (isDarkTheme) AppPrimaryLight else AppPrimary
+                                ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(34.dp)
+                                modifier = Modifier.height(40.dp)
                             ) {
-                                Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("KHQR", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Text("KHQR", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.width(8.dp))
                             Button(
@@ -554,11 +577,11 @@ private fun UnpaidTabsList(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                                modifier = Modifier.height(34.dp)
+                                modifier = Modifier.height(40.dp)
                             ) {
-                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Settle Cash", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Text("Settle Cash", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -579,9 +602,9 @@ private fun SalesHistoryList(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
 
-    val cardBg = if (isDarkTheme) Color(0xFF161A2B) else Color.White
+    val cardBg = if (isDarkTheme) AppDarkCard else Color.White
     val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
-    val searchBg = if (isDarkTheme) Color(0xFF1E2235) else Color(0xFFF1F5F9)
+    val searchBg = if (isDarkTheme) AppDarkCard else Color(0xFFF1F5F9)
     val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
     val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
@@ -627,7 +650,7 @@ private fun SalesHistoryList(
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = Color.Transparent,
-            shadowElevation = if (isDarkTheme) 0.dp else 3.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(
@@ -715,9 +738,9 @@ private fun SalesHistoryList(
                 if (searchQuery.isNotEmpty()) {
                     IconButton(
                         onClick = { searchQuery = "" },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = textSecondary, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = textSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -735,9 +758,9 @@ private fun SalesHistoryList(
                 Surface(
                     onClick = { selectedFilter = option },
                     shape = CircleShape,
-                    color = if (isSelected) Color(0xFF6C63FF) else cardBg,
+                    color = if (isSelected) M3PrimaryPurple else cardBg,
                     border = if (isSelected) null else BorderStroke(1.dp, cardBorder),
-                    shadowElevation = if (isSelected) 2.dp else 0.dp
+                    shadowElevation = 0.dp
                 ) {
                     Text(
                         text = option,
@@ -774,11 +797,11 @@ private fun SalesHistoryList(
                         fmt.format(Date(order.createdAt))
                     }
                     val (methodIcon, methodColor) = when (order.paymentMethod) {
-                        PosPaymentMethod.ABA_KHQR -> Icons.Default.QrCode2 to Color(0xFF004F71)
-                        PosPaymentMethod.CASH -> Icons.Outlined.Payments to Color(0xFF10B981)
-                        PosPaymentMethod.CARD -> Icons.Outlined.CreditCard to Color(0xFF6366F1)
-                        PosPaymentMethod.SPLIT -> Icons.Outlined.CallSplit to AppPrimary
-                        else -> Icons.Outlined.LocalShipping to Color(0xFFF59E0B)
+                        PosPaymentMethod.ABA_KHQR -> Icons.Default.QrCode2 to if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF004F71)
+                        PosPaymentMethod.CASH -> Icons.Outlined.Payments to if (isDarkTheme) Color(0xFF34D399) else Color(0xFF10B981)
+                        PosPaymentMethod.CARD -> Icons.Outlined.CreditCard to if (isDarkTheme) AppPrimaryLight else Color(0xFF6366F1)
+                        PosPaymentMethod.SPLIT -> Icons.Outlined.CallSplit to if (isDarkTheme) AppPrimaryLight else AppPrimary
+                        else -> Icons.Outlined.LocalShipping to if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFF59E0B)
                     }
 
                     Surface(
@@ -840,7 +863,7 @@ private fun SalesHistoryList(
                                     text = CurrencyFormatter.format(order.totalAmountUsd, currency, exchangeRate),
                                     fontSize = 15.5.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = if (isCancelled) textSecondary else AppPrimary
+                                    color = if (isCancelled) textSecondary else if (isDarkTheme) AppPrimaryLight else AppPrimary
                                 )
                                 Text(
                                     text = order.paymentMethod.name.replace('_', ' '),
@@ -866,7 +889,7 @@ private fun ParkedCartsList(
     onResume: (ParkedCartEntity) -> Unit,
     onDelete: (String) -> Unit
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF161A2B) else Color.White
+    val cardBg = if (isDarkTheme) AppDarkCard else Color.White
     val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
     val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
     val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
@@ -912,17 +935,22 @@ private fun ParkedCartsList(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color(0xFFF59E0B).copy(alpha = 0.15f),
+                                    color = Color(0xFFF59E0B).copy(alpha = if (isDarkTheme) 0.22f else 0.15f),
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.BookmarkBorder, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(16.dp))
+                                        Icon(
+                                            Icons.Default.BookmarkBorder,
+                                            contentDescription = null,
+                                            tint = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706),
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Column {
-                                    Text(cart.label, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                                    Text("Parked at $timeStr • ${cart.itemCount} items", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(cart.label, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = textPrimary)
+                                    Text("Parked at $timeStr • ${cart.itemCount} items", fontSize = 11.5.sp, color = textSecondary)
                                 }
                             }
 
@@ -930,13 +958,13 @@ private fun ParkedCartsList(
                                 text = CurrencyFormatter.format(cart.totalAmountUsd, currency, exchangeRate),
                                 fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Black,
-                                color = AppPrimary
+                                color = if (isDarkTheme) AppPrimaryLight else AppPrimary
                             )
                         }
 
                         if (cart.note.isNotBlank()) {
                             Spacer(Modifier.height(6.dp))
-                            Text("Note: ${cart.note}", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text("Note: ${cart.note}", fontSize = 11.5.sp, color = textSecondary, maxLines = 1)
                         }
 
                         Spacer(Modifier.height(10.dp))
@@ -947,9 +975,9 @@ private fun ParkedCartsList(
                         ) {
                             IconButton(
                                 onClick = { onDelete(cart.id) },
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = Color(0xFFEF4444), modifier = Modifier.size(19.dp))
                             }
                             Spacer(Modifier.width(6.dp))
                             Button(
@@ -957,9 +985,9 @@ private fun ParkedCartsList(
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                                modifier = Modifier.height(34.dp)
+                                modifier = Modifier.height(40.dp)
                             ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("Resume Cart", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
@@ -980,6 +1008,7 @@ private fun OrderDetailsView(
     order: SalesOrderEntity,
     exchangeRate: Double,
     currency: AppCurrency,
+    isDarkTheme: Boolean = false,
     onOpenReceipt: () -> Unit,
     onRefundPrompt: () -> Unit,
     onVoidPrompt: () -> Unit,
@@ -988,7 +1017,18 @@ private fun OrderDetailsView(
     val isCancelled = order.paymentStatus == PosPaymentStatus.CANCELLED
     val isFullyRefunded = order.paymentStatus == PosPaymentStatus.REFUNDED
     val canRefundOrVoid = !isCancelled && !isFullyRefunded
-    val dateFormat = SimpleDateFormat("EEEE, MMMM dd, yyyy • hh:mm:ss a", Locale.getDefault())
+    val cardBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val accentFg = if (isDarkTheme) AppPrimaryLight else AppPrimary
+    val successFg = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669)
+    val errorFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+    val formattedCreated = remember(order.createdAt) {
+        val fmt = POS_ORDER_DETAIL_DATE_FORMAT.get()
+            ?: SimpleDateFormat("EEEE, MMMM dd, yyyy • hh:mm:ss a", Locale.getDefault())
+        fmt.format(Date(order.createdAt))
+    }
     val lineItems = remember(order) { parseSalesOrderLineItems(order) }
 
     Column(
@@ -1006,8 +1046,8 @@ private fun OrderDetailsView(
             // Status & Metadata Card
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+                color = cardBg,
+                border = BorderStroke(1.dp, borderCol),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1016,15 +1056,15 @@ private fun OrderDetailsView(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Customer: ${order.customerName}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("Customer: ${order.customerName}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = textPrimary)
                         OrderStatusPill(status = order.paymentStatus)
                     }
-                    Text("Created: ${dateFormat.format(Date(order.createdAt))}", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Created: $formattedCreated", fontSize = 11.5.sp, color = textSecondary)
                     if (order.splitDetails.isNotBlank()) {
-                        Text("Split Breakdown: ${order.splitDetails}", fontSize = 12.sp, color = AppPrimary, fontWeight = FontWeight.Medium)
+                        Text("Split Breakdown: ${formatSplitDetailsForDisplay(order.splitDetails)}", fontSize = 12.sp, color = accentFg, fontWeight = FontWeight.Medium)
                     }
                     if (isCancelled && order.cancelReason.isNotBlank()) {
-                        Text("Void Reason: ${order.cancelReason}", fontSize = 12.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
+                        Text("Void Reason: ${order.cancelReason}", fontSize = 12.sp, color = errorFg, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1033,21 +1073,21 @@ private fun OrderDetailsView(
             if (lineItems.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, borderCol),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("ITEMS (${lineItems.sumOf { it.quantity }} pcs)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.8.sp)
+                        Text("ITEMS (${lineItems.sumOf { it.quantity }} pcs)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = textSecondary, letterSpacing = 0.8.sp)
                         lineItems.forEach { item ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("${item.quantity}x ${item.name}", fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${item.quantity}x ${item.name}", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = textPrimary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.width(8.dp))
-                                Text(CurrencyFormatter.format(item.lineTotalUsd, currency, exchangeRate), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(CurrencyFormatter.format(item.lineTotalUsd, currency, exchangeRate), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = textPrimary)
                             }
                         }
                     }
@@ -1057,44 +1097,44 @@ private fun OrderDetailsView(
             // Financial Breakdown Card
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
+                color = cardBg,
+                border = BorderStroke(1.dp, borderCol),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("FINANCIAL RECEIPT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.8.sp)
+                    Text("FINANCIAL RECEIPT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = textSecondary, letterSpacing = 0.8.sp)
                     Spacer(Modifier.height(2.dp))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Subtotal", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(CurrencyFormatter.format(order.subtotalUsd, currency, exchangeRate), fontSize = 12.5.sp)
+                        Text("Subtotal", fontSize = 12.5.sp, color = textSecondary)
+                        Text(CurrencyFormatter.format(order.subtotalUsd, currency, exchangeRate), fontSize = 12.5.sp, color = textPrimary)
                     }
 
                     if (order.discountAmountUsd > 0.0) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Discount (${order.discountType})", fontSize = 12.5.sp, color = Color(0xFF059669))
-                            Text("-${CurrencyFormatter.format(order.discountAmountUsd, currency, exchangeRate)}", fontSize = 12.5.sp, color = Color(0xFF059669), fontWeight = FontWeight.Bold)
+                            Text("Discount (${order.discountType})", fontSize = 12.5.sp, color = successFg)
+                            Text("-${CurrencyFormatter.format(order.discountAmountUsd, currency, exchangeRate)}", fontSize = 12.5.sp, color = successFg, fontWeight = FontWeight.Bold)
                         }
                     }
 
                     if (order.taxAmountUsd > 0.0) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("VAT (10%)", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("+${CurrencyFormatter.format(order.taxAmountUsd, currency, exchangeRate)}", fontSize = 12.5.sp, color = AppPrimary, fontWeight = FontWeight.Bold)
+                            Text("VAT (10%)", fontSize = 12.5.sp, color = textSecondary)
+                            Text("+${CurrencyFormatter.format(order.taxAmountUsd, currency, exchangeRate)}", fontSize = 12.5.sp, color = accentFg, fontWeight = FontWeight.Bold)
                         }
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 1.dp, color = borderCol)
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Grand Total", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text(CurrencyFormatter.format(order.totalAmountUsd, currency, exchangeRate), fontSize = 17.sp, fontWeight = FontWeight.Black, color = AppPrimary)
+                        Text("Grand Total", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = textPrimary)
+                        Text(CurrencyFormatter.format(order.totalAmountUsd, currency, exchangeRate), fontSize = 17.sp, fontWeight = FontWeight.Black, color = accentFg)
                     }
 
                     if (order.refundedAmountUsd > 0.0) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Refunded (${order.refundMethod.ifBlank { "Cash" }})", fontSize = 12.5.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.SemiBold)
-                            Text("-${CurrencyFormatter.format(order.refundedAmountUsd, currency, exchangeRate)}", fontSize = 13.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
+                            Text("Refunded (${order.refundMethod.ifBlank { "Cash" }})", fontSize = 12.5.sp, color = errorFg, fontWeight = FontWeight.SemiBold)
+                            Text("-${CurrencyFormatter.format(order.refundedAmountUsd, currency, exchangeRate)}", fontSize = 13.sp, color = errorFg, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -1104,27 +1144,27 @@ private fun OrderDetailsView(
             if (order.refundIssueType.isNotBlank() || order.refundProofImageUri.isNotBlank()) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFF97316).copy(alpha = 0.09f),
-                    border = BorderStroke(1.dp, Color(0xFFF97316).copy(alpha = 0.35f)),
+                    color = AppRose.copy(alpha = if (isDarkTheme) 0.14f else 0.08f),
+                    border = BorderStroke(1.dp, AppRose.copy(alpha = 0.30f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.ReportProblem, contentDescription = null, tint = Color(0xFFEA580C), modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.ReportProblem, contentDescription = null, tint = errorFg, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("REFUND & ISSUE REPORT", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEA580C), letterSpacing = 0.6.sp)
+                            Text("REFUND & ISSUE REPORT", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = errorFg, letterSpacing = 0.6.sp)
                         }
                         if (order.refundIssueType.isNotBlank()) {
-                            Text("Issue: ${order.refundIssueType}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("Issue: ${order.refundIssueType}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = textPrimary)
                         }
                         if (order.refundConditionAnswer.isNotBlank()) {
-                            Text("Condition: ${order.refundConditionAnswer} (${order.refundRestockAction})", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Condition: ${order.refundConditionAnswer} (${order.refundRestockAction})", fontSize = 12.sp, color = textSecondary)
                         }
                         if (order.refundReason.isNotBlank()) {
-                            Text("Reason: \"${order.refundReason}\"", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Reason: \"${order.refundReason}\"", fontSize = 12.5.sp, color = textPrimary)
                         }
                         if (order.refundProofImageUri.isNotBlank()) {
-                            Text("Attached Proof Photo:", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Attached Proof Photo:", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = textSecondary)
                             AsyncImage(
                                 model = order.refundProofImageUri,
                                 contentDescription = "Issue proof photo",
@@ -1144,6 +1184,8 @@ private fun OrderDetailsView(
         OutlinedButton(
             onClick = onOpenReceipt,
             shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, borderCol),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = accentFg),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(46.dp)
@@ -1174,7 +1216,7 @@ private fun OrderDetailsView(
 
                 Button(
                     onClick = onRefundPrompt,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEA580C)),
+                    colors = ButtonDefaults.buttonColors(containerColor = M3PrimaryPurple),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1.2f)
@@ -1187,8 +1229,8 @@ private fun OrderDetailsView(
 
                 OutlinedButton(
                     onClick = onVoidPrompt,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
-                    border = BorderStroke(1.dp, Color(0xFFDC2626).copy(alpha = 0.5f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = errorFg),
+                    border = BorderStroke(1.dp, errorFg.copy(alpha = 0.5f)),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(0.8f)

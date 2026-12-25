@@ -85,14 +85,15 @@ fun buildMiddlemanDirectory(
         val cleanName = u.fullName.replace(" (Middle Man)", "").trim().ifBlank { u.fullName }
         val matchingOrders = orders.filter { order ->
             val pic = order.picSender.trim()
-            pic.contains(cleanName, ignoreCase = true) ||
-                cleanName.contains(pic, ignoreCase = true) ||
-                (u.id == "user_middleman" && (pic.isBlank() || order.ownerNote.contains("Nawano HQ", ignoreCase = true))) ||
-                (u.id == "user_middleman_david" && order.orderNumber.contains("0843"))
+            order.middlemanId == u.id ||
+                (pic.isNotBlank() && (
+                    pic.contains(cleanName, ignoreCase = true) ||
+                        cleanName.contains(pic, ignoreCase = true)
+                    ))
         }
         val matchingIssues = issues.filter { iss ->
             iss.middlemanId == u.id ||
-                iss.middlemanCode.equals(u.uniqueCode, ignoreCase = true) ||
+                (u.uniqueCode.isNotBlank() && iss.middlemanCode.equals(u.uniqueCode, ignoreCase = true)) ||
                 iss.middlemanName.contains(cleanName, ignoreCase = true)
         }
         val conn = connectionByPartnerId[u.id]
@@ -100,7 +101,7 @@ fun buildMiddlemanDirectory(
         entriesById[u.id] = MiddlemanDirectoryEntry(
             id = u.id,
             displayName = cleanName,
-            uniqueCode = u.uniqueCode.ifBlank { "MID-1001" },
+            uniqueCode = u.uniqueCode,
             email = u.email,
             phone = u.phoneNumber,
             isConnectedPartner = conn != null,
@@ -133,8 +134,8 @@ fun buildMiddlemanDirectory(
             entriesById[syntheticId] = MiddlemanDirectoryEntry(
                 id = syntheticId,
                 displayName = pic,
-                uniqueCode = "MID-BUYER",
-                email = "procurement@nawano.com",
+                uniqueCode = "",
+                email = "",
                 phone = "",
                 isConnectedPartner = false,
                 connectionId = null,
@@ -190,6 +191,7 @@ fun SupplierMiddlemenScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableIntStateOf(0) } // 0: All, 1: Linked, 2: With Issues
     var selectedMiddleman by remember { mutableStateOf<MiddlemanDirectoryEntry?>(null) }
+    var pendingDisconnect by remember { mutableStateOf<MiddlemanDirectoryEntry?>(null) }
 
     val linkedCount = remember(middlemen) { middlemen.count { it.isConnectedPartner } }
     val filterOptions = listOf("Status: All", "Linked", "With Issues")
@@ -279,7 +281,7 @@ fun SupplierMiddlemenScreen(
                     incomingRequests.forEach { req ->
                         val partner = req.partnerUser
                         val reqName = partner.fullName.replace(" (Middle Man)", "").trim().ifBlank { partner.fullName }
-                        val initials = reqName.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("").ifBlank { "MM" }
+                        val initials = reqName.trim().split(MIDDLEMAN_WHITESPACE_REGEX).mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("").ifBlank { "MM" }
 
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -323,7 +325,7 @@ fun SupplierMiddlemenScreen(
                                     border = BorderStroke(1.dp, M3StatusErrorFg.copy(alpha = 0.45f)),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = M3StatusErrorFg),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(32.dp)
+                                    modifier = Modifier.height(40.dp)
                                 ) {
                                     Text("Decline", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                                 }
@@ -333,7 +335,7 @@ fun SupplierMiddlemenScreen(
                                     shape = CircleShape,
                                     colors = ButtonDefaults.buttonColors(containerColor = M3PrimaryPurple, contentColor = Color.White),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(32.dp)
+                                    modifier = Modifier.height(40.dp)
                                 ) {
                                     Text("Accept", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -364,7 +366,7 @@ fun SupplierMiddlemenScreen(
                     selectedIndex = selectedFilter,
                     onSelected = { selectedFilter = it },
                     isDarkTheme = isDarkTheme,
-                    modifier = Modifier.width(120.dp)
+                    modifier = Modifier.widthIn(min = 120.dp)
                 )
             }
         }
@@ -427,15 +429,111 @@ fun SupplierMiddlemenScreen(
                 selectedMiddleman = null
                 onViewIssuesForMiddleman(entry.displayName)
             },
-            onDisconnect = entry.connectionId?.let { connId ->
+            onDisconnect = entry.connectionId?.let {
                 {
                     selectedMiddleman = null
-                    onDisconnectPartner(connId)
+                    pendingDisconnect = entry
                 }
             }
         )
     }
+
+    // Confirm Disconnect Partner Modal Bottom Sheet
+    pendingDisconnect?.let { entry ->
+        val connId = entry.connectionId
+        if (connId != null) {
+            ConfirmDisconnectPartnerSheet(
+                partnerName = entry.displayName,
+                isDarkTheme = isDarkTheme,
+                onDismiss = { pendingDisconnect = null },
+                onConfirm = {
+                    pendingDisconnect = null
+                    onDisconnectPartner(connId)
+                }
+            )
+        } else {
+            pendingDisconnect = null
+        }
+    }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConfirmDisconnectPartnerSheet(
+    partnerName: String,
+    isDarkTheme: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = sheetBg,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                width = 36.dp,
+                height = 4.dp,
+                color = if (isDarkTheme) AppDarkOutline else M3DragHandle
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Disconnect '$partnerName'?",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = textPrimary
+            )
+            Text(
+                text = "You can reconnect with this buyer anytime using their partner code.",
+                fontSize = 13.5.sp,
+                color = textSecondary
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, borderCol),
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                    Text("Cancel", color = textPrimary, fontWeight = FontWeight.SemiBold)
+                }
+                Button(
+                    onClick = onConfirm,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppRose,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.weight(1.2f).height(48.dp)
+                ) {
+                    Text("Disconnect", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+private val MIDDLEMAN_WHITESPACE_REGEX = Regex("\\s+")
 
 @Composable
 private fun MiddlemanCompactRow(
@@ -446,7 +544,7 @@ private fun MiddlemanCompactRow(
     val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
     val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
     val initials = remember(entry.displayName) {
-        entry.displayName.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("").ifBlank { "MM" }
+        entry.displayName.trim().split(MIDDLEMAN_WHITESPACE_REGEX).mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("").ifBlank { "MM" }
     }
 
     Row(
@@ -489,7 +587,7 @@ private fun MiddlemanCompactRow(
                 Surface(
                     shape = CircleShape,
                     color = if (entry.isConnectedPartner) {
-                        if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else M3StatusDoneBg
+                        if (isDarkTheme) AppEmerald.copy(alpha = 0.22f) else M3StatusDoneBg
                     } else {
                         if (isDarkTheme) AppDarkCard else Color(0xFFEEF0F6)
                     }
@@ -509,7 +607,10 @@ private fun MiddlemanCompactRow(
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "${entry.uniqueCode} · ${entry.ordersCount} order${if (entry.ordersCount == 1) "" else "s"}",
+                text = listOfNotNull(
+                    entry.uniqueCode.ifBlank { null },
+                    "${entry.ordersCount} order${if (entry.ordersCount == 1) "" else "s"}"
+                ).joinToString(" · "),
                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                 fontSize = 12.sp,
                 color = textSecondary,
@@ -558,7 +659,7 @@ private fun PartnerDetailBottomSheet(
     val tileBg = if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.2f) else M3TonalBlueSurface
 
     val initials = remember(entry.displayName) {
-        entry.displayName.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("").ifBlank { "MM" }
+        entry.displayName.trim().split(MIDDLEMAN_WHITESPACE_REGEX).mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("").ifBlank { "MM" }
     }
 
     fun animateDismiss() {
@@ -608,23 +709,31 @@ private fun PartnerDetailBottomSheet(
                         Text(entry.displayName, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Surface(
                             shape = CircleShape,
-                            color = if (entry.isConnectedPartner) M3StatusDoneBg else Color(0xFFEEF0F6)
+                            color = if (entry.isConnectedPartner) {
+                                if (isDarkTheme) AppEmerald.copy(alpha = 0.22f) else M3StatusDoneBg
+                            } else {
+                                if (isDarkTheme) AppDarkCard else Color(0xFFEEF0F6)
+                            }
                         ) {
                             Text(
                                 text = if (entry.isConnectedPartner) "Linked" else "Unlinked",
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (entry.isConnectedPartner) M3StatusDoneFg else textSecondary,
+                                color = if (entry.isConnectedPartner) {
+                                    if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+                                } else {
+                                    textSecondary
+                                },
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = buildString {
-                            append(entry.uniqueCode)
-                            if (entry.phone.isNotBlank()) append(" · ${entry.phone}")
-                        },
+                        text = listOfNotNull(
+                            entry.uniqueCode.ifBlank { null },
+                            entry.phone.ifBlank { null }
+                        ).joinToString(" · ").ifBlank { entry.email.ifBlank { "Buyer" } },
                         fontSize = 12.5.sp,
                         color = textSecondary,
                         maxLines = 1,
@@ -679,36 +788,38 @@ private fun PartnerDetailBottomSheet(
             }
 
             // 3. Copy ID Quick Action Button
-            Surface(
-                onClick = {
-                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cb.setPrimaryClip(ClipData.newPlainText("Partner ID", entry.uniqueCode))
-                    Toast.makeText(context, "Copied ${entry.uniqueCode}", Toast.LENGTH_SHORT).show()
-                },
-                shape = RoundedCornerShape(12.dp),
-                color = tileBg,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxSize()
+            if (entry.uniqueCode.isNotBlank()) {
+                Surface(
+                    onClick = {
+                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cb.setPrimaryClip(ClipData.newPlainText("Partner ID", entry.uniqueCode))
+                        Toast.makeText(context, "Copied ${entry.uniqueCode}", Toast.LENGTH_SHORT).show()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    color = tileBg,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = "Copy ID",
-                        tint = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Copy ID (${entry.uniqueCode})",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = "Copy ID",
+                            tint = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Copy ID (${entry.uniqueCode})",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue
+                        )
+                    }
                 }
             }
 

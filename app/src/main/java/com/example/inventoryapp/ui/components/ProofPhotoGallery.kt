@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.inventoryapp.ui.theme.*
 
 /**
  * Standardized Proof Photo Upload & Thumbnail Gallery Grid.
@@ -37,9 +38,9 @@ fun ProofPhotoGallery(
     isDarkTheme: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF2C2C2E) else Color(0xFFF4F4F0)
-    val cardBorder = if (isDarkTheme) Color(0xFF38383A) else Color(0xFFE5E5DF)
-    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else Color(0xFF6B6B66)
+    val cardBg = if (isDarkTheme) AppDarkCard else M3TonalBlueSurfaceAlt
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     Row(
         modifier = modifier.fillMaxWidth(),

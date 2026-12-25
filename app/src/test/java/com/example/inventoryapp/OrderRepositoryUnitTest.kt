@@ -43,9 +43,9 @@ class FakePurchaseOrderDao : PurchaseOrderDao {
     override suspend fun getItemsForOrderSync(orderId: String): List<PurchaseOrderItemEntity> =
         items[orderId] ?: emptyList()
     override suspend fun insertOrder(order: PurchaseOrderEntity) { orders[order.id] = order }
-    override suspend fun insertOrderItems(newItems: List<PurchaseOrderItemEntity>) {
-        newItems.forEach { item ->
-            items.getOrPut(item.orderId) { mutableListOf() }.add(item)
+    override suspend fun insertOrderItems(items: List<PurchaseOrderItemEntity>) {
+        items.forEach { item ->
+            this.items.getOrPut(item.orderId) { mutableListOf() }.add(item)
         }
     }
     override suspend fun updateOrder(order: PurchaseOrderEntity) { orders[order.id] = order }
@@ -53,7 +53,8 @@ class FakePurchaseOrderDao : PurchaseOrderDao {
         val o = orders[orderId] ?: return
         orders[orderId] = o.copy(status = newStatus, updatedAt = updatedAt)
     }
-    override suspend fun deleteOrder(id: String) { orders.remove(id); items.remove(id) }
+    override suspend fun deleteOrderItems(orderId: String) { items.remove(orderId) }
+    override suspend fun deleteOrder(id: String) { orders.remove(id) }
     override suspend fun clearAllOrders() { orders.clear() }
     override suspend fun clearAllOrderItems() { items.clear() }
 }
@@ -209,5 +210,82 @@ class OrderRepositoryUnitTest {
         assertEquals(PurchaseOrderStatus.RECEIVED, updated?.status)
         assertEquals(SupplierPaymentStatus.PAID, updated?.paymentStatus)
         assertNotNull(updated?.paidAt)
+    }
+
+    @Test
+    fun testOrderGuards_StrictTransitions_And_DeleteCleanup() = runBlocking {
+        val items = listOf(
+            PurchaseOrderItemEntity(
+                orderId = "",
+                productId = "missing_id",
+                sku = "SKU-FALLBACK-01",
+                productName = "Fallback Item",
+                quantity = 2,
+                unitCost = 10.0
+            )
+        )
+        // Invalid qty / unitCost rejected
+        assertTrue(
+            repository.createOrder(
+                supplierId = "sup_1",
+                supplierName = "Sup 1",
+                title = "Bad Qty",
+                picSender = "Sam",
+                items = listOf(items.first().copy(quantity = 0))
+            ).isFailure
+        )
+        assertTrue(
+            repository.createOrder(
+                supplierId = "sup_1",
+                supplierName = "Sup 1",
+                title = "Bad Cost",
+                picSender = "Sam",
+                items = listOf(items.first().copy(unitCost = -1.0))
+            ).isFailure
+        )
+
+        val order = repository.createOrder(
+            supplierId = "sup_1",
+            supplierName = "Sup 1",
+            title = "Valid Order",
+            picSender = "Sam",
+            items = items
+        ).getOrThrow()
+
+        // Cannot mark DELIVERED directly from PENDING
+        assertTrue(repository.markDelivered(order.id).isFailure)
+
+        // Delete removes both PO and PO items when PENDING
+        assertTrue(repository.deleteOrder(order.id).isSuccess)
+        assertTrue(orderDao.getItemsForOrderSync(order.id).isEmpty())
+
+        // Pre-seed product with matching SKU and test SKU fallback when productId lookup misses
+        val existingProduct = ProductEntity(
+            id = "real_id",
+            sku = "SKU-FALLBACK-01",
+            name = "Fallback Item",
+            category = "Grocery",
+            quantity = 3,
+            costPrice = 10.0,
+            sellingPrice = 15.0
+        )
+        productDao.insertProduct(existingProduct)
+
+        val order2 = repository.createOrder(
+            supplierId = "sup_1",
+            supplierName = "Sup 1",
+            title = "Fallback Receive",
+            picSender = "Sam",
+            items = items
+        ).getOrThrow()
+        assertTrue(repository.confirmOrder(order2.id).isSuccess)
+        assertTrue(repository.markDelivered(order2.id).isSuccess)
+        assertTrue(repository.deleteOrder(order2.id).isFailure)
+        assertTrue(repository.updateOrderDetails(order2.id, "Blocked", 1, 1.0).isFailure)
+        assertTrue(repository.receiveOrder(order2.id).isSuccess)
+        assertEquals(5, productDao.getProductById("real_id")?.quantity)
+        // Double pay rejected
+        assertTrue(repository.paySupplierOrder(order2.id).isFailure)
+        assertTrue(repository.deleteOrder(order2.id).isFailure)
     }
 }

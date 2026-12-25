@@ -45,7 +45,7 @@ fun ConnectPartnerBottomSheet(
     isDarkTheme: Boolean = false,
     pendingRequestsCount: Int = 0
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
@@ -59,10 +59,16 @@ fun ConnectPartnerBottomSheet(
     val borderCol = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
     val chipBg = if (isDarkTheme) AppDarkBackground else Color(0xFFF1F5F9)
 
-    val targetRoleName = if (currentUser.role == UserRole.OWNER) "Supplier" else "Middle Man"
+    val targetRoleName = if (currentUser.role == UserRole.OWNER) "Supplier" else "Middleman"
 
     LaunchedEffect(Unit) {
         onClearSearch()
+    }
+
+    LaunchedEffect(partnerUiState.actionMessage) {
+        if (!partnerUiState.actionMessage.isNullOrBlank()) {
+            inviteNote = ""
+        }
     }
 
     ModalBottomSheet(
@@ -124,14 +130,14 @@ fun ConnectPartnerBottomSheet(
                     shape = CircleShape,
                     color = chipBg,
                     border = BorderStroke(1.dp, borderCol),
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
                             tint = textPrimary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -221,7 +227,7 @@ fun ConnectPartnerBottomSheet(
                     })
                 )
 
-                // Black Find Button
+                // Primary Purple Find Button
                 Button(
                     onClick = {
                         focusManager.clearFocus()
@@ -231,7 +237,7 @@ fun ConnectPartnerBottomSheet(
                     modifier = Modifier.height(52.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDarkTheme) AppPrimary else Color.Black,
+                        containerColor = M3PrimaryPurple,
                         contentColor = Color.White
                     ),
                     contentPadding = PaddingValues(horizontal = 22.dp)
@@ -386,7 +392,9 @@ fun ConnectPartnerBottomSheet(
 
                         Button(
                             onClick = {
-                                onSendRequest(partner, inviteNote)
+                                val noteToSend = inviteNote.trim()
+                                onSendRequest(partner, noteToSend)
+                                inviteNote = ""
                             },
                             enabled = !partnerUiState.isSubmitting,
                             modifier = Modifier.fillMaxWidth().height(46.dp),

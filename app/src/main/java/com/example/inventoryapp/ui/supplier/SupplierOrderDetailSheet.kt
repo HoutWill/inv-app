@@ -55,6 +55,7 @@ fun SupplierOrderDetailSheet(
     onDismiss: () -> Unit,
     onSend: () -> Unit,
     onAccept: () -> Unit,
+    onReject: (() -> Unit)? = null,
     onRequestScanToPack: () -> Unit = {},
     onEditOrder: (() -> Unit)? = null,
     onDeleteOrder: (() -> Unit)? = null,
@@ -68,15 +69,39 @@ fun SupplierOrderDetailSheet(
     val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
     val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
     val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
-    val itemCheckedBg = if (isDarkTheme) Color(0xFF0F2E22) else M3StatusDoneBg
+    val itemCheckedBg = if (isDarkTheme) AppEmerald.copy(alpha = 0.14f) else M3StatusDoneBg
 
     val (statusLabel, statusBg, statusFg) = when (order.status) {
-        PurchaseOrderStatus.PENDING -> Triple("Pending", M3StatusPendingBg, M3StatusPendingFg)
-        PurchaseOrderStatus.CONFIRMED -> Triple("Confirmed", M3StatusConfirmedBg, M3StatusConfirmedFg)
-        PurchaseOrderStatus.DELIVERED -> Triple("Transit", M3StatusTransitBg, M3StatusTransitFg)
-        PurchaseOrderStatus.RECEIVED -> Triple("Received", M3StatusDoneBg, M3StatusDoneFg)
-        PurchaseOrderStatus.REJECTED -> Triple("Rejected", M3StatusErrorBg, M3StatusErrorFg)
-        PurchaseOrderStatus.CANCELLED -> Triple("Cancelled", M3StatusErrorBg, M3StatusErrorFg)
+        PurchaseOrderStatus.PENDING -> Triple(
+            "Pending",
+            if (isDarkTheme) AppAmber.copy(alpha = 0.2f) else M3StatusPendingBg,
+            if (isDarkTheme) Color(0xFFFCD34D) else M3StatusPendingFg
+        )
+        PurchaseOrderStatus.CONFIRMED -> Triple(
+            "Confirmed",
+            if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.28f) else M3StatusConfirmedBg,
+            if (isDarkTheme) AppPrimaryLight else M3StatusConfirmedFg
+        )
+        PurchaseOrderStatus.DELIVERED -> Triple(
+            "Transit",
+            if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.28f) else M3StatusTransitBg,
+            if (isDarkTheme) Color(0xFFC4B5FD) else M3StatusTransitFg
+        )
+        PurchaseOrderStatus.RECEIVED -> Triple(
+            "Received",
+            if (isDarkTheme) AppEmerald.copy(alpha = 0.22f) else M3StatusDoneBg,
+            if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+        )
+        PurchaseOrderStatus.REJECTED -> Triple(
+            "Rejected",
+            if (isDarkTheme) AppRose.copy(alpha = 0.22f) else M3StatusErrorBg,
+            if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+        )
+        PurchaseOrderStatus.CANCELLED -> Triple(
+            "Cancelled",
+            if (isDarkTheme) AppRose.copy(alpha = 0.22f) else M3StatusErrorBg,
+            if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+        )
     }
 
     val activeStep = when (order.status) {
@@ -184,7 +209,7 @@ fun SupplierOrderDetailSheet(
                                 Icon(Icons.Outlined.Edit, contentDescription = "Edit Order", tint = textSecondary, modifier = Modifier.size(18.dp))
                             }
                         }
-                        if (onDeleteOrder != null) {
+                        if (onDeleteOrder != null && order.status == PurchaseOrderStatus.PENDING) {
                             IconButton(onClick = onDeleteOrder, modifier = Modifier.size(40.dp)) {
                                 Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete Order", tint = M3StatusErrorFg, modifier = Modifier.size(18.dp))
                             }
@@ -250,20 +275,28 @@ fun SupplierOrderDetailSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("BUYER / CONTACT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary, letterSpacing = 0.5.sp)
                                 Spacer(Modifier.height(2.dp))
-                                Text(order.picSender.ifBlank { "Nawano HQ" }, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(order.picSender.ifBlank { "Middleman" }, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("PAYMENT TERMS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textSecondary, letterSpacing = 0.5.sp)
                                 Spacer(Modifier.height(2.dp))
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (isOrderPaid) M3StatusDoneBg else M3StatusPendingBg
+                                    color = if (isOrderPaid) {
+                                        if (isDarkTheme) AppEmerald.copy(alpha = 0.22f) else M3StatusDoneBg
+                                    } else {
+                                        if (isDarkTheme) AppAmber.copy(alpha = 0.2f) else M3StatusPendingBg
+                                    }
                                 ) {
                                     Text(
                                         text = if (isOrderPaid) "PAID" else order.paymentMethod.label,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isOrderPaid) M3StatusDoneFg else M3StatusPendingFg,
+                                        color = if (isOrderPaid) {
+                                            if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+                                        } else {
+                                            if (isDarkTheme) Color(0xFFFCD34D) else M3StatusPendingFg
+                                        },
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                     )
                                 }
@@ -316,15 +349,15 @@ fun SupplierOrderDetailSheet(
                     Surface(
                         onClick = onRequestScanToPack,
                         shape = CircleShape,
-                        color = M3TonalBlueSurface
+                        color = if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.22f) else M3TonalBlueSurface
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = M3SecondaryBlue, modifier = Modifier.size(14.dp))
-                            Text("Scan", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = M3SecondaryBlue)
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue, modifier = Modifier.size(14.dp))
+                            Text("Scan", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue)
                         }
                     }
                 }
@@ -420,18 +453,28 @@ fun SupplierOrderDetailSheet(
                         Surface(
                             onClick = { onInspectIssue?.invoke(issue) },
                             shape = RoundedCornerShape(14.dp),
-                            color = M3StatusErrorBg,
+                            color = if (isDarkTheme) AppRose.copy(alpha = 0.2f) else M3StatusErrorBg,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.ReportProblem, contentDescription = null, tint = M3StatusErrorFg, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Default.ReportProblem,
+                                    contentDescription = null,
+                                    tint = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("${issue.issueCode} • ${issue.issueType}", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = M3StatusErrorFg)
-                                    Text(issue.description, fontSize = 11.5.sp, color = M3TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        "${issue.issueCode} • ${issue.issueType}",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+                                    )
+                                    Text(issue.description, fontSize = 11.5.sp, color = textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -449,18 +492,45 @@ fun SupplierOrderDetailSheet(
             ) {
                 when (order.status) {
                     PurchaseOrderStatus.PENDING -> {
-                        Button(
-                            onClick = {
-                                onAccept()
-                                onDismiss()
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = M3PrimaryPurple, contentColor = Color.White),
-                            shape = CircleShape,
-                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Accept Order", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            if (onReject != null) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onReject()
+                                        onDismiss()
+                                    },
+                                    shape = CircleShape,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isDarkTheme) Color(0xFFFCA5A5).copy(alpha = 0.6f) else M3StatusErrorFg.copy(alpha = 0.5f)
+                                    ),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (isDarkTheme) AppRose.copy(alpha = 0.16f) else M3StatusErrorBg,
+                                        contentColor = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+                                    ),
+                                    modifier = Modifier.weight(1f).height(50.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Reject", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    onAccept()
+                                    onDismiss()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = M3PrimaryPurple, contentColor = Color.White),
+                                shape = CircleShape,
+                                modifier = Modifier.weight(if (onReject != null) 1.35f else 1f).height(50.dp)
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Accept Order", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            }
                         }
                     }
                     PurchaseOrderStatus.CONFIRMED -> {
@@ -481,18 +551,23 @@ fun SupplierOrderDetailSheet(
                     PurchaseOrderStatus.DELIVERED -> {
                         Surface(
                             shape = CircleShape,
-                            color = M3TonalBlueSurface,
+                            color = if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.22f) else M3TonalBlueSurface,
                             modifier = Modifier.fillMaxWidth().height(46.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text("Awaiting middleman receipt", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = M3SecondaryBlue)
+                                Text(
+                                    "Awaiting middleman receipt",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue
+                                )
                             }
                         }
                     }
                     PurchaseOrderStatus.RECEIVED -> {
                         Surface(
                             shape = CircleShape,
-                            color = M3StatusDoneBg,
+                            color = if (isDarkTheme) AppEmerald.copy(alpha = 0.22f) else M3StatusDoneBg,
                             modifier = Modifier.fillMaxWidth().height(46.dp)
                         ) {
                             Row(
@@ -500,9 +575,19 @@ fun SupplierOrderDetailSheet(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = M3StatusDoneFg, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Spacer(Modifier.width(6.dp))
-                                Text("Done", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = M3StatusDoneFg)
+                                Text(
+                                    "Done",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+                                )
                             }
                         }
                     }

@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -95,6 +96,7 @@ fun SharedProductFormSheet(
     var reorderLevelText by remember(initialDraft.reorderLevel) { mutableStateOf(initialDraft.reorderLevel) }
     var location by remember(initialDraft.location) { mutableStateOf(initialDraft.location) }
     var imageUri by remember(initialDraft.imageUri) { mutableStateOf(initialDraft.imageUri) }
+    var sessionSavedImages by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
     var isProcessingImage by remember { mutableStateOf(false) }
 
@@ -105,7 +107,7 @@ fun SharedProductFormSheet(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
 
     val bgCard = if (isDarkTheme) AppDarkBackground else M3BgLight
     val cardSurface = if (isDarkTheme) AppDarkSurface else Color.White
@@ -114,6 +116,8 @@ fun SharedProductFormSheet(
     val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
     val tonalBg = if (isDarkTheme) AppDarkCard else M3TonalBlueSurface
 
+    val errorBg = if (isDarkTheme) AppRose.copy(alpha = 0.2f) else M3StatusErrorBg
+    val errorFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = activeColor,
         unfocusedBorderColor = borderCol,
@@ -121,6 +125,10 @@ fun SharedProductFormSheet(
         unfocusedContainerColor = cardSurface,
         focusedTextColor = textPrimary,
         unfocusedTextColor = textPrimary,
+        focusedLabelColor = activeColor,
+        unfocusedLabelColor = textSecondary,
+        focusedPlaceholderColor = textSecondary.copy(alpha = 0.55f),
+        unfocusedPlaceholderColor = textSecondary.copy(alpha = 0.55f),
         cursorColor = activeColor
     )
 
@@ -141,6 +149,12 @@ fun SharedProductFormSheet(
         reorderQty = initialDraft.reorderQty
     )
 
+    fun handleDismiss() {
+        sessionSavedImages.forEach { uri -> deleteProductImageIfLocal(context, uri) }
+        sessionSavedImages = emptySet()
+        onDismiss()
+    }
+
     // Full-resolution camera capture launcher (via FileProvider)
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
@@ -153,6 +167,12 @@ fun SharedProductFormSheet(
                 val saved = persistCompressedImageFromFile(context, File(path))
                 isProcessingImage = false
                 if (saved != null) {
+                    val prev = imageUri
+                    if (prev != null && prev in sessionSavedImages) {
+                        deleteProductImageIfLocal(context, prev)
+                        sessionSavedImages = sessionSavedImages - prev
+                    }
+                    sessionSavedImages = sessionSavedImages + saved
                     imageUri = saved
                     errorMessage = null
                 } else {
@@ -213,6 +233,12 @@ fun SharedProductFormSheet(
                 val saved = persistCompressedImageFromUri(context, uri)
                 isProcessingImage = false
                 if (saved != null) {
+                    val prev = imageUri
+                    if (prev != null && prev in sessionSavedImages) {
+                        deleteProductImageIfLocal(context, prev)
+                        sessionSavedImages = sessionSavedImages - prev
+                    }
+                    sessionSavedImages = sessionSavedImages + saved
                     imageUri = saved
                     errorMessage = null
                 } else {
@@ -223,7 +249,7 @@ fun SharedProductFormSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { handleDismiss() },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = bgCard,
@@ -274,7 +300,7 @@ fun SharedProductFormSheet(
                 }
 
                 Surface(
-                    onClick = onDismiss,
+                    onClick = { handleDismiss() },
                     shape = CircleShape,
                     color = cardSurface,
                     border = BorderStroke(1.dp, borderCol),
@@ -343,12 +369,19 @@ fun SharedProductFormSheet(
 
                         if (!imageUri.isNullOrBlank() && !isProcessingImage) {
                             Surface(
-                                onClick = { imageUri = null },
+                                onClick = {
+                                    val prev = imageUri
+                                    if (prev != null && prev in sessionSavedImages) {
+                                        deleteProductImageIfLocal(context, prev)
+                                        sessionSavedImages = sessionSavedImages - prev
+                                    }
+                                    imageUri = null
+                                },
                                 shape = CircleShape,
-                                color = M3StatusErrorBg,
+                                color = errorBg,
                                 border = BorderStroke(1.dp, cardSurface),
                                 modifier = Modifier
-                                    .size(22.dp)
+                                    .size(24.dp)
                                     .align(Alignment.TopEnd)
                                     .offset(x = 4.dp, y = (-4).dp)
                             ) {
@@ -356,7 +389,7 @@ fun SharedProductFormSheet(
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Remove photo",
-                                        tint = M3StatusErrorFg,
+                                        tint = errorFg,
                                         modifier = Modifier.size(12.dp)
                                     )
                                 }
@@ -446,8 +479,8 @@ fun SharedProductFormSheet(
             errorMessage?.let { err ->
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = M3StatusErrorBg,
-                    border = BorderStroke(1.dp, M3StatusErrorFg.copy(alpha = 0.4f)),
+                    color = errorBg,
+                    border = BorderStroke(1.dp, errorFg.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 14.dp)
@@ -456,9 +489,9 @@ fun SharedProductFormSheet(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = M3StatusErrorFg, modifier = Modifier.size(16.dp))
+                        Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = errorFg, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(text = err, fontSize = 12.sp, color = M3StatusErrorFg, fontWeight = FontWeight.Bold)
+                        Text(text = err, fontSize = 12.sp, color = errorFg, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -877,6 +910,43 @@ fun SharedProductFormSheet(
                         return@Button
                     }
 
+                    val trimmedCost = costPriceText.trim()
+                    val parsedCost = if (trimmedCost.isEmpty()) 0.0 else trimmedCost.toDoubleOrNull()
+                    if (parsedCost == null || !parsedCost.isFinite() || parsedCost < 0.0) {
+                        errorMessage = "Unit cost must be a valid non-negative number"
+                        return@Button
+                    }
+
+                    val trimmedQty = quantityText.trim()
+                    val parsedQty = if (trimmedQty.isEmpty()) 0 else trimmedQty.toIntOrNull()
+                    if (parsedQty == null || parsedQty < 0) {
+                        errorMessage = "Initial stock must be a valid non-negative integer"
+                        return@Button
+                    }
+
+                    val trimmedSelling = sellingPriceText.trim()
+                    val parsedSelling = if (trimmedSelling.isEmpty()) 0.0 else trimmedSelling.toDoubleOrNull()
+                    if (parsedSelling == null || !parsedSelling.isFinite() || parsedSelling < 0.0) {
+                        isMoreDetailsExpanded = true
+                        errorMessage = "Selling price must be a valid non-negative number"
+                        return@Button
+                    }
+
+                    val trimmedReorder = reorderLevelText.trim()
+                    val parsedReorder = if (trimmedReorder.isEmpty()) 0 else trimmedReorder.toIntOrNull()
+                    if (parsedReorder == null || parsedReorder < 0) {
+                        isMoreDetailsExpanded = true
+                        errorMessage = "Reorder level must be a valid non-negative integer"
+                        return@Button
+                    }
+
+                    // Clean up superseded/removed local product image on save
+                    val previousSavedUri = initialDraft.imageUri
+                    if (!previousSavedUri.isNullOrBlank() && previousSavedUri != imageUri) {
+                        deleteProductImageIfLocal(context, previousSavedUri)
+                    }
+                    sessionSavedImages = emptySet()
+
                     val draft = currentDraft().copy(
                         sku = cleanSku,
                         name = cleanName,
@@ -916,18 +986,24 @@ private suspend fun persistCompressedImageFromFile(context: Context, sourceFile:
         try {
             if (!sourceFile.exists() || sourceFile.length() == 0L) return@withContext null
             val targetFile = newProductImageFile(context)
+            val orientation = runCatching {
+                ExifInterface(sourceFile.absolutePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(sourceFile.absolutePath, boundsOpts)
             val decodeOpts = BitmapFactory.Options().apply {
                 inSampleSize = computeInSampleSize(boundsOpts.outWidth, boundsOpts.outHeight, MAX_IMAGE_DIM_PX)
             }
             val bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOpts) ?: return@withContext null
-            val scaled = scaleDownIfNeeded(bitmap, MAX_IMAGE_DIM_PX)
+            val transformed = rotateAndScaleIfNeeded(bitmap, orientation, MAX_IMAGE_DIM_PX)
             FileOutputStream(targetFile).use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                transformed.compress(Bitmap.CompressFormat.JPEG, 85, out)
             }
-            if (scaled !== bitmap) scaled.recycle()
-            bitmap.recycle()
+            if (transformed !== bitmap) bitmap.recycle()
+            transformed.recycle()
             runCatching { sourceFile.delete() }
             targetFile.toURI().toString()
         } catch (_: Exception) {
@@ -939,6 +1015,14 @@ private suspend fun persistCompressedImageFromUri(context: Context, uri: Uri): S
     withContext(Dispatchers.IO) {
         try {
             val targetFile = newProductImageFile(context)
+            val orientation = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    ExifInterface(input).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                } ?: ExifInterface.ORIENTATION_NORMAL
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { input ->
                 BitmapFactory.decodeStream(input, null, boundsOpts)
@@ -949,17 +1033,28 @@ private suspend fun persistCompressedImageFromUri(context: Context, uri: Uri): S
             val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
                 BitmapFactory.decodeStream(input, null, decodeOpts)
             } ?: return@withContext null
-            val scaled = scaleDownIfNeeded(bitmap, MAX_IMAGE_DIM_PX)
+            val transformed = rotateAndScaleIfNeeded(bitmap, orientation, MAX_IMAGE_DIM_PX)
             FileOutputStream(targetFile).use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                transformed.compress(Bitmap.CompressFormat.JPEG, 85, out)
             }
-            if (scaled !== bitmap) scaled.recycle()
-            bitmap.recycle()
+            if (transformed !== bitmap) bitmap.recycle()
+            transformed.recycle()
             targetFile.toURI().toString()
         } catch (_: Exception) {
             null
         }
     }
+
+private fun deleteProductImageIfLocal(context: Context, uriString: String) {
+    runCatching {
+        val imagesDir = File(context.filesDir, "product_images").canonicalFile
+        val path = Uri.parse(uriString).path ?: return
+        val file = File(path).canonicalFile
+        if (file.path.startsWith(imagesDir.path + File.separator) && file.exists()) {
+            file.delete()
+        }
+    }
+}
 
 private fun newProductImageFile(context: Context): File {
     val dir = File(context.filesDir, "product_images").apply { mkdirs() }
@@ -974,10 +1069,32 @@ private fun computeInSampleSize(width: Int, height: Int, maxDim: Int): Int {
     return sample
 }
 
-private fun scaleDownIfNeeded(bitmap: Bitmap, maxDim: Int): Bitmap {
-    val maxSide = maxOf(bitmap.width, bitmap.height)
-    if (maxSide <= maxDim || maxSide == 0) return bitmap
+private fun rotateAndScaleIfNeeded(bitmap: Bitmap, orientation: Int, maxDim: Int): Bitmap {
+    val matrix = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
+            matrix.postRotate(90f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
+            matrix.postRotate(270f)
+            matrix.postScale(-1f, 1f)
+        }
+    }
+    val rotated = if (!matrix.isIdentity) {
+        Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    } else bitmap
+
+    val maxSide = maxOf(rotated.width, rotated.height)
+    if (maxSide <= maxDim || maxSide == 0) return rotated
     val ratio = maxDim.toFloat() / maxSide.toFloat()
-    val matrix = Matrix().apply { postScale(ratio, ratio) }
-    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    val scaleMatrix = Matrix().apply { postScale(ratio, ratio) }
+    val scaled = Bitmap.createBitmap(rotated, 0, 0, rotated.width, rotated.height, scaleMatrix, true)
+    if (rotated !== bitmap) rotated.recycle()
+    return scaled
 }

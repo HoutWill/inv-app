@@ -77,11 +77,25 @@ fun NewPurchaseOrderDialog(
         paymentMethod: SupplierPaymentMethod
     ) -> Unit
 ) {
-    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
-    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
     val surfaceColor = if (isDarkTheme) AppDarkSurface else Color.White
-    val cardColor = if (isDarkTheme) AppDarkCard else Color(0xFFF8FAFC)
-    val outlineColor = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val cardColor = if (isDarkTheme) AppDarkCard else M3TonalBlueSurfaceAlt
+    val outlineColor = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val accentFg = if (isDarkTheme) AppPrimaryLight else AppPrimary
+    val poFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = textPrimary,
+        unfocusedTextColor = textPrimary,
+        focusedLabelColor = accentFg,
+        unfocusedLabelColor = textSecondary,
+        focusedPlaceholderColor = textSecondary.copy(alpha = 0.55f),
+        unfocusedPlaceholderColor = textSecondary.copy(alpha = 0.55f),
+        focusedBorderColor = M3PrimaryPurple,
+        unfocusedBorderColor = outlineColor,
+        focusedContainerColor = cardColor,
+        unfocusedContainerColor = cardColor,
+        cursorColor = M3PrimaryPurple
+    )
 
     var currentStep by remember { mutableStateOf(PoCheckoutStep.ORDER_DETAILS) }
     var selectedSupplier by remember {
@@ -592,6 +606,7 @@ fun NewPurchaseOrderDialog(
                                                         label = { Text("SKU") },
                                                         singleLine = true,
                                                         shape = RoundedCornerShape(10.dp),
+                                                        colors = poFieldColors,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                     OutlinedTextField(
@@ -600,6 +615,7 @@ fun NewPurchaseOrderDialog(
                                                         label = { Text("Item Name *") },
                                                         singleLine = true,
                                                         shape = RoundedCornerShape(10.dp),
+                                                        colors = poFieldColors,
                                                         modifier = Modifier.weight(1.8f)
                                                     )
                                                 }
@@ -611,6 +627,7 @@ fun NewPurchaseOrderDialog(
                                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                                         singleLine = true,
                                                         shape = RoundedCornerShape(10.dp),
+                                                        colors = poFieldColors,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                     OutlinedTextField(
@@ -620,6 +637,7 @@ fun NewPurchaseOrderDialog(
                                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                                         singleLine = true,
                                                         shape = RoundedCornerShape(10.dp),
+                                                        colors = poFieldColors,
                                                         modifier = Modifier.weight(1.2f)
                                                     )
                                                     Button(
@@ -698,15 +716,17 @@ fun NewPurchaseOrderDialog(
                                         placeholder = { Text("e.g., Deliver to rear loading bay") },
                                         singleLine = true,
                                         shape = RoundedCornerShape(12.dp),
+                                        colors = poFieldColors,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
                             }
 
                             // Sticky Checkout-Style Footer CTA
+                            HorizontalDivider(color = outlineColor)
                             Surface(
-                                tonalElevation = 4.dp,
-                                shadowElevation = 8.dp,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
                                 color = surfaceColor,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -926,10 +946,10 @@ fun NewPurchaseOrderDialog(
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             if (selectedPaymentMethod == SupplierPaymentMethod.ABA_KHQR) {
-                                // ABA KHQR Transfer Card
+                                // ABA KHQR Transfer Card (QR box stays pure white for scanner readability)
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = Color.White,
+                                    color = cardColor,
                                     border = BorderStroke(1.dp, outlineColor),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -952,33 +972,34 @@ fun NewPurchaseOrderDialog(
                                                 text = selectedSupplier?.name ?: "Supplier",
                                                 fontSize = 15.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF0F172A)
+                                                color = textPrimary
                                             )
                                             Text(
                                                 text = "$${String.format(Locale.US, "%,.2f", totalAmountUsd)}",
                                                 fontSize = 24.sp,
                                                 fontWeight = FontWeight.Black,
-                                                color = Color(0xFF005B7F)
+                                                color = if (isDarkTheme) AppPrimaryLight else Color(0xFF005B7F)
                                             )
                                             Text(
                                                 text = "≈ ${String.format(Locale.US, "%,d", (totalAmountUsd * 4000).toLong())} ៛",
                                                 fontSize = 12.5.sp,
-                                                color = Color(0xFF64748B)
+                                                color = textSecondary
                                             )
                                             Spacer(Modifier.height(4.dp))
                                             Surface(
                                                 shape = RoundedCornerShape(14.dp),
-                                                color = Color(0xFF0F172A),
+                                                color = Color.White,
+                                                border = BorderStroke(1.dp, M3CardBorder),
                                                 modifier = Modifier.size(120.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
-                                                    Icon(Icons.Default.QrCode2, contentDescription = "ABA KHQR", tint = Color.White, modifier = Modifier.size(92.dp))
+                                                    Icon(Icons.Default.QrCode2, contentDescription = "ABA KHQR", tint = Color(0xFF0F172A), modifier = Modifier.size(92.dp))
                                                 }
                                             }
                                             Text(
                                                 text = "Scan or transfer to supplier ABA account, then confirm below",
                                                 fontSize = 11.sp,
-                                                color = Color(0xFF64748B)
+                                                color = textSecondary
                                             )
                                         }
                                     }

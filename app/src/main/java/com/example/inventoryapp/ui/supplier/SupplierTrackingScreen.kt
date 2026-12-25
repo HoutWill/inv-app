@@ -94,7 +94,7 @@ fun SupplierTrackingScreen(
                     selectedIndex = selectedFilterIndex,
                     onSelected = { selectedFilterIndex = it },
                     isDarkTheme = isDarkTheme,
-                    modifier = Modifier.width(124.dp)
+                    modifier = Modifier.widthIn(min = 124.dp)
                 )
             }
         }

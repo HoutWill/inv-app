@@ -111,8 +111,8 @@ fun InventoryDashboardScreen(
     currentUser: UserEntity? = null,
     isDarkTheme: Boolean = isSystemInDarkTheme(),
     onToggleTheme: () -> Unit = {},
-    userName: String = "Anthony",
-    userRole: String = "Middle Man • Inventory HQ",
+    userName: String = "Account",
+    userRole: String = "Middleman • Inventory HQ",
     onLogout: (() -> Unit)? = null,
     onSwitchToSupplier: (() -> Unit)? = null
 ) {
@@ -160,6 +160,7 @@ fun InventoryDashboardScreen(
     var isConnectPartnerOpen by remember { mutableStateOf(false) }
     var isPartnerRequestsOpen by remember { mutableStateOf(false) }
     var viewingProductDetails by remember { mutableStateOf<ProductEntity?>(null) }
+    var pendingDeleteProduct by remember { mutableStateOf<ProductEntity?>(null) }
     var addProductDraft by remember { mutableStateOf(AddProductDraft()) }
     var scannedNotFoundSku by remember { mutableStateOf<String?>(null) }
     var isLowStockSheetOpen by remember { mutableStateOf(false) }
@@ -303,6 +304,7 @@ fun InventoryDashboardScreen(
                         customTitle = null,
                         showCurrencyPill = true,
                         pendingPartnerRequestsCount = pendingPartnerCount,
+                        pendingOrdersCount = uiState.orders.count { it.status == PurchaseOrderStatus.PENDING },
                         onOpenPartnerNetwork = { isPartnerRequestsOpen = true },
                         currentCurrency = uiState.selectedCurrency,
                         onCurrencySelected = { viewModel.setSelectedCurrency(it) },
@@ -336,7 +338,8 @@ fun InventoryDashboardScreen(
                                 onBack = { drawerDestination = null },
                                 onProductClick = { product -> viewingProductDetails = product },
                                 currency = uiState.selectedCurrency,
-                                exchangeRate = uiState.exchangeRateUsdToKhr
+                                exchangeRate = uiState.exchangeRateUsdToKhr,
+                                isDarkTheme = isDarkTheme
                             )
                         }
                         DrawerDestination.MOVEMENT_LIST -> {
@@ -350,7 +353,8 @@ fun InventoryDashboardScreen(
                                     }
                                 },
                                 onBack = { drawerDestination = null },
-                                onScanClicked = { scannerTarget = ScannerTarget.DASHBOARD_SCAN }
+                                onScanClicked = { scannerTarget = ScannerTarget.DASHBOARD_SCAN },
+                                isDarkTheme = isDarkTheme
                             )
                         }
                         DrawerDestination.TRACKING -> {
@@ -381,6 +385,17 @@ fun InventoryDashboardScreen(
                                             order.supplierName,
                                             loaded ?: OrderWithItems(order, emptyList())
                                         )
+                                    }
+                                },
+                                onCancelOrder = { orderId ->
+                                    viewModel.cancelOrder(orderId) { result ->
+                                        scope.launch {
+                                            if (result.isSuccess) {
+                                                snackbarHostState.showSnackbar("Purchase order cancelled")
+                                            } else {
+                                                snackbarHostState.showSnackbar(result.exceptionOrNull()?.message ?: "Could not cancel order")
+                                            }
+                                        }
                                     }
                                 },
                                 isDarkTheme = isDarkTheme,
@@ -621,7 +636,7 @@ fun InventoryDashboardScreen(
                                     viewModel.adjustStock(item, delta, type, "Catalog stock adjustment")
                                 },
                                 onDeleteProduct = { item ->
-                                    viewModel.deleteProduct(item)
+                                    pendingDeleteProduct = item
                                 },
                                 onClearScannedSku = { viewModel.clearScannedSku() },
                                 onImportOnlineProduct = { onlineData ->
@@ -659,6 +674,7 @@ fun InventoryDashboardScreen(
                                 outOfStockCount = uiState.products.count { it.quantity <= 0 },
                                 products = uiState.products,
                                 transactions = uiState.transactions,
+                                isDarkTheme = isDarkTheme,
                                 modifier = Modifier.padding(bottom = 88.dp)
                             )
                         }
@@ -1155,6 +1171,7 @@ fun InventoryDashboardScreen(
                     recentTransactions = uiState.transactions,
                     purchaseOrders = uiState.orders,
                     suppliers = uiState.suppliers,
+                    partnerRequests = incomingPartnerRequests,
                     isDarkTheme = isDarkTheme,
                     onDismiss = { isNotificationsOpen = false },
                     onRestock = { product, qty ->
@@ -1163,11 +1180,19 @@ fun InventoryDashboardScreen(
                             snackbarHostState.showSnackbar("Restocked +$qty units for '${product.name}'")
                         }
                     },
+                    onOpenProduct = { product ->
+                        isNotificationsOpen = false
+                        viewingProductDetails = product
+                    },
                     onOpenOrder = { order ->
                         isNotificationsOpen = false
                         scope.launch {
                             viewingOrderWithItems = viewModel.getOrderWithItems(order.id)
                         }
+                    },
+                    onOpenPartnerRequests = {
+                        isNotificationsOpen = false
+                        isPartnerRequestsOpen = true
                     },
                     onOpenSuppliers = {
                         isNotificationsOpen = false
@@ -1253,6 +1278,7 @@ fun InventoryDashboardScreen(
                     transactions = uiState.transactions,
                     products = uiState.products,
                     isDarkTheme = isDarkTheme,
+                    operatorLabel = localUser.fullName.ifBlank { userName },
                     onDismiss = { isStockHistorySheetOpen = false }
                 )
             }
@@ -1437,13 +1463,15 @@ fun InventoryDashboardScreen(
                     user = localUser,
                     isDarkTheme = isDarkTheme,
                     onDismiss = { isEditProfileOpen = false },
-                    onSave = { updatedName, updatedPhone, updatedCode ->
+                    onSave = { _, _, _ -> },
+                    onSaveAsync = { updatedName, updatedPhone, updatedCode, onResult ->
                         viewModel.updateUserProfile(
                             userId = localUser.id,
                             fullName = updatedName,
                             phoneNumber = updatedPhone,
                             uniqueCode = updatedCode
                         ) { success, error ->
+                            onResult(success, error)
                             if (success) {
                                 localUser = localUser.copy(
                                     fullName = updatedName,
@@ -1533,6 +1561,105 @@ fun InventoryDashboardScreen(
                     isDarkTheme = isDarkTheme
                 )
             }
+
+            // Confirm Product Delete Modal Bottom Sheet
+            pendingDeleteProduct?.let { productToDelete ->
+                val deleteSheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+                val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+                val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+                val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+                val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+                val errBg = if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.45f) else M3StatusErrorBg
+                val errFg = if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
+                ModalBottomSheet(
+                    onDismissRequest = { pendingDeleteProduct = null },
+                    sheetState = deleteSheetState,
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    containerColor = sheetBg,
+                    dragHandle = {
+                        BottomSheetDefaults.DragHandle(
+                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                            width = 38.dp,
+                            height = 4.dp,
+                            color = if (isDarkTheme) textSecondary.copy(alpha = 0.4f) else M3DragHandle
+                        )
+                    }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = errBg,
+                            modifier = Modifier.size(52.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = null,
+                                    tint = errFg,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = "Delete Product?",
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textPrimary
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Are you sure you want to delete '${productToDelete.name}'? This action cannot be undone.",
+                            fontSize = 13.5.sp,
+                            color = textSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(20.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { pendingDeleteProduct = null },
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, borderCol),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("Cancel", fontWeight = FontWeight.Bold, color = textPrimary)
+                            }
+                            Button(
+                                onClick = {
+                                    pendingDeleteProduct = null
+                                    viewModel.deleteProduct(productToDelete)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Deleted '${productToDelete.name}'")
+                                    }
+                                },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = M3StatusErrorFg,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("Delete", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     }
@@ -1589,7 +1716,8 @@ private fun DashboardOverviewTab(
                     onImportOnline = onImportOnlineProduct,
                     onAddNewProduct = onRegisterNewProduct,
                     currency = uiState.selectedCurrency,
-                    exchangeRate = uiState.exchangeRateUsdToKhr
+                    exchangeRate = uiState.exchangeRateUsdToKhr,
+                    isDarkTheme = isDarkTheme
                 )
             }
         }
@@ -1689,10 +1817,10 @@ private fun InventoryItemsCatalogTab(
         }
     }
 
-    val cardBg = if (isDarkTheme) Color(0xFF191D2D) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF2E334D) else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) Color.White else Color(0xFF1E293B)
-    val textSecondary = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B)
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     Column(
         modifier = Modifier
@@ -1715,7 +1843,8 @@ private fun InventoryItemsCatalogTab(
                 onImportOnline = onImportOnlineProduct,
                 onAddNewProduct = onRegisterNewProduct,
                 currency = uiState.selectedCurrency,
-                exchangeRate = uiState.exchangeRateUsdToKhr
+                exchangeRate = uiState.exchangeRateUsdToKhr,
+                isDarkTheme = isDarkTheme
             )
             Spacer(modifier = Modifier.height(10.dp))
         }
@@ -1917,15 +2046,15 @@ private fun InventoryItemsCatalogTab(
                         onClick = { catalogViewMode = CatalogViewMode.DETAILED },
                         shape = RoundedCornerShape(10.dp),
                         color = if (catalogViewMode == CatalogViewMode.DETAILED) cardBg else Color.Transparent,
-                        shadowElevation = if (catalogViewMode == CatalogViewMode.DETAILED) 1.dp else 0.dp,
-                        modifier = Modifier.size(28.dp)
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Outlined.CropPortrait,
                                 contentDescription = "Card View",
                                 tint = if (catalogViewMode == CatalogViewMode.DETAILED) textPrimary else textSecondary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -1935,15 +2064,15 @@ private fun InventoryItemsCatalogTab(
                         onClick = { catalogViewMode = CatalogViewMode.COMPACT },
                         shape = RoundedCornerShape(10.dp),
                         color = if (catalogViewMode == CatalogViewMode.COMPACT) cardBg else Color.Transparent,
-                        shadowElevation = if (catalogViewMode == CatalogViewMode.COMPACT) 1.dp else 0.dp,
-                        modifier = Modifier.size(28.dp)
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Outlined.Menu,
                                 contentDescription = "List View",
                                 tint = if (catalogViewMode == CatalogViewMode.COMPACT) textPrimary else textSecondary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -1953,15 +2082,15 @@ private fun InventoryItemsCatalogTab(
                         onClick = { catalogViewMode = CatalogViewMode.GRID },
                         shape = RoundedCornerShape(10.dp),
                         color = if (catalogViewMode == CatalogViewMode.GRID) cardBg else Color.Transparent,
-                        shadowElevation = if (catalogViewMode == CatalogViewMode.GRID) 1.dp else 0.dp,
-                        modifier = Modifier.size(28.dp)
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Outlined.GridView,
                                 contentDescription = "Grid View",
                                 tint = if (catalogViewMode == CatalogViewMode.GRID) textPrimary else textSecondary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -2350,10 +2479,10 @@ private fun OperationalCardsGrid(
     onNavigateToQtyChanges: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF1C1C1E) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF38383A) else Color(0xFFE5E5DF)
-    val textPrimary = if (isDarkTheme) Color.White else M3TextPrimary
-    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else Color(0xFF6B6B66)
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     Column(modifier = modifier.fillMaxWidth()) {
         // Header Row: OVERVIEW (left) — Swipe → (right) (Matching Screenshot 2)
@@ -2389,7 +2518,7 @@ private fun OperationalCardsGrid(
             // Card 1: Available
             OverviewStripCard(
                 label = "Available",
-                labelColor = Color(0xFF0F766E), // Dark Teal
+                labelColor = if (isDarkTheme) Color(0xFF2DD4BF) else Color(0xFF0F766E),
                 value = "${uiState.totalItemsCount} Items",
                 isDarkTheme = isDarkTheme,
                 onClick = onNavigateToQtyChanges
@@ -2398,7 +2527,7 @@ private fun OperationalCardsGrid(
             // Card 2: Pending
             OverviewStripCard(
                 label = "Pending",
-                labelColor = Color(0xFFD97706), // Amber
+                labelColor = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706),
                 value = "${uiState.orders.count { it.status == PurchaseOrderStatus.PENDING }} Orders",
                 isDarkTheme = isDarkTheme,
                 onClick = onNavigateToUpcoming
@@ -2407,7 +2536,7 @@ private fun OperationalCardsGrid(
             // Card 3: Transfers
             OverviewStripCard(
                 label = "Transfers",
-                labelColor = Color(0xFF7871F8), // Purple
+                labelColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
                 value = "${uiState.transactions.size} Order",
                 isDarkTheme = isDarkTheme,
                 onClick = onNavigateToMoveSummary
@@ -2416,7 +2545,7 @@ private fun OperationalCardsGrid(
             // Card 4: Low Stock
             OverviewStripCard(
                 label = "Low Stock",
-                labelColor = Color(0xFFEA580C), // Orange
+                labelColor = if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg,
                 value = "${uiState.lowStockCount} Items",
                 isDarkTheme = isDarkTheme,
                 onClick = onNavigateToLowStock
@@ -2433,9 +2562,9 @@ private fun OverviewStripCard(
     isDarkTheme: Boolean,
     onClick: () -> Unit
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF1C1C1E) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF38383A) else Color(0xFFE5E5DF)
-    val textPrimary = if (isDarkTheme) Color.White else M3TextPrimary
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
 
     Surface(
         onClick = onClick,
@@ -2736,7 +2865,7 @@ private fun ActivityFilterChips(
                     color = if (isSelected) {
                         Color.White
                     } else {
-                        if (isDarkTheme) AppTextSecondaryDark else Color(0xFF5E6582)
+                        if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
                     },
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
                 )
@@ -2912,10 +3041,10 @@ private fun IncomingGoodsSection(
         }
     }
 
-    val textPrimary = if (isDarkTheme) Color.White else M3TextPrimary
-    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else Color(0xFF6B6B66)
-    val cardBg = if (isDarkTheme) Color(0xFF1C1C1E) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF38383A) else Color(0xFFE5E5DF)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
 
     Column(modifier = modifier.fillMaxWidth()) {
         // Section Header Row: Title on Left, View all > on Right (Matching Target Screenshot 2)
@@ -3130,20 +3259,20 @@ private fun GoodsReqCard(
     onReceive: () -> Unit = {}
 ) {
     val status = activity.orderStatus
-    val cardBg = if (isDarkTheme) Color(0xFF1C1C1E) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF38383A) else Color(0xFFE5E5DF)
-    val textPrimary = if (isDarkTheme) Color.White else M3TextPrimary
-    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else Color(0xFF6B6B66)
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     val (statusText, statusColor) = when (status) {
-        PurchaseOrderStatus.PENDING -> Pair("Pending Supplier", Color(0xFFEA580C))
-        PurchaseOrderStatus.CONFIRMED -> Pair("Confirmed", Color(0xFF7871F8))
-        PurchaseOrderStatus.DELIVERED -> Pair("In Delivery", Color(0xFF0E7490))
-        PurchaseOrderStatus.RECEIVED -> Pair("Received", Color(0xFF16A34A))
+        PurchaseOrderStatus.PENDING -> Pair("Pending Supplier", AppAmber)
+        PurchaseOrderStatus.CONFIRMED -> Pair("Confirmed", M3PrimaryPurple)
+        PurchaseOrderStatus.DELIVERED -> Pair("Transit", M3SecondaryBlue)
+        PurchaseOrderStatus.RECEIVED -> Pair("Received", AppEmerald)
         else -> when (activity.lifecycleState) {
-            ActivityLifecycleState.INCOMING -> Pair("Incoming", Color(0xFFEA580C))
-            ActivityLifecycleState.CONFIRMED -> Pair("Confirmed", Color(0xFF7871F8))
-            ActivityLifecycleState.COMPLETED -> Pair("Received", Color(0xFF16A34A))
+            ActivityLifecycleState.INCOMING -> Pair("Incoming", AppAmber)
+            ActivityLifecycleState.CONFIRMED -> Pair("Confirmed", M3PrimaryPurple)
+            ActivityLifecycleState.COMPLETED -> Pair("Received", AppEmerald)
         }
     }
 
@@ -3496,7 +3625,8 @@ private fun ScannedSkuBanner(
     onImportOnline: (OnlineProductData) -> Unit,
     onAddNewProduct: (String, OnlineProductData?) -> Unit,
     currency: AppCurrency = AppCurrency.USD,
-    exchangeRate: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE
+    exchangeRate: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE,
+    isDarkTheme: Boolean = false
 ) {
     // Auto-dismiss alert after 6 seconds (lasts comfortably longer)
     LaunchedEffect(scannedSku, matchedItem) {
@@ -3544,7 +3674,7 @@ private fun ScannedSkuBanner(
                                     text = "Matched Product",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF047857)
+                                    color = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
                                 )
                             }
                         }
@@ -3646,7 +3776,7 @@ private fun ScannedSkuBanner(
                             Text(
                                 text = "${matchedItem.quantity} ${matchedItem.unit}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF047857),
+                                color = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -3848,23 +3978,23 @@ private fun InventoryItemCard(
     onDelete: (() -> Unit)? = null,
     onRequestSupply: (() -> Unit)? = null
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF1C1C1E) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF38383A) else Color(0xFFE5E5DF)
-    val textPrimary = if (isDarkTheme) Color.White else M3TextPrimary
-    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else Color(0xFF6B6B66)
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     val isOutOfStock = item.quantity <= 0
     val isLowStock = item.quantity in 1..item.reorderLevel
 
     val stockPillBg = when {
-        isOutOfStock -> Color(0xFFFCE8E6)
-        isLowStock -> Color(0xFFFEF7E0)
-        else -> Color(0xFFE8F5E9)
+        isOutOfStock -> if (isDarkTheme) AppRose.copy(alpha = 0.16f) else M3StatusErrorBg
+        isLowStock -> if (isDarkTheme) AppAmber.copy(alpha = 0.16f) else M3StatusPendingBg
+        else -> if (isDarkTheme) AppEmerald.copy(alpha = 0.16f) else M3StatusDoneBg
     }
     val stockPillTextColor = when {
-        isOutOfStock -> Color(0xFFC5221F)
-        isLowStock -> Color(0xFFB06000)
-        else -> Color(0xFF137333)
+        isOutOfStock -> if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
+        isLowStock -> if (isDarkTheme) Color(0xFFFBBF24) else M3StatusPendingFg
+        else -> if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
     }
     val stockPillLabel = when {
         isOutOfStock -> "Out of stock"
@@ -3998,13 +4128,13 @@ private fun InventoryItemCard(
                         Surface(
                             onClick = { onRequestSupply?.invoke() ?: onQuantityChange(10) },
                             shape = RoundedCornerShape(999.dp),
-                            color = Color(0xFFFEF3C7)
+                            color = if (isDarkTheme) AppAmber.copy(alpha = 0.16f) else M3StatusPendingBg
                         ) {
                             Text(
                                 text = "+ Restock",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFB06000),
+                                color = if (isDarkTheme) Color(0xFFFBBF24) else M3StatusPendingFg,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }
@@ -4044,21 +4174,21 @@ private fun InventoryItemCompactRow(
     onCardClick: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF191D2D) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF2E334D) else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) Color.White else Color(0xFF1E293B)
-    val textSecondary = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B)
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     val isLowStock = item.quantity <= item.reorderLevel
     val stockPillBg = when {
-        item.quantity <= 0 -> if (isDarkTheme) Color(0xFF3B1818) else Color(0xFFFEE2E2)
-        isLowStock -> if (isDarkTheme) Color(0xFF382710) else Color(0xFFFEF3C7)
-        else -> if (isDarkTheme) Color(0xFF102E29) else Color(0xFFD1FAE5)
+        item.quantity <= 0 -> if (isDarkTheme) AppRose.copy(alpha = 0.16f) else M3StatusErrorBg
+        isLowStock -> if (isDarkTheme) AppAmber.copy(alpha = 0.16f) else M3StatusPendingBg
+        else -> if (isDarkTheme) AppEmerald.copy(alpha = 0.16f) else M3StatusDoneBg
     }
     val stockPillTextColor = when {
-        item.quantity <= 0 -> Color(0xFFEF4444)
-        isLowStock -> Color(0xFFF59E0B)
-        else -> Color(0xFF10B981)
+        item.quantity <= 0 -> if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
+        isLowStock -> if (isDarkTheme) Color(0xFFFBBF24) else M3StatusPendingFg
+        else -> if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
     }
     val stockPillLabel = when {
         item.quantity <= 0 -> "0 stock"
@@ -4180,21 +4310,21 @@ private fun InventoryItemGridCard(
     onQuantityChange: (Int) -> Unit,
     onCardClick: (() -> Unit)? = null
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF191D2D) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF2E334D) else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) Color.White else Color(0xFF1E293B)
-    val textSecondary = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B)
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     val isLowStock = item.quantity <= item.reorderLevel
     val stockPillBg = when {
-        item.quantity <= 0 -> if (isDarkTheme) Color(0xFF3B1818) else Color(0xFFFEE2E2)
-        isLowStock -> if (isDarkTheme) Color(0xFF382710) else Color(0xFFFEF3C7)
-        else -> if (isDarkTheme) Color(0xFF102E29) else Color(0xFFD1FAE5)
+        item.quantity <= 0 -> if (isDarkTheme) AppRose.copy(alpha = 0.16f) else M3StatusErrorBg
+        isLowStock -> if (isDarkTheme) AppAmber.copy(alpha = 0.16f) else M3StatusPendingBg
+        else -> if (isDarkTheme) AppEmerald.copy(alpha = 0.16f) else M3StatusDoneBg
     }
     val stockPillTextColor = when {
-        item.quantity <= 0 -> Color(0xFFEF4444)
-        isLowStock -> Color(0xFFF59E0B)
-        else -> Color(0xFF10B981)
+        item.quantity <= 0 -> if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
+        isLowStock -> if (isDarkTheme) Color(0xFFFBBF24) else M3StatusPendingFg
+        else -> if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
     }
     val stockPillLabel = when {
         item.quantity <= 0 -> "0 stock"
@@ -4224,7 +4354,7 @@ private fun InventoryItemGridCard(
                     .fillMaxWidth()
                     .height(86.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (isDarkTheme) Color(0xFF22263C) else Color(0xFFF8FAFC)),
+                    .background(if (isDarkTheme) AppDarkCard else M3BgLightAlt),
                 contentAlignment = Alignment.Center
             ) {
                 ProductThumbnail(
@@ -4239,7 +4369,7 @@ private fun InventoryItemGridCard(
             // Category tag
             Surface(
                 shape = RoundedCornerShape(5.dp),
-                color = if (isDarkTheme) Color(0xFF282B44) else Color(0xFFEEF2FF)
+                color = if (isDarkTheme) AppPrimary.copy(alpha = 0.2f) else M3TonalBlueSurface
             ) {
                 Text(
                     text = item.category.ifBlank { "General" },
@@ -4353,14 +4483,14 @@ private fun InventorySettingsScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
-                containerColor = if (isDarkTheme) Color(0xFF1E2235) else Color.White
+                containerColor = if (isDarkTheme) AppDarkSurface else Color.White
             ),
             shape = RoundedCornerShape(16.dp),
             border = BorderStroke(
                 1.dp,
-                if (isDarkTheme) Color(0xFF2E334D) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                if (isDarkTheme) AppDarkOutline else M3CardBorder
             ),
-            elevation = CardDefaults.cardElevation(defaultElevation = if (isDarkTheme) 0.dp else 2.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 // Header
@@ -4388,19 +4518,19 @@ private fun InventorySettingsScreen(
                             text = "Currency & Exchange Rate",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
+                            color = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
                         )
                         Text(
                             text = "Choose display currency & configure conversion rate",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B)
+                            color = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider(
-                    color = if (isDarkTheme) Color(0xFF2E334D) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                    color = if (isDarkTheme) AppDarkOutline else M3CardBorder
                 )
                 Spacer(modifier = Modifier.height(14.dp))
 
@@ -4415,12 +4545,12 @@ private fun InventorySettingsScreen(
                             text = "Active Currency",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
+                            color = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
                         )
                         Text(
                             text = "Prices show in ${selectedCurrency.displayName}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B)
+                            color = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
                         )
                     }
                     CurrencySelectorPill(
@@ -4443,19 +4573,19 @@ private fun InventorySettingsScreen(
                             text = "USD to KHR Rate",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isDarkTheme) Color.White else Color(0xFF1E293B)
+                            color = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
                         )
                         val formattedRate = NumberFormat.getNumberInstance(Locale.US).format(exchangeRate.toLong())
                         Text(
                             text = "1 USD = $formattedRate KHR (៛)",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
-                            color = AppPrimary
+                            color = if (isDarkTheme) AppPrimaryLight else AppPrimary
                         )
                         Text(
                             text = "Default: 1 USD = 4,000 KHR",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B)
+                            color = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
                         )
                     }
 
@@ -4484,7 +4614,7 @@ private fun InventorySettingsScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
-                containerColor = if (isDarkTheme) Color(0xFF1E2235) else Color.White
+                containerColor = if (isDarkTheme) AppDarkSurface else Color.White
             ),
             shape = RoundedCornerShape(16.dp),
             border = BorderStroke(
@@ -4499,7 +4629,7 @@ private fun InventorySettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        color = if (paymentQrUri.isNotBlank()) Color.White else M3TonalBlueSurface,
+                        color = if (paymentQrUri.isNotBlank()) Color.White else if (isDarkTheme) AppDarkCard else M3TonalBlueSurface,
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, if (isDarkTheme) AppDarkOutline else M3CardBorder),
                         modifier = Modifier.size(48.dp)
@@ -4518,7 +4648,7 @@ private fun InventorySettingsScreen(
                                 Icon(
                                     imageVector = Icons.Default.QrCode2,
                                     contentDescription = null,
-                                    tint = M3PrimaryPurple,
+                                    tint = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -4539,7 +4669,9 @@ private fun InventorySettingsScreen(
                                 "Upload your bank / KHQR image"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (paymentQrUri.isNotBlank()) M3StatusDoneFg else if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+                            color = if (paymentQrUri.isNotBlank()) {
+                                if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+                            } else if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
                         )
                     }
                     Button(
@@ -4547,7 +4679,7 @@ private fun InventorySettingsScreen(
                         shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.2f) else M3TonalBlueSurface,
-                            contentColor = M3PrimaryPurple
+                            contentColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple
                         ),
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
@@ -4593,18 +4725,26 @@ private fun InventorySettingsScreen(
                         Text(
                             text = backendStatusText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isBackendConnected) M3StatusDoneFg else if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+                            color = if (isBackendConnected) {
+                                if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+                            } else if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
                         )
                     }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (isBackendConnected) M3StatusDoneBg else M3TonalBlueSurface
+                        color = if (isBackendConnected) {
+                            if (isDarkTheme) AppEmerald.copy(alpha = 0.16f) else M3StatusDoneBg
+                        } else {
+                            if (isDarkTheme) AppPrimary.copy(alpha = 0.2f) else M3TonalBlueSurface
+                        }
                     ) {
                         Text(
                             text = if (isBackendConnected) "Online" else "Offline",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isBackendConnected) M3StatusDoneFg else M3PrimaryPurple,
+                            color = if (isBackendConnected) {
+                                if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+                            } else if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
@@ -4614,9 +4754,20 @@ private fun InventorySettingsScreen(
                     value = backendUrlInput,
                     onValueChange = { backendUrlInput = it },
                     label = { Text("Server URL", fontSize = 12.sp) },
-                    placeholder = { Text("http://10.0.2.2:8000", fontSize = 13.sp) },
+                    placeholder = { Text("http://10.0.2.2:8000", fontSize = 13.sp, color = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary,
+                        unfocusedTextColor = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary,
+                        focusedBorderColor = M3PrimaryPurple,
+                        unfocusedBorderColor = if (isDarkTheme) AppDarkOutline else M3CardBorder,
+                        focusedLabelColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
+                        unfocusedLabelColor = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted,
+                        focusedContainerColor = if (isDarkTheme) AppDarkCard else M3BgLightAlt,
+                        unfocusedContainerColor = if (isDarkTheme) AppDarkCard else M3BgLightAlt,
+                        cursorColor = M3PrimaryPurple
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
 

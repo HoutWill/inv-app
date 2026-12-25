@@ -82,7 +82,7 @@ fun ProductDetailsBottomSheet(
     currency: AppCurrency = AppCurrency.USD,
     exchangeRate: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -92,28 +92,33 @@ fun ProductDetailsBottomSheet(
     var showCustomAdjustmentDialog by remember { mutableStateOf(false) }
     var customAdjustmentText by remember { mutableStateOf("") }
     var customAdjustmentNote by remember { mutableStateOf("") }
+    var customAdjustmentIsAdd by remember { mutableStateOf(true) }
 
     val isDarkTheme = isSystemInDarkTheme()
-    val bgCard = if (isDarkTheme) Color(0xFF1C1C1E) else Color(0xFFFAFAF8)
-    val cardSurface = if (isDarkTheme) Color(0xFF2C2C2E) else Color.White
+    val bgCard = if (isDarkTheme) AppDarkSurface else Color(0xFFFAFAF8)
+    val cardSurface = if (isDarkTheme) AppDarkCard else Color.White
     val chipBg = if (isDarkTheme) AppDarkBackground else Color(0xFFF1F5F9)
-    val borderCol = if (isDarkTheme) Color(0xFF38383A) else Color(0xFFE5E5DF)
-    val textPrimary = if (isDarkTheme) Color.White else Color(0xFF141413)
-    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else Color(0xFF6B6B66)
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
-    // Stock Status Badge
+    // Stock Status Badge (dark-mode aware)
     val isOutOfStock = product.quantity <= 0
     val isLowStock = product.quantity in 1..product.reorderLevel
     val stockBadgeBg = when {
-        isOutOfStock -> Color(0xFFFCE8E6)
-        isLowStock -> Color(0xFFFEF7E0)
-        else -> Color(0xFFE8F5E9)
+        isOutOfStock -> if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.45f) else M3StatusErrorBg
+        isLowStock -> if (isDarkTheme) Color(0xFF78350F).copy(alpha = 0.45f) else M3StatusPendingBg
+        else -> if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else M3StatusDoneBg
     }
     val stockBadgeText = when {
-        isOutOfStock -> Color(0xFFC5221F)
-        isLowStock -> Color(0xFFB06000)
-        else -> Color(0xFF137333)
+        isOutOfStock -> if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
+        isLowStock -> if (isDarkTheme) Color(0xFFFBBF24) else M3StatusPendingFg
+        else -> if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
     }
+    val errorPillBg = if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.45f) else M3StatusErrorBg
+    val errorPillFg = if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
+    val successPillBg = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else M3StatusDoneBg
+    val successPillFg = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
     val stockLabel = when {
         isOutOfStock -> "Out of stock"
         isLowStock -> "${product.quantity} ${product.unit} (Low)"
@@ -211,16 +216,16 @@ fun ProductDetailsBottomSheet(
                     Surface(
                         onClick = { showDeleteConfirmDialog = true },
                         shape = CircleShape,
-                        color = Color(0xFFFCE8E6),
-                        border = BorderStroke(1.dp, Color(0xFFF87171).copy(alpha = 0.3f)),
-                        modifier = Modifier.size(36.dp)
+                        color = errorPillBg,
+                        border = BorderStroke(1.dp, errorPillFg.copy(alpha = 0.3f)),
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Outlined.Delete,
                                 contentDescription = "Delete",
-                                tint = Color(0xFFC5221F),
-                                modifier = Modifier.size(16.dp)
+                                tint = errorPillFg,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -231,14 +236,14 @@ fun ProductDetailsBottomSheet(
                         shape = CircleShape,
                         color = cardSurface,
                         border = BorderStroke(1.dp, borderCol),
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Close",
                                 tint = textPrimary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -374,13 +379,13 @@ fun ProductDetailsBottomSheet(
                         if (profitPercent > 0) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = Color(0xFFE8F5E9)
+                                color = successPillBg
                             ) {
                                 Text(
                                     text = "$profitPercent% profit",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF137333),
+                                    color = successPillFg,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
@@ -429,7 +434,7 @@ fun ProductDetailsBottomSheet(
                                 text = String.format(Locale.US, "+$%.2f", margin),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF137333)
+                                color = successPillFg
                             )
                         }
 
@@ -499,13 +504,13 @@ fun ProductDetailsBottomSheet(
                         Surface(
                             onClick = { onQuantityAdjust(-5, "Stock decrement -5") },
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFFCE8E6),
+                            color = errorPillBg,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text(text = "-5", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFC5221F))
+                                Text(text = "-5", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = errorPillFg)
                             }
                         }
 
@@ -513,13 +518,13 @@ fun ProductDetailsBottomSheet(
                         Surface(
                             onClick = { onQuantityAdjust(-1, "Stock decrement -1") },
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFFCE8E6),
+                            color = errorPillBg,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text(text = "-1", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFC5221F))
+                                Text(text = "-1", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = errorPillFg)
                             }
                         }
 
@@ -551,11 +556,11 @@ fun ProductDetailsBottomSheet(
                             }
                         }
 
-                        // +10 Pill (Matte Black CTA)
+                        // +10 Pill (M3PrimaryPurple CTA)
                         Surface(
                             onClick = { onQuantityAdjust(10, "Quick restock +10") },
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isDarkTheme) AppPrimary else Color.Black,
+                            color = M3PrimaryPurple,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(42.dp)
@@ -659,7 +664,7 @@ fun ProductDetailsBottomSheet(
                                             onClick = { showQrMode = isQrOption },
                                             shape = RoundedCornerShape(999.dp),
                                             color = if (selected) Color.White else Color.Transparent,
-                                            shadowElevation = if (selected) 1.dp else 0.dp
+                                            shadowElevation = 0.dp
                                         ) {
                                             Text(
                                                 text = label,
@@ -745,76 +750,268 @@ fun ProductDetailsBottomSheet(
         }
     }
 
-    // Delete Confirmation Dialog
+    // Delete Confirmation Bottom Sheet
     if (showDeleteConfirmDialog) {
-        AlertDialog(
+        val deleteSheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text(text = "Delete Product?", fontWeight = FontWeight.Bold) },
-            text = { Text(text = "Are you sure you want to delete '${product.name}'? This action cannot be undone.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirmDialog = false
-                        onDeleteProduct()
-                        onDismiss()
-                    }
+            sheetState = deleteSheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = bgCard,
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                    width = 38.dp,
+                    height = 4.dp,
+                    color = if (isDarkTheme) textSecondary.copy(alpha = 0.4f) else M3DragHandle
+                )
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = errorPillBg,
+                    modifier = Modifier.size(52.dp)
                 ) {
-                    Text(text = "Delete", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = null,
+                            tint = errorPillFg,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text(text = "Cancel")
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "Delete Product?",
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = textPrimary
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Are you sure you want to delete '${product.name}'? This action cannot be undone.",
+                    fontSize = 13.5.sp,
+                    color = textSecondary,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showDeleteConfirmDialog = false },
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, borderCol),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text(text = "Cancel", fontWeight = FontWeight.Bold, color = textPrimary)
+                    }
+                    Button(
+                        onClick = {
+                            showDeleteConfirmDialog = false
+                            onDeleteProduct()
+                            onDismiss()
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = M3StatusErrorFg,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text(text = "Delete", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-        )
+        }
     }
 
-    // Custom Adjustment Dialog
+    // Custom Stock Adjustment Bottom Sheet
     if (showCustomAdjustmentDialog) {
-        AlertDialog(
+        val adjustSheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
             onDismissRequest = { showCustomAdjustmentDialog = false },
-            title = { Text("Custom Stock Adjustment", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = customAdjustmentText,
-                        onValueChange = { customAdjustmentText = it },
-                        label = { Text("Quantity Delta (e.g. +15 or -3)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+            sheetState = adjustSheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = bgCard,
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                    width = 38.dp,
+                    height = 4.dp,
+                    color = if (isDarkTheme) textSecondary.copy(alpha = 0.4f) else M3DragHandle
+                )
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Custom Stock Adjustment",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = textPrimary
                     )
-                    OutlinedTextField(
-                        value = customAdjustmentNote,
-                        onValueChange = { customAdjustmentNote = it },
-                        label = { Text("Adjustment Note / Reason") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    IconButton(
+                        onClick = { showCustomAdjustmentDialog = false },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = textSecondary
+                        )
+                    }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val delta = customAdjustmentText.toIntOrNull() ?: 0
-                        if (delta != 0) {
-                            onQuantityAdjust(delta, customAdjustmentNote.ifBlank { "Custom adjustment" })
-                            showCustomAdjustmentDialog = false
-                            customAdjustmentText = ""
-                            customAdjustmentNote = ""
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        onClick = { customAdjustmentIsAdd = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (customAdjustmentIsAdd) M3PrimaryPurple else chipBg,
+                        border = BorderStroke(1.dp, if (customAdjustmentIsAdd) Color.Transparent else borderCol),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "+ Add Stock",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (customAdjustmentIsAdd) Color.White else textSecondary
+                            )
                         }
                     }
-                ) {
-                    Text("Apply")
+                    Surface(
+                        onClick = { customAdjustmentIsAdd = false },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (!customAdjustmentIsAdd) M3StatusErrorFg else chipBg,
+                        border = BorderStroke(1.dp, if (!customAdjustmentIsAdd) Color.Transparent else borderCol),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "- Remove Stock",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (!customAdjustmentIsAdd) Color.White else textSecondary
+                            )
+                        }
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCustomAdjustmentDialog = false }) {
-                    Text("Cancel")
+
+                OutlinedTextField(
+                    value = customAdjustmentText,
+                    onValueChange = { input -> customAdjustmentText = input.filter { it.isDigit() } },
+                    label = { Text("Quantity (${product.unit})") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = textPrimary,
+                        unfocusedTextColor = textPrimary,
+                        focusedBorderColor = M3PrimaryPurple,
+                        unfocusedBorderColor = borderCol,
+                        focusedLabelColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
+                        unfocusedLabelColor = textSecondary,
+                        focusedContainerColor = cardSurface,
+                        unfocusedContainerColor = cardSurface,
+                        cursorColor = M3PrimaryPurple
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = customAdjustmentNote,
+                    onValueChange = { customAdjustmentNote = it },
+                    label = { Text("Adjustment Note / Reason") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = textPrimary,
+                        unfocusedTextColor = textPrimary,
+                        focusedBorderColor = M3PrimaryPurple,
+                        unfocusedBorderColor = borderCol,
+                        focusedLabelColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
+                        unfocusedLabelColor = textSecondary,
+                        focusedContainerColor = cardSurface,
+                        unfocusedContainerColor = cardSurface,
+                        cursorColor = M3PrimaryPurple
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                val parsedQty = customAdjustmentText.toIntOrNull() ?: 0
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showCustomAdjustmentDialog = false },
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, borderCol),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text("Cancel", fontWeight = FontWeight.Bold, color = textPrimary)
+                    }
+                    Button(
+                        onClick = {
+                            if (parsedQty > 0) {
+                                val delta = if (customAdjustmentIsAdd) parsedQty else -parsedQty
+                                onQuantityAdjust(delta, customAdjustmentNote.ifBlank { "Custom adjustment" })
+                                showCustomAdjustmentDialog = false
+                                customAdjustmentText = ""
+                                customAdjustmentNote = ""
+                            }
+                        },
+                        enabled = parsedQty > 0,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = M3PrimaryPurple,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text("Apply", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-        )
+        }
     }
 }
 
@@ -829,7 +1026,7 @@ fun EditProductBottomSheet(
     onDismiss: () -> Unit,
     onSave: (ProductEntity) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
 
     var name by remember(product) { mutableStateOf(product.name) }
     var category by remember(product) { mutableStateOf(product.category) }
@@ -844,10 +1041,10 @@ fun EditProductBottomSheet(
     var isMoreDetailsExpanded by remember { mutableStateOf(false) }
 
     val bgCard = if (isDarkTheme) AppDarkSurface else Color(0xFFFAFAF8)
-    val cardSurface = if (isDarkTheme) AppDarkBackground else Color.White
-    val borderCol = if (isDarkTheme) AppDarkOutline else Color(0xFFE5E5DF)
-    val textPrimary = if (isDarkTheme) Color.White else Color(0xFF141413)
-    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else Color(0xFF6B6B66)
+    val cardSurface = if (isDarkTheme) AppDarkCard else Color.White
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -896,7 +1093,7 @@ fun EditProductBottomSheet(
                         )
                         Surface(
                             shape = CircleShape,
-                            color = Color.Black,
+                            color = M3PrimaryPurple,
                             modifier = Modifier
                                 .size(18.dp)
                                 .align(Alignment.BottomEnd)
@@ -924,7 +1121,7 @@ fun EditProductBottomSheet(
                                 text = "Remove photo",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFC5221F),
+                                color = if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg,
                                 modifier = Modifier.clickable { imageUri = null }
                             )
                         }
@@ -936,14 +1133,14 @@ fun EditProductBottomSheet(
                     shape = CircleShape,
                     color = cardSurface,
                     border = BorderStroke(1.dp, borderCol),
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
                             tint = textPrimary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -1091,7 +1288,7 @@ fun EditProductBottomSheet(
 
             Spacer(Modifier.height(20.dp))
 
-            // Primary CTA: Full Width Matte Black Button
+            // Primary CTA: Full Width Purple Button
             Button(
                 onClick = {
                     val updated = product.copy(
@@ -1110,7 +1307,7 @@ fun EditProductBottomSheet(
                 },
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isDarkTheme) AppPrimary else Color.Black,
+                    containerColor = M3PrimaryPurple,
                     contentColor = Color.White
                 ),
                 modifier = Modifier

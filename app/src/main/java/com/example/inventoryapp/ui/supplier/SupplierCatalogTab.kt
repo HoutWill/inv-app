@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.data.local.entity.ProductEntity
 import com.example.inventoryapp.ui.components.CatalogItemsScreenComponent
+import com.example.inventoryapp.ui.theme.*
 import com.example.inventoryapp.util.ProductThumbnail
 import java.util.Locale
 
@@ -90,16 +91,16 @@ fun SupplierCatalogProductCard(
     onQuantityChange: ((ProductEntity, Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF191D2D) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF2E334D) else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) Color.White else Color(0xFF1E293B)
-    val textSecondary = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B)
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     val isLowStock = product.quantity <= product.reorderLevel
     val stockPillBg = when {
-        product.quantity <= 0 -> if (isDarkTheme) Color(0xFF3B1818) else Color(0xFFFEE2E2)
-        isLowStock -> if (isDarkTheme) Color(0xFF382710) else Color(0xFFFEF3C7)
-        else -> if (isDarkTheme) Color(0xFF102E29) else Color(0xFFD1FAE5)
+        product.quantity <= 0 -> if (isDarkTheme) AppRose.copy(alpha = 0.22f) else Color(0xFFFEE2E2)
+        isLowStock -> if (isDarkTheme) AppAmber.copy(alpha = 0.22f) else Color(0xFFFEF3C7)
+        else -> if (isDarkTheme) AppEmerald.copy(alpha = 0.2f) else Color(0xFFD1FAE5)
     }
     val stockPillTextColor = when {
         product.quantity <= 0 -> Color(0xFFEF4444)
@@ -178,25 +179,25 @@ fun SupplierCatalogProductCard(
                 ) {
                     IconButton(
                         onClick = onEdit,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Edit Product",
                             tint = textSecondary,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Delete Product",
                             tint = Color(0xFFEF4444),
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -253,26 +254,27 @@ fun SupplierCatalogProductCard(
                 Surface(
                     onClick = onRestock,
                     shape = RoundedCornerShape(14.dp),
-                    color = if (isDarkTheme) Color(0xFF22263C) else Color(0xFFF1F5F9),
-                    border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF333856) else Color(0xFFE2E8F0))
+                    color = if (isDarkTheme) AppDarkCard else Color(0xFFF1F5F9),
+                    border = BorderStroke(1.dp, if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)),
+                    modifier = Modifier.defaultMinSize(minHeight = 40.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "+ Restock",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isDarkTheme) Color(0xFFA5B4FC) else Color(0xFF6C63FF)
+                            color = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple
                         )
                     }
                 }
 
                 Surface(
                     shape = RoundedCornerShape(24.dp),
-                    color = if (isDarkTheme) Color(0xFF22263C) else Color(0xFFF1F5F9),
-                    border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF333856) else Color(0xFFE2E8F0))
+                    color = if (isDarkTheme) AppDarkCard else Color(0xFFF1F5F9),
+                    border = BorderStroke(1.dp, if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
@@ -281,20 +283,20 @@ fun SupplierCatalogProductCard(
                         Surface(
                             onClick = { onQuantityChange?.invoke(product, -1) },
                             shape = CircleShape,
-                            color = if (isDarkTheme) Color(0xFF2D324E) else Color.White,
-                            modifier = Modifier.size(28.dp)
+                            color = if (isDarkTheme) AppDarkSurface else Color.White,
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.Remove,
                                     contentDescription = "Decrease",
                                     tint = textPrimary,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
 
                         Text(
                             text = "${product.quantity}",
@@ -303,20 +305,20 @@ fun SupplierCatalogProductCard(
                             color = textPrimary
                         )
 
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
 
                         Surface(
                             onClick = { onQuantityChange?.invoke(product, 1) },
                             shape = CircleShape,
-                            color = Color(0xFF6C63FF),
-                            modifier = Modifier.size(28.dp)
+                            color = M3PrimaryPurple,
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Increase",
                                     tint = Color.White,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }

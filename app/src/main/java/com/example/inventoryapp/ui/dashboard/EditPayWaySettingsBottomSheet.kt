@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,6 +34,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
+import coil.size.Size
 import com.example.inventoryapp.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,12 +65,23 @@ fun EditPayWaySettingsBottomSheet(
     var qrUri by remember(currentQrUri) { mutableStateOf(currentQrUri) }
     var labelInput by remember(currentQrLabel) { mutableStateOf(currentQrLabel.ifBlank { "POS STORE" }) }
     var isSavingImage by remember { mutableStateOf(false) }
+    val sessionCreatedUris = remember { mutableStateListOf<String>() }
 
     val bgSurface = if (isDarkTheme) AppDarkSurface else Color.White
     val innerBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
     val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
     val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
     val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+
+    val qrImageRequest = remember(context, qrUri) {
+        if (qrUri.isBlank()) null
+        else ImageRequest.Builder(context)
+            .data(qrUri)
+            .size(Size(512, 512))
+            .precision(Precision.INEXACT)
+            .crossfade(false)
+            .build()
+    }
 
     val pickQrLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -77,6 +92,12 @@ fun EditPayWaySettingsBottomSheet(
                 val saved = persistPaymentQrImage(context, uri)
                 isSavingImage = false
                 if (saved != null) {
+                    val previous = qrUri
+                    if (previous != currentQrUri && previous in sessionCreatedUris) {
+                        deletePaymentQrFileIfManaged(context, previous)
+                        sessionCreatedUris.remove(previous)
+                    }
+                    sessionCreatedUris.add(saved)
                     qrUri = saved
                 } else {
                     Toast.makeText(context, "Could not import QR image", Toast.LENGTH_SHORT).show()
@@ -85,8 +106,19 @@ fun EditPayWaySettingsBottomSheet(
         }
     }
 
+    fun dismissWithoutSaving() {
+        val toClean = sessionCreatedUris.filter { it != currentQrUri }
+        sessionCreatedUris.clear()
+        if (toClean.isNotEmpty()) {
+            scope.launch {
+                toClean.forEach { deletePaymentQrFileIfManaged(context, it) }
+            }
+        }
+        onDismiss()
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::dismissWithoutSaving,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = bgSurface,
@@ -134,7 +166,7 @@ fun EditPayWaySettingsBottomSheet(
                 }
 
                 Surface(
-                    onClick = onDismiss,
+                    onClick = ::dismissWithoutSaving,
                     shape = CircleShape,
                     color = innerBg,
                     border = BorderStroke(1.dp, borderCol),
@@ -176,8 +208,8 @@ fun EditPayWaySettingsBottomSheet(
                             isSavingImage -> Box(contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(color = M3PrimaryPurple, strokeWidth = 2.5.dp)
                             }
-                            qrUri.isNotBlank() -> AsyncImage(
-                                model = qrUri,
+                            qrImageRequest != null -> AsyncImage(
+                                model = qrImageRequest,
                                 contentDescription = "Shop Payment QR",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
@@ -229,8 +261,8 @@ fun EditPayWaySettingsBottomSheet(
                             onClick = { if (!isSavingImage) pickQrLauncher.launch("image/*") },
                             shape = RoundedCornerShape(999.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.2f) else M3TonalBlueSurface,
-                                contentColor = M3PrimaryPurple
+                                containerColor = if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.22f) else M3TonalBlueSurface,
+                                contentColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple
                             ),
                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
@@ -251,11 +283,19 @@ fun EditPayWaySettingsBottomSheet(
                         }
 
                         if (qrUri.isNotBlank()) {
+                            val errFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
                             OutlinedButton(
-                                onClick = { qrUri = "" },
+                                onClick = {
+                                    val previous = qrUri
+                                    if (previous != currentQrUri && previous in sessionCreatedUris) {
+                                        scope.launch { deletePaymentQrFileIfManaged(context, previous) }
+                                        sessionCreatedUris.remove(previous)
+                                    }
+                                    qrUri = ""
+                                },
                                 shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, M3StatusErrorFg.copy(alpha = 0.35f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = M3StatusErrorFg),
+                                border = BorderStroke(1.dp, errFg.copy(alpha = 0.4f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = errFg),
                                 modifier = Modifier.height(42.dp)
                             ) {
                                 Icon(
@@ -293,6 +333,8 @@ fun EditPayWaySettingsBottomSheet(
                         unfocusedContainerColor = innerBg,
                         focusedTextColor = textPrimary,
                         unfocusedTextColor = textPrimary,
+                        focusedLabelColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
+                        unfocusedLabelColor = textSecondary,
                         cursorColor = M3PrimaryPurple
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -302,10 +344,25 @@ fun EditPayWaySettingsBottomSheet(
             // Save Button
             Button(
                 onClick = {
-                    onSaveQr(qrUri, labelInput.trim().ifBlank { "POS STORE" })
+                    val finalUri = qrUri
+                    val staleToDelete = buildList {
+                        if (currentQrUri.isNotBlank() && currentQrUri != finalUri) {
+                            add(currentQrUri)
+                        }
+                        sessionCreatedUris.forEach { uriStr ->
+                            if (uriStr != finalUri) add(uriStr)
+                        }
+                    }.distinct()
+                    sessionCreatedUris.clear()
+                    if (staleToDelete.isNotEmpty()) {
+                        scope.launch {
+                            staleToDelete.forEach { deletePaymentQrFileIfManaged(context, it) }
+                        }
+                    }
+                    onSaveQr(finalUri, labelInput.trim().ifBlank { "POS STORE" })
                     Toast.makeText(
                         context,
-                        if (qrUri.isNotBlank()) "Payment QR saved" else "Payment QR cleared",
+                        if (finalUri.isNotBlank()) "Payment QR saved" else "Payment QR cleared",
                         Toast.LENGTH_SHORT
                     ).show()
                 },
@@ -329,11 +386,35 @@ fun EditPayWaySettingsBottomSheet(
 
 private const val MAX_QR_DIM_PX = 1280
 
+private suspend fun deletePaymentQrFileIfManaged(context: Context, uriString: String) =
+    withContext(Dispatchers.IO) {
+        if (uriString.isBlank()) return@withContext
+        runCatching {
+            val qrDir = File(context.filesDir, "payment_qr").canonicalFile
+            val parsed = Uri.parse(uriString)
+            if (parsed.scheme == "file" && !parsed.path.isNullOrBlank()) {
+                val target = File(parsed.path!!).canonicalFile
+                if (target.parentFile == qrDir && target.exists()) {
+                    target.delete()
+                }
+            }
+        }
+    }
+
 private suspend fun persistPaymentQrImage(context: Context, uri: Uri): String? =
     withContext(Dispatchers.IO) {
+        val dir = File(context.filesDir, "payment_qr").apply { mkdirs() }
+        val target = File(dir, "shop_qr_${UUID.randomUUID()}.png")
         try {
-            val dir = File(context.filesDir, "payment_qr").apply { mkdirs() }
-            val target = File(dir, "shop_qr_${UUID.randomUUID()}.png")
+            val orientation = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    ExifInterface(input).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                } ?: ExifInterface.ORIENTATION_NORMAL
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { input ->
                 BitmapFactory.decodeStream(input, null, boundsOpts)
@@ -349,22 +430,47 @@ private suspend fun persistPaymentQrImage(context: Context, uri: Uri): String? =
                 BitmapFactory.decodeStream(input, null, decodeOpts)
             } ?: return@withContext null
 
-            val maxSide = maxOf(bitmap.width, bitmap.height)
-            val scaled = if (maxSide > MAX_QR_DIM_PX && maxSide > 0) {
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f)
+                    matrix.postScale(-1f, 1f)
+                }
+            }
+            val rotatedIsSwapped = orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
+                orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+                orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
+                orientation == ExifInterface.ORIENTATION_TRANSVERSE
+            val effectiveW = if (rotatedIsSwapped) bitmap.height else bitmap.width
+            val effectiveH = if (rotatedIsSwapped) bitmap.width else bitmap.height
+            val maxSide = maxOf(effectiveW, effectiveH)
+            if (maxSide > MAX_QR_DIM_PX && maxSide > 0) {
                 val ratio = MAX_QR_DIM_PX.toFloat() / maxSide.toFloat()
-                val matrix = Matrix().apply { postScale(ratio, ratio) }
+                matrix.postScale(ratio, ratio)
+            }
+            val transformed = if (!matrix.isIdentity) {
                 Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
             } else {
                 bitmap
             }
             // PNG keeps QR edges razor-sharp without JPEG compression artifacts
             FileOutputStream(target).use { out ->
-                scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
+                transformed.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
-            if (scaled !== bitmap) scaled.recycle()
+            if (transformed !== bitmap) transformed.recycle()
             bitmap.recycle()
             target.toURI().toString()
         } catch (_: Exception) {
+            runCatching { target.delete() }
             null
         }
     }

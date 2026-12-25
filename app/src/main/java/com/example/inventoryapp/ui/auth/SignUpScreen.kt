@@ -1,6 +1,7 @@
 package com.example.inventoryapp.ui.auth
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,9 +50,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.R
 import com.example.inventoryapp.data.local.entity.UserEntity
+import com.example.inventoryapp.ui.theme.AppDarkBackground
+import com.example.inventoryapp.ui.theme.AppDarkCard
+import com.example.inventoryapp.ui.theme.AppDarkOutline
+import com.example.inventoryapp.ui.theme.AppLightOutline
 import com.example.inventoryapp.ui.theme.AppLightSurface
 import com.example.inventoryapp.ui.theme.AppPrimary
+import com.example.inventoryapp.ui.theme.AppPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextPrimaryDark
 import com.example.inventoryapp.ui.theme.AppTextPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextSecondaryDark
 import com.example.inventoryapp.ui.theme.AppTextSecondaryLight
 import kotlinx.coroutines.launch
 
@@ -66,6 +74,13 @@ fun SignUpScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+    val isDarkTheme = isSystemInDarkTheme()
+    val bgColor = if (isDarkTheme) AppDarkBackground else AppLightSurface
+    val cardUnselectedBg = if (isDarkTheme) AppDarkCard else Color.White
+    val cardUnselectedBorder = if (isDarkTheme) AppDarkOutline else AppLightOutline
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val accentText = if (isDarkTheme) AppPrimaryLight else AppPrimary
 
     var fullName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -85,7 +100,7 @@ fun SignUpScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = AppLightSurface
+        containerColor = bgColor
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -107,23 +122,23 @@ fun SignUpScreen(
                 text = "Create an account",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = AppTextPrimaryLight
+                color = textPrimary
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "Sign up now and start exploring.",
                 fontSize = 14.sp,
-                color = AppTextSecondaryLight
+                color = textSecondary
             )
 
             Spacer(Modifier.height(28.dp))
 
-            // Role selection: Middle Man vs Supplier
+            // Role selection: Middleman vs Supplier
             Text(
                 text = "Account Type",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = AppTextPrimaryLight
+                color = textPrimary
             )
             Spacer(Modifier.height(8.dp))
             androidx.compose.foundation.layout.Row(
@@ -134,10 +149,10 @@ fun SignUpScreen(
                 androidx.compose.material3.Surface(
                     onClick = { selectedRole = com.example.inventoryapp.data.local.entity.UserRole.OWNER },
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                    color = if (isMiddleman) AppPrimary else Color.White,
+                    color = if (isMiddleman) AppPrimary else cardUnselectedBg,
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
-                        if (isMiddleman) AppPrimary else Color(0xFFE2E8F0)
+                        if (isMiddleman) AppPrimary else cardUnselectedBorder
                     ),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -146,17 +161,17 @@ fun SignUpScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Middle Man",
+                            text = "Middleman",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = if (isMiddleman) Color.White else AppTextPrimaryLight,
+                            color = if (isMiddleman) Color.White else textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Buyer / Retailer",
                             fontSize = 11.sp,
-                            color = if (isMiddleman) Color.White.copy(alpha = 0.85f) else AppTextSecondaryLight,
+                            color = if (isMiddleman) Color.White.copy(alpha = 0.85f) else textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -167,10 +182,10 @@ fun SignUpScreen(
                 androidx.compose.material3.Surface(
                     onClick = { selectedRole = com.example.inventoryapp.data.local.entity.UserRole.SUPPLIER },
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                    color = if (isSupplier) AppPrimary else Color.White,
+                    color = if (isSupplier) AppPrimary else cardUnselectedBg,
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
-                        if (isSupplier) AppPrimary else Color(0xFFE2E8F0)
+                        if (isSupplier) AppPrimary else cardUnselectedBorder
                     ),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -182,14 +197,14 @@ fun SignUpScreen(
                             text = "Supplier",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = if (isSupplier) Color.White else AppTextPrimaryLight,
+                            color = if (isSupplier) Color.White else textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Vendor / Distributor",
                             fontSize = 11.sp,
-                            color = if (isSupplier) Color.White.copy(alpha = 0.85f) else AppTextSecondaryLight,
+                            color = if (isSupplier) Color.White.copy(alpha = 0.85f) else textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -290,7 +305,8 @@ fun SignUpScreen(
                     onCheckedChange = { isTermsAccepted = it },
                     colors = CheckboxDefaults.colors(
                         checkedColor = AppPrimary,
-                        checkmarkColor = Color.White
+                        checkmarkColor = Color.White,
+                        uncheckedColor = textSecondary
                     )
                 )
                 Spacer(Modifier.width(6.dp))
@@ -301,13 +317,13 @@ fun SignUpScreen(
                     Text(
                         text = "I have read & agree to the ",
                         fontSize = 12.sp,
-                        color = AppTextSecondaryLight
+                        color = textSecondary
                     )
                     Text(
                         text = "Terms & Rules",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AppPrimary,
+                        color = accentText,
                         modifier = Modifier.clickable { showTermsSheet = true }
                     )
                 }

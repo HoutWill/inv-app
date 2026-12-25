@@ -62,6 +62,7 @@ fun StockHistoryBottomSheet(
     transactions: List<StockTransactionEntity>,
     products: List<ProductEntity> = emptyList(),
     isDarkTheme: Boolean = false,
+    operatorLabel: String = "Warehouse Operator",
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
@@ -89,7 +90,7 @@ fun StockHistoryBottomSheet(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             )
         },
-        tonalElevation = 6.dp,
+        tonalElevation = 0.dp,
         modifier = Modifier.navigationBarsPadding().imePadding()
     ) {
         AnimatedContent(
@@ -112,6 +113,7 @@ fun StockHistoryBottomSheet(
                     matchedProduct = products.find { it.sku.equals(detailTx.sku, ignoreCase = true) },
                     isDarkTheme = isDarkTheme,
                     sheetTitle = "Stock History",
+                    operatorLabel = operatorLabel,
                     onBack = { selectedTransaction = null },
                     onDismiss = onDismiss
                 )
@@ -157,7 +159,7 @@ fun StockHistoryBottomSheet(
 
                         IconButton(
                             onClick = onDismiss,
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
@@ -193,12 +195,12 @@ fun StockHistoryBottomSheet(
                                     selectedFilter = if (pillLabel.startsWith("All")) "All" else pillLabel
                                 },
                                 shape = CircleShape,
-                                color = if (isSelected) Color(0xFF6C63FF) else MaterialTheme.colorScheme.surface,
+                                color = if (isSelected) M3PrimaryPurple else if (isDarkTheme) AppDarkCard else MaterialTheme.colorScheme.surface,
                                 border = if (isSelected) null else BorderStroke(
                                     1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                    if (isDarkTheme) AppDarkOutline else M3CardBorder
                                 ),
-                                shadowElevation = if (isSelected) 3.dp else 1.dp
+                                shadowElevation = 0.dp
                             ) {
                                 Text(
                                     text = pillLabel,
@@ -206,7 +208,7 @@ fun StockHistoryBottomSheet(
                                         fontSize = 13.5.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
                                     ),
-                                    color = if (isSelected) Color.White else Color(0xFF5E6582),
+                                    color = if (isSelected) Color.White else if (isDarkTheme) AppTextSecondaryDark else M3TextMuted,
                                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
                                 )
                             }
@@ -288,7 +290,11 @@ fun MinimalStockItemCard(
 ) {
     val isOutflow = transaction.quantityDelta < 0
     val deltaSignedText = if (transaction.quantityDelta > 0) "+${transaction.quantityDelta}" else "${transaction.quantityDelta}"
-    val deltaColor = if (isOutflow) Color(0xFFDC2626) else Color(0xFF10B981)
+    val deltaColor = if (isOutflow) {
+        if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
+    } else {
+        if (isDarkTheme) Color(0xFF34D399) else AppEmerald
+    }
 
     val iconBg = if (isOutflow) {
         if (isDarkTheme) Color(0xFF451A1A) else Color(0xFFFEE2E2)
@@ -417,13 +423,18 @@ fun StockTransactionDetailView(
     matchedProduct: ProductEntity?,
     isDarkTheme: Boolean = false,
     sheetTitle: String = "Stock History",
+    operatorLabel: String = "Warehouse Operator",
     onBack: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val isOutflow = transaction.quantityDelta < 0
     val deltaSignedText = if (transaction.quantityDelta > 0) "+${transaction.quantityDelta}" else "${transaction.quantityDelta}"
-    val deltaColor = if (isOutflow) Color(0xFFDC2626) else Color(0xFF10B981)
+    val deltaColor = if (isOutflow) {
+        if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
+    } else {
+        if (isDarkTheme) Color(0xFF34D399) else AppEmerald
+    }
     val shortTx = "#TX-${transaction.id.takeLast(8).uppercase()}"
 
     val fullDate = remember(transaction.timestamp) {
@@ -452,7 +463,7 @@ fun StockTransactionDetailView(
             ) {
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -471,7 +482,7 @@ fun StockTransactionDetailView(
 
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
@@ -574,7 +585,7 @@ fun StockTransactionDetailView(
                                 clipboard.setPrimaryClip(ClipData.newPlainText("Transaction ID", transaction.id))
                                 Toast.makeText(context, "Copied ID to clipboard", Toast.LENGTH_SHORT).show()
                             },
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
@@ -600,7 +611,7 @@ fun StockTransactionDetailView(
                                 clipboard.setPrimaryClip(ClipData.newPlainText("Barcode SKU", transaction.sku))
                                 Toast.makeText(context, "Copied SKU to clipboard", Toast.LENGTH_SHORT).show()
                             },
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.QrCode,
@@ -633,8 +644,8 @@ fun StockTransactionDetailView(
 
                 // Person in Charge
                 DetailRow(
-                    label = "Person in Charge (PIC)",
-                    value = "Anthony • Middle Man (Inventory HQ)"
+                    label = "Recorded By",
+                    value = operatorLabel.ifBlank { "Warehouse Operator" }
                 )
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))

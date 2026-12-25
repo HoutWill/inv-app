@@ -206,8 +206,8 @@ fun SupplierDrawerSheet(
                 label = "Tracking",
                 icon = Icons.Outlined.LocalShipping,
                 badge = if (shipmentsCount > 0) "$shipmentsCount" else null,
-                badgeColor = M3SecondaryBlue,
-                badgeBgColor = M3StatusTransitBg,
+                badgeColor = if (isDarkTheme) Color(0xFFC4B5FD) else M3SecondaryBlue,
+                badgeBgColor = if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.24f) else M3StatusTransitBg,
                 isSelected = activeViewTab == 6,
                 isDarkTheme = isDarkTheme,
                 onClick = onOpenShipments
@@ -251,8 +251,8 @@ fun SupplierDrawerSheet(
                     label = "Middleman",
                     icon = Icons.Default.SwapHoriz,
                     badge = "HQ",
-                    badgeColor = M3SecondaryBlue,
-                    badgeBgColor = M3TonalBlueSurface,
+                    badgeColor = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue,
+                    badgeBgColor = if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.24f) else M3TonalBlueSurface,
                     isSelected = false,
                     isDarkTheme = isDarkTheme,
                     onClick = onSwitchToMiddleman
@@ -263,10 +263,11 @@ fun SupplierDrawerSheet(
             Spacer(modifier = Modifier.height(18.dp))
 
             // Log Out Button
+            val logoutFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
             Surface(
                 onClick = onLogout,
                 shape = RoundedCornerShape(18.dp),
-                color = if (isDarkTheme) Color(0xFF2D1515) else M3StatusErrorBg,
+                color = if (isDarkTheme) AppRose.copy(alpha = 0.16f) else M3StatusErrorBg,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -276,7 +277,7 @@ fun SupplierDrawerSheet(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                         contentDescription = null,
-                        tint = M3StatusErrorFg,
+                        tint = logoutFg,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -284,7 +285,7 @@ fun SupplierDrawerSheet(
                         text = "Logout",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = M3StatusErrorFg
+                        color = logoutFg
                     )
                 }
             }

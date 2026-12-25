@@ -61,25 +61,6 @@ class AuthViewModel(
         }
     }
 
-    fun demoLogin(role: UserRole, onSuccess: (UserEntity) -> Unit) {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = authRepository.demoLogin(role)
-            result.fold(
-                onSuccess = { user ->
-                    _uiState.value = _uiState.value.copy(isLoading = false)
-                    onSuccess(user)
-                },
-                onFailure = { error ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        errorMessage = error.message ?: "Demo login failed"
-                    )
-                }
-            )
-        }
-    }
-
     fun signUp(
         fullName: String,
         email: String,

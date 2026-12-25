@@ -78,11 +78,11 @@ fun AvailableStockBottomSheet(
         }
     }
 
-    val bgCard = if (isDarkTheme) Color(0xFF1C1C1E) else Color.White
-    val bgInner = if (isDarkTheme) Color(0xFF2C2C2E) else Color(0xFFF8FAFC)
-    val textPrimary = if (isDarkTheme) Color.White else Color(0xFF141413)
-    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else Color(0xFF6B6B66)
-    val borderCol = if (isDarkTheme) Color(0xFF38383A) else Color(0xFFE5E5DF)
+    val bgCard = if (isDarkTheme) AppDarkSurface else Color.White
+    val bgInner = if (isDarkTheme) AppDarkCard else Color(0xFFF8FAFC)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -116,8 +116,9 @@ fun AvailableStockBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val tealAccent = if (isDarkTheme) Color(0xFF2DD4BF) else Color(0xFF0F766E)
                     Surface(
-                        color = Color(0xFF0F766E).copy(alpha = 0.12f),
+                        color = tealAccent.copy(alpha = if (isDarkTheme) 0.16f else 0.12f),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.size(42.dp)
                     ) {
@@ -125,7 +126,7 @@ fun AvailableStockBottomSheet(
                             Icon(
                                 imageVector = Icons.Outlined.Inventory2,
                                 contentDescription = null,
-                                tint = Color(0xFF0F766E),
+                                tint = tealAccent,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -153,7 +154,7 @@ fun AvailableStockBottomSheet(
                     shape = CircleShape,
                     color = bgInner,
                     border = BorderStroke(1.dp, borderCol),
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -217,14 +218,14 @@ fun AvailableStockBottomSheet(
                     Surface(
                         onClick = { selectedFilter = label },
                         shape = RoundedCornerShape(999.dp),
-                        color = if (isSelected) (if (isDarkTheme) Color.White else Color(0xFF141413)) else bgInner,
+                        color = if (isSelected) M3PrimaryPurple else bgInner,
                         border = BorderStroke(1.dp, if (isSelected) Color.Transparent else borderCol)
                     ) {
                         Text(
                             text = item,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSelected) (if (isDarkTheme) Color.Black else Color.White) else textSecondary,
+                            color = if (isSelected) Color.White else textSecondary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
@@ -291,10 +292,12 @@ private fun AvailableStockItemCard(
     onClick: () -> Unit,
     onRestock: () -> Unit
 ) {
-    val bgCard = if (isDarkTheme) Color(0xFF2C2C2E) else Color.White
-    val textPrimary = if (isDarkTheme) Color.White else Color(0xFF141413)
-    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else Color(0xFF6B6B66)
-    val borderCol = if (isDarkTheme) Color(0xFF38383A) else Color(0xFFE5E5DF)
+    val bgCard = if (isDarkTheme) AppDarkCard else Color.White
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val inStockBg = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else M3StatusDoneBg
+    val inStockFg = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
 
     Surface(
         onClick = onClick,
@@ -351,13 +354,13 @@ private fun AvailableStockItemCard(
                     // Green In-Stock Pill Badge
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF16A34A).copy(alpha = 0.12f)
+                        color = inStockBg
                     ) {
                         Text(
                             text = "${product.quantity} in stock",
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF16A34A),
+                            color = inStockFg,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -378,11 +381,11 @@ private fun AvailableStockItemCard(
                 onClick = onRestock,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isDarkTheme) Color.White else Color(0xFF141413),
-                    contentColor = if (isDarkTheme) Color.Black else Color.White
+                    containerColor = M3PrimaryPurple,
+                    contentColor = Color.White
                 ),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier.height(34.dp)
+                modifier = Modifier.height(40.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,

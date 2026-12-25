@@ -1,5 +1,8 @@
 package com.example.inventoryapp.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -8,8 +11,11 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
     primary = AppPrimary,
@@ -33,6 +39,8 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = AppDarkCard,
     onSurfaceVariant = AppTextSecondaryDark,
     surfaceContainer = AppDarkSurface,
+    surfaceContainerLow = AppDarkBackground,
+    surfaceContainerLowest = AppDarkBackground,
     surfaceContainerHigh = AppDarkCard,
     surfaceContainerHighest = Color(0xFF2A2D5E),
     outline = AppDarkOutline,
@@ -61,6 +69,8 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = AppPrimaryContainer,
     onSurfaceVariant = AppTextSecondaryLight,
     surfaceContainer = AppLightSurface,
+    surfaceContainerLow = AppLightBackground,
+    surfaceContainerLowest = AppLightSurface,
     surfaceContainerHigh = AppLightBackground,
     surfaceContainerHighest = Color(0xFFEDEDF7),
     outline = AppLightOutline,
@@ -82,9 +92,27 @@ fun InventoryAppTheme(
         else -> LightColorScheme
     }
 
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val activity = view.context.findActivity()
+            if (activity != null) {
+                val controller = WindowCompat.getInsetsController(activity.window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
+    }
+
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,
         content = content
     )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

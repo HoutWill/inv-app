@@ -3,6 +3,7 @@ package com.example.inventoryapp.ui.dashboard
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,7 +28,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.inventoryapp.data.local.entity.StockTransactionEntity
+import com.example.inventoryapp.ui.theme.AppDarkBackground
+import com.example.inventoryapp.ui.theme.AppDarkCard
+import com.example.inventoryapp.ui.theme.AppDarkOutline
+import com.example.inventoryapp.ui.theme.AppDarkSurface
+import com.example.inventoryapp.ui.theme.AppEmerald
 import com.example.inventoryapp.ui.theme.AppPrimary
+import com.example.inventoryapp.ui.theme.AppRose
+import com.example.inventoryapp.ui.theme.AppTextPrimaryDark
+import com.example.inventoryapp.ui.theme.AppTextSecondaryDark
+import com.example.inventoryapp.ui.theme.M3BgLight
+import com.example.inventoryapp.ui.theme.M3BgLightAlt
+import com.example.inventoryapp.ui.theme.M3CardBorder
+import com.example.inventoryapp.ui.theme.M3DragHandle
+import com.example.inventoryapp.ui.theme.M3PrimaryPurple
+import com.example.inventoryapp.ui.theme.M3StatusDoneFg
+import com.example.inventoryapp.ui.theme.M3StatusErrorFg
+import com.example.inventoryapp.ui.theme.M3TextMuted
+import com.example.inventoryapp.ui.theme.M3TextPrimary
 import com.example.inventoryapp.ui.theme.consumeBottomSheetNestedDismiss
 import com.example.inventoryapp.ui.theme.rememberSafeModalBottomSheetState
 import java.text.SimpleDateFormat
@@ -44,10 +62,20 @@ import java.util.Locale
 fun StockAuditLogsScreen(
     transactions: List<StockTransactionEntity>,
     onBack: () -> Unit,
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
     modifier: Modifier = Modifier
 ) {
     var selectedFilter by remember { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
+
+    val bgColor = if (isDarkTheme) AppDarkBackground else M3BgLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val innerBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val inflowFg = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+    val outflowFg = if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
 
     val inflowsCount = remember(transactions) { transactions.count { it.quantityDelta > 0 } }
     val outflowsCount = remember(transactions) { transactions.count { it.quantityDelta < 0 } }
@@ -72,12 +100,13 @@ fun StockAuditLogsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(bgColor)
     ) {
         // Top Header - Edge-to-edge status bar aligned with clean compact vertical padding
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
+            color = cardBg,
+            tonalElevation = 0.dp,
+            border = BorderStroke(1.dp, borderCol.copy(alpha = 0.5f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -172,14 +201,14 @@ fun StockAuditLogsScreen(
                     Surface(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF10B981).copy(alpha = 0.08f),
-                        border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.3f))
+                        color = AppEmerald.copy(alpha = if (isDarkTheme) 0.16f else 0.08f),
+                        border = BorderStroke(1.dp, AppEmerald.copy(alpha = 0.35f))
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             Text(
                                 text = "Inflows (+)",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF047857),
+                                color = inflowFg,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(modifier = Modifier.height(2.dp))
@@ -187,7 +216,7 @@ fun StockAuditLogsScreen(
                                 text = "$inflowsCount",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF047857)
+                                color = inflowFg
                             )
                         }
                     }
@@ -196,14 +225,14 @@ fun StockAuditLogsScreen(
                     Surface(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFEF4444).copy(alpha = 0.08f),
-                        border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.3f))
+                        color = AppRose.copy(alpha = if (isDarkTheme) 0.16f else 0.08f),
+                        border = BorderStroke(1.dp, AppRose.copy(alpha = 0.35f))
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             Text(
                                 text = "Outflows (-)",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFB91C1C),
+                                color = outflowFg,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(modifier = Modifier.height(2.dp))
@@ -211,7 +240,7 @@ fun StockAuditLogsScreen(
                                 text = "$outflowsCount",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFB91C1C)
+                                color = outflowFg
                             )
                         }
                     }
@@ -242,8 +271,13 @@ fun StockAuditLogsScreen(
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AppPrimary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        focusedTextColor = textPrimary,
+                        unfocusedTextColor = textPrimary,
+                        focusedBorderColor = M3PrimaryPurple,
+                        unfocusedBorderColor = borderCol,
+                        focusedContainerColor = cardBg,
+                        unfocusedContainerColor = innerBg,
+                        cursorColor = M3PrimaryPurple
                     )
                 )
             }
@@ -355,20 +389,25 @@ fun StockTransactionHistoryScreen(
 @Composable
 fun StockTransactionHistoryDialog(
     transactions: List<StockTransactionEntity>,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isDarkTheme: Boolean = isSystemInDarkTheme()
 ) {
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val handleCol = if (isDarkTheme) AppTextSecondaryDark.copy(alpha = 0.4f) else M3DragHandle
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = sheetBg,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 width = 44.dp,
                 height = 5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                color = handleCol
             )
         }
     ) {
@@ -389,10 +428,11 @@ fun StockTransactionHistoryDialog(
                 Text(
                     text = "Stock Activity Audit (${transactions.size})",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = textPrimary
                 )
-                IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Close")
+                IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = textPrimary)
                 }
             }
             Box(

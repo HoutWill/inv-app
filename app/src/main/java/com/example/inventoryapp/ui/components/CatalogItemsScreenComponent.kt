@@ -65,10 +65,10 @@ fun CatalogItemsScreenComponent(
     onQuantityChange: ((ProductEntity, Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val bgCard = if (isDarkTheme) Color(0xFF191D2D) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF2E334D) else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) Color.White else Color(0xFF1E293B)
-    val textSecondary = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B)
+    val bgCard = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     var viewMode by remember { mutableStateOf(CatalogViewMode.DETAILED) }
     var stockFilter by remember { mutableStateOf("All") }
@@ -183,11 +183,18 @@ fun CatalogItemsScreenComponent(
                         }
                         DropdownMenu(
                             expanded = isStatusMenuOpen,
-                            onDismissRequest = { isStatusMenuOpen = false }
+                            onDismissRequest = { isStatusMenuOpen = false },
+                            modifier = Modifier.background(bgCard)
                         ) {
                             statusItems.forEach { (key, label) ->
                                 DropdownMenuItem(
-                                    text = { Text(label, fontWeight = if (stockFilter == key) FontWeight.Bold else FontWeight.Normal) },
+                                    text = {
+                                        Text(
+                                            label,
+                                            color = if (stockFilter == key) (if (isDarkTheme) AppPrimaryLight else activeColor) else textPrimary,
+                                            fontWeight = if (stockFilter == key) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
                                     onClick = {
                                         stockFilter = key
                                         isStatusMenuOpen = false
@@ -230,11 +237,18 @@ fun CatalogItemsScreenComponent(
                         }
                         DropdownMenu(
                             expanded = isCategoryMenuOpen,
-                            onDismissRequest = { isCategoryMenuOpen = false }
+                            onDismissRequest = { isCategoryMenuOpen = false },
+                            modifier = Modifier.background(bgCard)
                         ) {
                             categories.forEach { cat ->
                                 DropdownMenuItem(
-                                    text = { Text(cat, fontWeight = if (selectedCategory.equals(cat, ignoreCase = true)) FontWeight.Bold else FontWeight.Normal) },
+                                    text = {
+                                        Text(
+                                            cat,
+                                            color = if (selectedCategory.equals(cat, ignoreCase = true)) (if (isDarkTheme) AppPrimaryLight else activeColor) else textPrimary,
+                                            fontWeight = if (selectedCategory.equals(cat, ignoreCase = true)) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
                                     onClick = {
                                         onCategorySelected(cat)
                                         isCategoryMenuOpen = false
@@ -296,12 +310,19 @@ fun CatalogItemsScreenComponent(
 
                         DropdownMenu(
                             expanded = isSortMenuOpen,
-                            onDismissRequest = { isSortMenuOpen = false }
+                            onDismissRequest = { isSortMenuOpen = false },
+                            modifier = Modifier.background(bgCard)
                         ) {
                             val options = listOf("Name", "Stock High-Low", "Stock Low-High", "Price High-Low")
                             options.forEach { opt ->
                                 DropdownMenuItem(
-                                    text = { Text(opt, fontWeight = if (sortOption == opt) FontWeight.Bold else FontWeight.Normal) },
+                                    text = {
+                                        Text(
+                                            opt,
+                                            color = if (sortOption == opt) (if (isDarkTheme) AppPrimaryLight else activeColor) else textPrimary,
+                                            fontWeight = if (sortOption == opt) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
                                     onClick = {
                                         sortOption = opt
                                         isSortMenuOpen = false

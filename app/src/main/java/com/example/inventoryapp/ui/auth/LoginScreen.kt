@@ -1,8 +1,8 @@
 package com.example.inventoryapp.ui.auth
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,14 +35,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.R
 import com.example.inventoryapp.data.local.entity.UserEntity
-import com.example.inventoryapp.data.local.entity.UserRole
 import com.example.inventoryapp.ui.theme.InventoryAppTheme
+import com.example.inventoryapp.ui.theme.AppDarkBackground
 import com.example.inventoryapp.ui.theme.AppLightSurface
-import com.example.inventoryapp.ui.theme.AppPrimaryLight
-import com.example.inventoryapp.ui.theme.AppPrimaryContainer
 import com.example.inventoryapp.ui.theme.AppPrimary
-import com.example.inventoryapp.ui.theme.AppRose
+import com.example.inventoryapp.ui.theme.AppPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextPrimaryDark
 import com.example.inventoryapp.ui.theme.AppTextPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextSecondaryDark
 import com.example.inventoryapp.ui.theme.AppTextSecondaryLight
 import kotlinx.coroutines.launch
 
@@ -58,6 +58,11 @@ fun LoginScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+    val isDarkTheme = isSystemInDarkTheme()
+    val bgColor = if (isDarkTheme) AppDarkBackground else AppLightSurface
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val accentText = if (isDarkTheme) AppPrimaryLight else AppPrimary
 
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -79,7 +84,7 @@ fun LoginScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = AppLightSurface
+        containerColor = bgColor
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -101,20 +106,20 @@ fun LoginScreen(
                 text = "Welcome Back",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = AppTextPrimaryLight
+                color = textPrimary
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "to Inventory App",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = AppPrimary
+                color = accentText
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "Login to your account.",
                 fontSize = 14.sp,
-                color = AppTextSecondaryLight
+                color = textSecondary
             )
 
             Spacer(Modifier.height(28.dp))
@@ -167,7 +172,7 @@ fun LoginScreen(
                     text = "Forgot Password?",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = AppPrimary,
+                    color = accentText,
                     modifier = Modifier.clickable { onNavigateToResetPassword() }
                 )
             }
@@ -185,70 +190,6 @@ fun LoginScreen(
                     viewModel.login(email, password, onLoginSuccess)
                 }
             )
-
-            Spacer(Modifier.height(20.dp))
-
-            // Easy Quick Demo Login Card (1-Tap Middleman vs Supplier Portal Access)
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = Color(0xFFF4F4F0),
-                border = BorderStroke(1.dp, Color(0xFFE5E5DF)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "EASY DEMO QUICK LOGIN",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = AppTextSecondaryLight,
-                        letterSpacing = 0.8.sp
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        // Middleman Button
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus()
-                                viewModel.demoLogin(UserRole.OWNER, onLoginSuccess)
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF141413),
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                        ) {
-                            Text("🏬 Middleman", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        // Supplier Button
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus()
-                                viewModel.demoLogin(UserRole.SUPPLIER, onLoginSuccess)
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = AppPrimary,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                        ) {
-                            Text("🚚 Supplier", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
 
             Spacer(Modifier.height(20.dp))
 

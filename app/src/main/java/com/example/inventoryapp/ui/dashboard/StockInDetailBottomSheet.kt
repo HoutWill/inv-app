@@ -18,7 +18,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -334,6 +333,16 @@ fun StockInDetailBottomSheet(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     val isOrderPaid = order.paymentStatus == SupplierPaymentStatus.PAID
+                    val paymentPillBg = if (isOrderPaid) {
+                        if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else M3StatusDoneBg
+                    } else {
+                        if (isDarkTheme) Color(0xFF78350F).copy(alpha = 0.45f) else M3StatusPendingBg
+                    }
+                    val paymentPillFg = if (isOrderPaid) {
+                        if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+                    } else {
+                        if (isDarkTheme) Color(0xFFFBBF24) else M3StatusPendingFg
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -356,13 +365,13 @@ fun StockInDetailBottomSheet(
                         }
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (isOrderPaid) Color(0xFF10B981).copy(alpha = 0.14f) else Color(0xFFF59E0B).copy(alpha = 0.14f)
+                            color = paymentPillBg
                         ) {
                             Text(
-                                text = if (isOrderPaid) "PAID" else "DUE ON DELIVERY",
+                                text = order.paymentStatus.label.uppercase(Locale.ROOT),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = if (isOrderPaid) Color(0xFF059669) else Color(0xFFD97706),
+                                color = paymentPillFg,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -484,44 +493,34 @@ fun StockInDetailBottomSheet(
             when (order.status) {
                 PurchaseOrderStatus.CONFIRMED,
                 PurchaseOrderStatus.DELIVERED -> {
-                    Box(
+                    Button(
+                        onClick = {
+                            onReceiveOrder(order.id)
+                            animateDismiss()
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = M3PrimaryPurple,
+                            contentColor = Color.White
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
-                            .background(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(M3PrimaryPurple, M3SecondaryBlue)
-                                ),
-                                shape = CircleShape
-                            )
                     ) {
-                        Button(
-                            onClick = {
-                                onReceiveOrder(order.id)
-                                animateDismiss()
-                            },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = Color.White
-                            ),
-                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Accept Order",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Receive & Stock In",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
                     }
                 }
                 PurchaseOrderStatus.RECEIVED -> {

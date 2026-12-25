@@ -45,6 +45,17 @@ class FakeSupplierIssueDao : SupplierIssueDao {
             }
         )
 
+    override fun observeOpenIssuesCountForSupplier(supplierId: String): Flow<Int> =
+        MutableStateFlow(
+            store.values.count {
+                it.supplierId == supplierId && (
+                    it.status == SupplierIssueStatus.OPEN ||
+                        it.status == SupplierIssueStatus.ACKNOWLEDGED ||
+                        it.status == SupplierIssueStatus.REPLACEMENT_SENT
+                    )
+            }
+        )
+
     override suspend fun getIssueById(id: String): SupplierIssueEntity? = store[id]
 
     override suspend fun insertIssue(issue: SupplierIssueEntity) {

@@ -1,26 +1,42 @@
 package com.example.inventoryapp.data.repository
 
+import android.net.Uri
 import android.util.Log
+import androidx.room.withTransaction
+import com.example.inventoryapp.data.local.AppDatabase
 import com.example.inventoryapp.data.local.dao.ProductDao
 import com.example.inventoryapp.data.local.dao.StockTransactionDao
 import com.example.inventoryapp.data.local.entity.ProductEntity
 import com.example.inventoryapp.data.local.entity.StockTransactionEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class InventoryRepository(
     private val productDao: ProductDao,
-    private val transactionDao: StockTransactionDao
+    private val transactionDao: StockTransactionDao,
+    private val database: AppDatabase? = null
 ) {
     val allProducts: Flow<List<ProductEntity>> = productDao.getAllProducts()
     val allTransactions: Flow<List<StockTransactionEntity>> = transactionDao.getAllTransactions()
     val lowStockProducts: Flow<List<ProductEntity>> = productDao.getLowStockProducts()
 
+    private suspend fun <R> inTransaction(block: suspend () -> R): R {
+        return if (database != null) {
+            database.withTransaction { block() }
+        } else {
+            block()
+        }
+    }
+
     suspend fun clearAllData(): Boolean = withContext(Dispatchers.IO) {
         try {
-            productDao.clearAllProducts()
-            transactionDao.clearAllTransactions()
+            inTransaction {
+                productDao.clearAllProducts()
+                transactionDao.clearAllTransactions()
+            }
             true
         } catch (e: Exception) {
             Log.e("InventoryRepository", "Error clearing all data", e)
@@ -50,13 +66,24 @@ class InventoryRepository(
     suspend fun addProductResult(product: ProductEntity): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val cleanSku = product.sku.trim()
-            val existing = productDao.getProductBySku(cleanSku)
-            if (existing != null) {
-                return@withContext Result.failure(IllegalStateException("SKU '$cleanSku' already exists (${existing.name})."))
+            val cleanName = product.name.trim()
+            if (cleanSku.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("Product SKU cannot be blank."))
             }
-            val normalized = product.copy(sku = cleanSku, name = product.name.trim())
-            productDao.insertProduct(normalized)
-            try {
+            if (cleanName.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("Product name cannot be blank."))
+            }
+            if (product.quantity < 0) {
+                return@withContext Result.failure(IllegalArgumentException("Product quantity cannot be negative."))
+            }
+
+            inTransaction {
+                val existing = productDao.getProductBySku(cleanSku)
+                if (existing != null) {
+                    throw IllegalStateException("SKU '$cleanSku' already exists (${existing.name}).")
+                }
+                val normalized = product.copy(sku = cleanSku, name = cleanName)
+                productDao.insertProduct(normalized)
                 transactionDao.insertTransaction(
                     StockTransactionEntity(
                         productId = normalized.id,
@@ -69,8 +96,6 @@ class InventoryRepository(
                         note = "New product registered into system"
                     )
                 )
-            } catch (te: Exception) {
-                Log.w("InventoryRepository", "Could not record transaction log", te)
             }
             Result.success(Unit)
         } catch (e: Exception) {
@@ -86,30 +111,33 @@ class InventoryRepository(
         note: String? = null
     ): Boolean = withContext(Dispatchers.IO) {
         try {
-            val newQuantity = (product.quantity + quantityDelta).coerceAtLeast(0)
-            val updatedProduct = product.copy(
-                quantity = newQuantity,
-                updatedAt = System.currentTimeMillis()
-            )
-            productDao.updateProduct(updatedProduct)
+            inTransaction {
+                val current = productDao.getProductById(product.id)
+                    ?: productDao.getProductBySku(product.sku)
+                    ?: return@inTransaction false
 
-            try {
+                val newQuantity = (current.quantity + quantityDelta).coerceAtLeast(0)
+                val actualDelta = newQuantity - current.quantity
+                val updatedProduct = current.copy(
+                    quantity = newQuantity,
+                    updatedAt = System.currentTimeMillis()
+                )
+                productDao.updateProduct(updatedProduct)
+
                 transactionDao.insertTransaction(
                     StockTransactionEntity(
-                        productId = product.id,
-                        sku = product.sku,
-                        productName = product.name,
+                        productId = current.id,
+                        sku = current.sku,
+                        productName = current.name,
                         transactionType = transactionType,
-                        quantityDelta = quantityDelta,
-                        previousQuantity = product.quantity,
+                        quantityDelta = actualDelta,
+                        previousQuantity = current.quantity,
                         newQuantity = newQuantity,
                         note = note ?: "Stock adjusted"
                     )
                 )
-            } catch (te: Exception) {
-                Log.w("InventoryRepository", "Could not record stock update transaction", te)
+                true
             }
-            true
         } catch (e: Exception) {
             Log.e("InventoryRepository", "Error updating stock", e)
             false
@@ -118,8 +146,37 @@ class InventoryRepository(
 
     suspend fun updateProduct(product: ProductEntity): Boolean = withContext(Dispatchers.IO) {
         try {
-            productDao.updateProduct(product.copy(updatedAt = System.currentTimeMillis()))
-            true
+            val cleanSku = product.sku.trim()
+            val cleanName = product.name.trim()
+            if (cleanSku.isBlank() || cleanName.isBlank()) {
+                Log.w("InventoryRepository", "Refusing to update product with blank SKU or name")
+                return@withContext false
+            }
+
+            var replacedImageUri: String? = null
+            val updated = inTransaction {
+                val existing = productDao.getProductById(product.id) ?: return@inTransaction false
+                val dup = productDao.getProductBySku(cleanSku)
+                if (dup != null && dup.id != product.id) {
+                    Log.w("InventoryRepository", "Duplicate SKU '$cleanSku' already used by ${dup.id}")
+                    return@inTransaction false
+                }
+                val normalized = product.copy(
+                    sku = cleanSku,
+                    name = cleanName,
+                    updatedAt = System.currentTimeMillis()
+                )
+                productDao.updateProduct(normalized)
+                if (!existing.imageUri.isNullOrBlank() && existing.imageUri != normalized.imageUri) {
+                    replacedImageUri = existing.imageUri
+                }
+                true
+            }
+
+            if (updated && replacedImageUri != null) {
+                deleteLocalProductImageIfUnused(replacedImageUri)
+            }
+            updated
         } catch (e: Exception) {
             Log.e("InventoryRepository", "Error updating product", e)
             false
@@ -128,27 +185,59 @@ class InventoryRepository(
 
     suspend fun deleteProduct(product: ProductEntity): Boolean = withContext(Dispatchers.IO) {
         try {
-            try {
+            var deletedImageUri: String? = null
+            val deleted = inTransaction {
+                val current = productDao.getProductById(product.id) ?: product
+                productDao.deleteProduct(current)
                 transactionDao.insertTransaction(
                     StockTransactionEntity(
-                        productId = product.id,
-                        sku = product.sku,
-                        productName = product.name,
+                        productId = current.id,
+                        sku = current.sku,
+                        productName = current.name,
                         transactionType = "PRODUCT_DELETED",
-                        quantityDelta = -product.quantity,
-                        previousQuantity = product.quantity,
+                        quantityDelta = -current.quantity,
+                        previousQuantity = current.quantity,
                         newQuantity = 0,
-                        note = "Product '${product.name}' (#${product.sku}) removed from inventory"
+                        note = "Product '${current.name}' (#${current.sku}) removed from inventory"
                     )
                 )
-            } catch (te: Exception) {
-                Log.w("InventoryRepository", "Could not record delete audit log", te)
+                deletedImageUri = current.imageUri
+                true
             }
-            productDao.deleteProduct(product)
-            true
+
+            if (deleted && !deletedImageUri.isNullOrBlank()) {
+                deleteLocalProductImageIfUnused(deletedImageUri)
+            }
+            deleted
         } catch (e: Exception) {
             Log.e("InventoryRepository", "Error deleting product", e)
             false
+        }
+    }
+
+    private suspend fun deleteLocalProductImageIfUnused(uriString: String?) {
+        if (uriString.isNullOrBlank()) return
+        try {
+            val filePath = when {
+                uriString.startsWith("file://") -> Uri.parse(uriString).path
+                uriString.startsWith("/") -> uriString
+                else -> null
+            } ?: return
+
+            val file = File(filePath)
+            if (file.parentFile?.name != "product_images") return
+            if (!file.exists() || !file.isFile) return
+
+            val stillReferenced = productDao.getAllProducts().first().any { p ->
+                p.imageUri == uriString || (p.imageUri != null && p.imageUri.endsWith(file.name))
+            }
+            if (!stillReferenced) {
+                if (!file.delete()) {
+                    Log.w("InventoryRepository", "Failed to delete unused local product image: ${file.absolutePath}")
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("InventoryRepository", "Error cleaning up local product image", e)
         }
     }
 }

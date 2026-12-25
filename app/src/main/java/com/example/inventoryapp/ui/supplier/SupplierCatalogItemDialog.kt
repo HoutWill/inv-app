@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.data.local.entity.ProductEntity
 import com.example.inventoryapp.ui.components.SharedProductFormSheet
 import com.example.inventoryapp.ui.dashboard.AddProductDraft
-import com.example.inventoryapp.ui.theme.M3PrimaryPurple
+import com.example.inventoryapp.ui.theme.*
 import com.example.inventoryapp.util.BarcodeGenerator
 import java.util.UUID
 
@@ -25,6 +25,7 @@ import java.util.UUID
 @Composable
 fun AddCatalogProductDialog(
     initialSku: String = "",
+    existingSkus: Set<String> = emptySet(),
     isDarkTheme: Boolean = false,
     onDismiss: () -> Unit,
     onRequestScanSku: () -> Unit = {},
@@ -32,7 +33,7 @@ fun AddCatalogProductDialog(
 ) {
     val initialDraft = remember(initialSku) {
         AddProductDraft(
-            sku = initialSku.ifBlank { BarcodeGenerator.generateInternalEan13() },
+            sku = initialSku.ifBlank { BarcodeGenerator.generateInternalEan13(existingSkus) },
             name = "",
             category = "Seafood",
             unit = "Kg",
@@ -50,6 +51,7 @@ fun AddCatalogProductDialog(
         initialDraft = initialDraft,
         categories = listOf("Seafood", "Beverages", "Pantry", "Meats", "Dairy", "Produce", "Hardware", "General"),
         units = listOf("Kg", "Pcs", "Box", "Carton", "Bottle", "Pack", "Can", "Jar", "Bag"),
+        existingSkus = existingSkus,
         isDarkTheme = isDarkTheme,
         activeColor = M3PrimaryPurple,
         onDismiss = onDismiss,
@@ -61,7 +63,7 @@ fun AddCatalogProductDialog(
 
             val prod = ProductEntity(
                 id = UUID.randomUUID().toString(),
-                sku = draft.sku.ifBlank { BarcodeGenerator.generateInternalEan13() },
+                sku = draft.sku.ifBlank { BarcodeGenerator.generateInternalEan13(existingSkus) },
                 name = draft.name,
                 category = draft.category.ifBlank { "Seafood" },
                 subcategory = draft.subcategory,
@@ -86,10 +88,14 @@ fun AddCatalogProductDialog(
 @Composable
 fun EditCatalogProductDialog(
     product: ProductEntity,
+    existingSkus: Set<String> = emptySet(),
     isDarkTheme: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (ProductEntity) -> Unit
 ) {
+    val otherSkus = remember(existingSkus, product.sku) {
+        existingSkus.filterNot { it.equals(product.sku, ignoreCase = true) }.toSet()
+    }
     val initialDraft = remember(product) {
         AddProductDraft(
             sku = product.sku,
@@ -114,6 +120,7 @@ fun EditCatalogProductDialog(
         initialDraft = initialDraft,
         categories = listOf("Seafood", "Beverages", "Pantry", "Meats", "Dairy", "Produce", "Hardware", "General"),
         units = listOf("Kg", "Pcs", "Box", "Carton", "Bottle", "Pack", "Can", "Jar", "Bag"),
+        existingSkus = otherSkus,
         isDarkTheme = isDarkTheme,
         activeColor = M3PrimaryPurple,
         onDismiss = onDismiss,
@@ -155,13 +162,23 @@ fun RestockProductDialog(
     onRestockConfirmed: (Int) -> Unit
 ) {
     var qtyText by remember { mutableStateOf("10") }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val parsedQty = qtyText.trim().toIntOrNull()
+    val isValidQty = parsedQty != null && parsedQty > 0
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = if (isDarkTheme) Color(0xFF191D2D) else Color.White
+        containerColor = if (isDarkTheme) AppDarkSurface else Color.White,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = if (isDarkTheme) AppDarkOutline else M3DragHandle
+            )
+        }
     ) {
         Column(
             modifier = Modifier
@@ -175,31 +192,59 @@ fun RestockProductDialog(
             Text(
                 text = "Restock '${product.name}'",
                 fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.ExtraBold,
+                color = textPrimary
             )
 
             Text(
                 text = "Current Stock: ${product.quantity} ${product.unit}",
                 fontSize = 13.sp,
-                color = Color(0xFF6B6B66)
+                color = textSecondary
             )
 
+            val fieldSurface = if (isDarkTheme) AppDarkCard else Color.White
+            val fieldBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
             OutlinedTextField(
                 value = qtyText,
-                onValueChange = { qtyText = it },
+                onValueChange = { input ->
+                    qtyText = input.filter { it.isDigit() }
+                    errorMessage = null
+                },
                 label = { Text("Quantity to Restock (+)") },
+                isError = errorMessage != null,
+                supportingText = errorMessage?.let { msg -> { Text(msg, color = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = textPrimary,
+                    unfocusedTextColor = textPrimary,
+                    focusedLabelColor = M3PrimaryPurple,
+                    unfocusedLabelColor = textSecondary,
+                    focusedBorderColor = M3PrimaryPurple,
+                    unfocusedBorderColor = fieldBorder,
+                    focusedContainerColor = fieldSurface,
+                    unfocusedContainerColor = fieldSurface,
+                    cursorColor = M3PrimaryPurple
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
 
             Button(
                 onClick = {
-                    val delta = qtyText.toIntOrNull() ?: 10
-                    onRestockConfirmed(delta)
+                    val delta = qtyText.trim().toIntOrNull()
+                    if (delta == null || delta <= 0) {
+                        errorMessage = "Enter a valid quantity greater than 0"
+                    } else {
+                        onRestockConfirmed(delta)
+                    }
                 },
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6C63FF)),
+                enabled = isValidQty,
+                shape = RoundedCornerShape(999.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = M3PrimaryPurple,
+                    contentColor = Color.White
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)

@@ -1,5 +1,6 @@
 package com.example.inventoryapp.ui.auth
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,8 +34,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.inventoryapp.ui.theme.AppDarkBackground
 import com.example.inventoryapp.ui.theme.AppLightSurface
+import com.example.inventoryapp.ui.theme.AppTextPrimaryDark
 import com.example.inventoryapp.ui.theme.AppTextPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextSecondaryDark
 import com.example.inventoryapp.ui.theme.AppTextSecondaryLight
 
 @Composable
@@ -46,6 +50,10 @@ fun ResetPasswordScreen(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
+    val isDarkTheme = isSystemInDarkTheme()
+    val bgColor = if (isDarkTheme) AppDarkBackground else AppLightSurface
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     var email by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
@@ -62,7 +70,7 @@ fun ResetPasswordScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = AppLightSurface
+        containerColor = bgColor
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -84,13 +92,13 @@ fun ResetPasswordScreen(
                 text = "Reset Password",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = AppTextPrimaryLight
+                color = textPrimary
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "Please enter your email and set a new password for your account.",
                 fontSize = 14.sp,
-                color = AppTextSecondaryLight
+                color = textSecondary
             )
 
             Spacer(Modifier.height(28.dp))

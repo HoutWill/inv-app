@@ -182,8 +182,10 @@ fun PosRegisterScreen(
 
     val productsById = remember(products) { products.associateBy { it.id } }
 
-    // Calculate Cart Totals (O(1) product lookup per cart entry)
-    val totalCartItems = cart.values.sum()
+    // Calculate Cart Totals reactively for both SnapshotStateMap (mutated in place) and immutable Map callers.
+    val totalCartItems by remember(cart) {
+        derivedStateOf { cart.values.sum() }
+    }
     val density = LocalDensity.current
     val bottomShiftPx = with(density) { 90.dp.toPx() }
     val cartBottomProgress by animateFloatAsState(
@@ -191,8 +193,12 @@ fun PosRegisterScreen(
         animationSpec = tween(200, easing = FastOutSlowInEasing),
         label = "CartBottomShift"
     )
-    val totalAmountUsd = cart.entries.sumOf { (prodId, qty) ->
-        (productsById[prodId]?.sellingPrice ?: 0.0) * qty
+    val totalAmountUsd by remember(cart, productsById) {
+        derivedStateOf {
+            cart.entries.sumOf { (prodId, qty) ->
+                (productsById[prodId]?.sellingPrice ?: 0.0) * qty
+            }
+        }
     }
 
     Box(
@@ -218,18 +224,18 @@ fun PosRegisterScreen(
                     border = BorderStroke(1.dp, if (isDarkTheme) AppDarkOutline else AppLightOutline),
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(48.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(start = 12.dp, end = 6.dp),
+                            .padding(start = 12.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = null,
-                            tint = Color(0xFF94A3B8),
+                            tint = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
@@ -238,7 +244,7 @@ fun PosRegisterScreen(
                                 Text(
                                     text = "Search SKU...",
                                     fontSize = 13.sp,
-                                    color = Color(0xFF64748B),
+                                    color = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -248,7 +254,7 @@ fun PosRegisterScreen(
                                 onValueChange = { searchQuery = it },
                                 singleLine = true,
                                 textStyle = TextStyle(
-                                    color = if (isDarkTheme) Color.White else Color(0xFF0F172A),
+                                    color = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight,
                                     fontSize = 13.sp
                                 ),
                                 modifier = Modifier.fillMaxWidth()
@@ -257,13 +263,13 @@ fun PosRegisterScreen(
                         if (searchQuery.isNotEmpty()) {
                             IconButton(
                                 onClick = { searchQuery = "" },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Clear search",
-                                    tint = Color(0xFF94A3B8),
-                                    modifier = Modifier.size(16.dp)
+                                    tint = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -271,14 +277,14 @@ fun PosRegisterScreen(
                             onClick = onOpenScanner,
                             shape = RoundedCornerShape(10.dp),
                             color = AppPrimary.copy(alpha = if (isDarkTheme) 0.22f else 0.10f),
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Outlined.QrCodeScanner,
                                     contentDescription = "Scan Barcode",
                                     tint = AppPrimary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
@@ -333,26 +339,26 @@ fun PosRegisterScreen(
             ) {
                 POS_CATEGORIES.forEach { cat ->
                     val isSelected = selectedCategory == cat
-                    Surface(
-                        onClick = {
-                            selectedCategory = cat
-                            selectedSubcategory = "All"
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) AppPrimary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isSelected) AppPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
-                        )
-                    ) {
-                        Text(
-                            text = cat,
-                            fontSize = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
-                    }
+                        Surface(
+                            onClick = {
+                                selectedCategory = cat
+                                selectedSubcategory = "All"
+                            },
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (isSelected) AppPrimary else if (isDarkTheme) AppDarkCard else AppLightSurface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) AppPrimary else if (isDarkTheme) AppDarkOutline else AppLightOutline
+                            )
+                        ) {
+                            Text(
+                                text = cat,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) Color.White else if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
                 }
             }
 
@@ -371,17 +377,17 @@ fun PosRegisterScreen(
                         Surface(
                             onClick = { selectedSubcategory = sub },
                             shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) AppPrimary.copy(alpha = 0.18f) else Color.Transparent,
+                            color = if (isSelected) AppPrimary.copy(alpha = if (isDarkTheme) 0.24f else 0.14f) else Color.Transparent,
                             border = BorderStroke(
                                 1.dp,
-                                if (isSelected) AppPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                if (isSelected) (if (isDarkTheme) AppPrimaryLight else AppPrimary) else if (isDarkTheme) AppDarkOutline else AppLightOutline
                             )
                         ) {
                             Text(
                                 text = sub,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) AppPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isSelected) (if (isDarkTheme) AppPrimaryLight else AppPrimary) else if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
@@ -479,7 +485,7 @@ fun PosRegisterScreen(
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = Color.Transparent,
-                shadowElevation = 10.dp,
+                shadowElevation = 4.dp,
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -603,14 +609,14 @@ fun PosRegisterScreen(
                                 onClick = onToggleCartMinimized,
                                 shape = CircleShape,
                                 color = Color.White.copy(alpha = 0.16f),
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.KeyboardArrowDown,
                                         contentDescription = "Minimize Cart",
                                         tint = Color.White,
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -637,7 +643,7 @@ fun PosRegisterScreen(
                 onClick = { onToggleCartMinimized?.invoke() },
                 shape = RoundedCornerShape(20.dp),
                 color = AppPrimary,
-                shadowElevation = 8.dp,
+                shadowElevation = 3.dp,
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
             ) {
                 Row(
@@ -694,10 +700,10 @@ private fun PosProductCard(
     val isLowStock = availableStock in 1..10
     val isOutOfStock = availableStock <= 0
 
-    val cardBg = if (isDarkTheme) Color(0xFF191D2D) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF2E334D) else Color(0xFFE2E8F0)
-    val textPrimary = if (isDarkTheme) Color.White else Color(0xFF1E293B)
-    val textSecondary = if (isDarkTheme) Color(0xFF8E95AF) else Color(0xFF64748B)
+    val cardBg = if (isDarkTheme) AppDarkSurface else AppLightSurface
+    val cardBorder = if (isDarkTheme) AppDarkOutline else AppLightOutline
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     val context = LocalContext.current
     val imageModel = remember(product.sku, product.name, product.category, product.imageUri) {
@@ -737,7 +743,7 @@ private fun PosProductCard(
                     .fillMaxWidth()
                     .height(116.dp)
                     .clip(RoundedCornerShape(13.dp))
-                    .background(if (isDarkTheme) Color(0xFF0F1424) else Color(0xFFF1F5F9))
+                    .background(if (isDarkTheme) AppDarkBackground else Color(0xFFF1F5F9))
             ) {
                 AsyncImage(
                     model = imageRequest,
@@ -762,7 +768,7 @@ private fun PosProductCard(
                 // Top-Right Badge: Stock Status
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = Color(0xCC0F172A),
+                    color = AppDarkBackground.copy(alpha = 0.8f),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
@@ -857,18 +863,18 @@ private fun PosProductCard(
                 },
                 enabled = !isOutOfStock,
                 shape = RoundedCornerShape(10.dp),
-                color = AppPrimary.copy(alpha = if (isDarkTheme) 0.12f else 0.08f),
+                color = AppPrimary.copy(alpha = if (isDarkTheme) 0.18f else 0.08f),
                 border = BorderStroke(
                     1.dp,
                     if (isOutOfStock) {
-                        if (isDarkTheme) Color(0xFF2E334D) else Color(0xFFE2E8F0)
+                        if (isDarkTheme) AppDarkOutline else AppLightOutline
                     } else {
-                        AppPrimary.copy(alpha = 0.5f)
+                        (if (isDarkTheme) AppPrimaryLight else AppPrimary).copy(alpha = 0.5f)
                     }
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(36.dp)
+                    .height(40.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -883,10 +889,11 @@ private fun PosProductCard(
                             color = textSecondary
                         )
                     } else {
+                        val addTint = if (isDarkTheme) AppPrimaryLight else AppPrimary
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = null,
-                            tint = AppPrimary,
+                            tint = addTint,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(5.dp))
@@ -894,7 +901,7 @@ private fun PosProductCard(
                             text = if (quantityInCart > 0) "Add to Cart ($quantityInCart)" else "Add to Cart",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = AppPrimary
+                            color = addTint
                         )
                     }
                 }

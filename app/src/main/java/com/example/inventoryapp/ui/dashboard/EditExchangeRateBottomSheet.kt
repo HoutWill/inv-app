@@ -46,8 +46,8 @@ fun EditExchangeRateBottomSheet(
     val parsedRate = rateInputText.toDoubleOrNull()
     val isValid = parsedRate != null && parsedRate > 0.0
 
-    val cardBg = if (isDarkTheme) AppDarkCard else Color(0xFFF8FAFC)
-    val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val cardBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
     val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
     val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
@@ -58,7 +58,7 @@ fun EditExchangeRateBottomSheet(
         sheetState = sheetState,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = if (isDarkTheme) Color(0xFF475569) else Color(0xFFCBD5E1)
+                color = if (isDarkTheme) textSecondary.copy(alpha = 0.4f) else M3DragHandle
             )
         },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -144,9 +144,15 @@ fun EditExchangeRateBottomSheet(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = textPrimary,
+                    unfocusedTextColor = textPrimary,
                     focusedBorderColor = AppPrimary,
                     unfocusedBorderColor = cardBorder,
-                    focusedLabelColor = AppPrimary
+                    focusedLabelColor = if (isDarkTheme) AppPrimaryLight else AppPrimary,
+                    unfocusedLabelColor = textSecondary,
+                    focusedContainerColor = cardBg,
+                    unfocusedContainerColor = cardBg,
+                    cursorColor = AppPrimary
                 ),
                 modifier = Modifier.fillMaxWidth()
             )

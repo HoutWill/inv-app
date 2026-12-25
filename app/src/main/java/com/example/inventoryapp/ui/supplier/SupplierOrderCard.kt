@@ -70,33 +70,33 @@ fun SupplierDashboardCard(
     val (statusLabel, statusBg, statusFg) = when (order.status) {
         PurchaseOrderStatus.PENDING -> Triple(
             "Pending",
-            if (isDarkTheme) Color(0xFFFEF3C7).copy(alpha = 0.16f) else M3StatusPendingBg,
-            if (isDarkTheme) Color(0xFFFBBF24) else M3StatusPendingFg
+            if (isDarkTheme) AppAmber.copy(alpha = 0.2f) else M3StatusPendingBg,
+            if (isDarkTheme) Color(0xFFFCD34D) else M3StatusPendingFg
         )
         PurchaseOrderStatus.CONFIRMED -> Triple(
             "Confirmed",
-            if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.45f) else M3StatusConfirmedBg,
-            if (isDarkTheme) Color(0xFFC7D2FE) else M3StatusConfirmedFg
+            if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.24f) else M3StatusConfirmedBg,
+            if (isDarkTheme) AppPrimaryLight else M3StatusConfirmedFg
         )
         PurchaseOrderStatus.DELIVERED -> Triple(
             "Transit",
-            if (isDarkTheme) Color(0xFF3B2E7E).copy(alpha = 0.45f) else M3StatusTransitBg,
+            if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.24f) else M3StatusTransitBg,
             if (isDarkTheme) Color(0xFFC4B5FD) else M3StatusTransitFg
         )
         PurchaseOrderStatus.RECEIVED -> Triple(
             "Done",
-            if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else M3StatusDoneBg,
-            if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+            if (isDarkTheme) AppEmerald.copy(alpha = 0.2f) else M3StatusDoneBg,
+            if (isDarkTheme) Color(0xFF6EE7B7) else M3StatusDoneFg
         )
         PurchaseOrderStatus.REJECTED -> Triple(
             "Rejected",
-            if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.45f) else M3StatusErrorBg,
-            if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
+            if (isDarkTheme) AppRose.copy(alpha = 0.2f) else M3StatusErrorBg,
+            if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
         )
         PurchaseOrderStatus.CANCELLED -> Triple(
             "Cancelled",
-            if (isDarkTheme) Color(0xFF374151).copy(alpha = 0.45f) else M3StatusErrorBg,
-            if (isDarkTheme) Color(0xFF9CA3AF) else M3StatusErrorFg
+            if (isDarkTheme) AppDarkCard else M3StatusErrorBg,
+            if (isDarkTheme) AppTextSecondaryDark else M3StatusErrorFg
         )
     }
 
@@ -226,10 +226,11 @@ fun SupplierDashboardCard(
                             Surface(
                                 onClick = onReject,
                                 shape = RoundedCornerShape(999.dp),
-                                color = if (isDarkTheme) Color(0xFF7F1D1D) else M3StatusErrorBg
+                                color = if (isDarkTheme) AppRose.copy(alpha = 0.2f) else M3StatusErrorBg,
+                                modifier = Modifier.defaultMinSize(minWidth = 72.dp, minHeight = 40.dp)
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -244,10 +245,10 @@ fun SupplierDashboardCard(
                                 onClick = onAccept,
                                 shape = RoundedCornerShape(999.dp),
                                 color = M3PrimaryPurple,
-                                modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 34.dp)
+                                modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 40.dp)
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -265,10 +266,10 @@ fun SupplierDashboardCard(
                             onClick = onSend,
                             shape = RoundedCornerShape(999.dp),
                             color = M3PrimaryPurple,
-                            modifier = Modifier.defaultMinSize(minWidth = 84.dp, minHeight = 34.dp)
+                            modifier = Modifier.defaultMinSize(minWidth = 84.dp, minHeight = 40.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -291,11 +292,11 @@ fun SupplierDashboardCard(
                         Surface(
                             onClick = onView,
                             shape = RoundedCornerShape(999.dp),
-                            color = if (isDarkTheme) Color(0xFF3B2E7E).copy(alpha = 0.45f) else M3TonalBlueSurface,
-                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 34.dp)
+                            color = if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.24f) else M3TonalBlueSurface,
+                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 40.dp)
                         ) {
                             Box(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -310,11 +311,11 @@ fun SupplierDashboardCard(
                     PurchaseOrderStatus.RECEIVED -> {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = if (isDarkTheme) Color(0xFF064E3B).copy(alpha = 0.45f) else M3StatusDoneBg,
-                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 34.dp)
+                            color = if (isDarkTheme) AppEmerald.copy(alpha = 0.2f) else M3StatusDoneBg,
+                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 40.dp)
                         ) {
                             Box(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -331,10 +332,10 @@ fun SupplierDashboardCard(
                             onClick = onView,
                             shape = RoundedCornerShape(999.dp),
                             color = if (isDarkTheme) AppDarkCard else M3TonalBlueSurface,
-                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 34.dp)
+                            modifier = Modifier.defaultMinSize(minWidth = 76.dp, minHeight = 40.dp)
                         ) {
                             Box(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -373,17 +374,11 @@ fun cleanSupplierOrderTitle(rawTitle: String): String {
 
 fun formatOrderEta(order: PurchaseOrderEntity): String {
     val est = order.estArrival.trim()
-    return when {
-        order.orderNumber.contains("0844") || est.contains("2 days", ignoreCase = true) -> "Due in 2 days"
-        order.orderNumber.contains("0842") || est.contains("Tomorrow", ignoreCase = true) -> "Tomorrow, 10 AM"
-        order.orderNumber.contains("0843") || est.contains("Today", ignoreCase = true) -> "Today, 2:30 PM"
-        est.isNotBlank() -> est
-        else -> "Due in 2 days"
-    }
+    return est.ifBlank { "TBD" }
 }
 
 fun formatOrderBreakdown(order: PurchaseOrderEntity): String {
-    val qty = if (order.totalQuantity > 0) order.totalQuantity else 10
+    val qty = order.totalQuantity.coerceAtLeast(0)
     val titleLower = order.title.lowercase()
     val unit = when {
         titleLower.contains("coca-cola cans") || titleLower.contains("cans") -> "Cans"
@@ -393,24 +388,10 @@ fun formatOrderBreakdown(order: PurchaseOrderEntity): String {
         else -> "Units"
     }
     val part1 = "$qty $unit"
+    val part2 = order.totalWeight.trim().ifBlank { null }
+    val part3 = String.format(Locale.US, "$%.2f", order.totalAmount.coerceAtLeast(0.0))
 
-    val part2 = when {
-        order.orderNumber.contains("0844") -> "16.5 kg"
-        order.orderNumber.contains("0842") || order.orderNumber.contains("0843") -> "2 SKUs"
-        order.totalWeight.isNotBlank() -> order.totalWeight
-        else -> "1 SKU"
-    }
-
-    val amount = when {
-        order.orderNumber.contains("0844") -> 37.50
-        order.orderNumber.contains("0842") -> 112.00
-        order.orderNumber.contains("0843") -> 243.00
-        order.totalAmount > 0.0 -> order.totalAmount
-        else -> 50.00
-    }
-    val part3 = String.format(Locale.US, "$%.2f", amount)
-
-    return "$part1 • $part2 • $part3"
+    return listOfNotNull(part1, part2, part3).joinToString(" • ")
 }
 
 fun formatShortPoCode(orderNumber: String): String {

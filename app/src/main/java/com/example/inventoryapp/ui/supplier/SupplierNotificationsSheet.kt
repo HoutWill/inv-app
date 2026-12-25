@@ -89,13 +89,16 @@ fun SupplierNotificationsSheet(
     val notificationItems = remember(orders, issues) {
         val list = mutableListOf<SupplierNotificationItemData>()
 
-        // 1. Open / In-Progress Middleman Issues
+        // 1. Open / In-Progress / Replacement-Sent Middleman Issues
         issues.filter {
-            it.status == SupplierIssueStatus.OPEN || it.status == SupplierIssueStatus.ACKNOWLEDGED
+            it.status == SupplierIssueStatus.OPEN ||
+                it.status == SupplierIssueStatus.ACKNOWLEDGED ||
+                it.status == SupplierIssueStatus.REPLACEMENT_SENT
         }.forEach { issue ->
             val ts = if (issue.updatedAt > 0L) issue.updatedAt else issue.createdAt
             val initials = extractInitials(issue.middlemanName, "IS")
             val isOpen = issue.status == SupplierIssueStatus.OPEN
+            val isReplacement = issue.status == SupplierIssueStatus.REPLACEMENT_SENT
             list.add(
                 SupplierNotificationItemData(
                     id = "issue_${issue.id}",
@@ -103,13 +106,29 @@ fun SupplierNotificationsSheet(
                     details = "${issue.middlemanName} · ${issue.description.ifBlank { "Issue reported" }}",
                     timeAgo = formatRelativeTime(ts),
                     timestamp = ts,
-                    categoryLabel = if (isOpen) "Issue" else "Progress",
+                    categoryLabel = when {
+                        isOpen -> "Issue"
+                        isReplacement -> "Replacement"
+                        else -> "Progress"
+                    },
                     filterGroup = 1,
                     initials = initials,
-                    avatarBgColor = if (isOpen) M3StatusErrorBg else M3StatusPendingBg,
-                    avatarFgColor = if (isOpen) M3StatusErrorFg else M3StatusPendingFg,
-                    badgeIcon = Icons.Default.ReportProblem,
-                    badgeBgColor = if (isOpen) AppRose else AppAmber,
+                    avatarBgColor = when {
+                        isOpen -> if (isDarkTheme) AppRose.copy(alpha = 0.22f) else M3StatusErrorBg
+                        isReplacement -> if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.25f) else M3StatusTransitBg
+                        else -> if (isDarkTheme) AppAmber.copy(alpha = 0.22f) else M3StatusPendingBg
+                    },
+                    avatarFgColor = when {
+                        isOpen -> if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+                        isReplacement -> if (isDarkTheme) AppPrimaryLight else M3StatusTransitFg
+                        else -> if (isDarkTheme) Color(0xFFFCD34D) else M3StatusPendingFg
+                    },
+                    badgeIcon = if (isReplacement) Icons.Default.LocalShipping else Icons.Default.ReportProblem,
+                    badgeBgColor = when {
+                        isOpen -> AppRose
+                        isReplacement -> M3SecondaryBlue
+                        else -> AppAmber
+                    },
                     defaultUnread = true,
                     issueRef = issue
                 )
@@ -134,8 +153,8 @@ fun SupplierNotificationsSheet(
                         categoryLabel = "Order",
                         filterGroup = 2,
                         initials = initials,
-                        avatarBgColor = M3StatusPendingBg,
-                        avatarFgColor = M3StatusPendingFg,
+                        avatarBgColor = if (isDarkTheme) AppAmber.copy(alpha = 0.22f) else M3StatusPendingBg,
+                        avatarFgColor = if (isDarkTheme) Color(0xFFFCD34D) else M3StatusPendingFg,
                         badgeIcon = Icons.Default.AddShoppingCart,
                         badgeBgColor = AppAmber,
                         defaultUnread = true,
@@ -153,8 +172,8 @@ fun SupplierNotificationsSheet(
                         categoryLabel = "Confirmed",
                         filterGroup = 2,
                         initials = initials,
-                        avatarBgColor = M3StatusConfirmedBg,
-                        avatarFgColor = M3StatusConfirmedFg,
+                        avatarBgColor = if (isDarkTheme) M3PrimaryPurple.copy(alpha = 0.24f) else M3StatusConfirmedBg,
+                        avatarFgColor = if (isDarkTheme) AppPrimaryLight else M3StatusConfirmedFg,
                         badgeIcon = Icons.Default.CheckCircle,
                         badgeBgColor = M3PrimaryPurple,
                         defaultUnread = true,
@@ -175,8 +194,8 @@ fun SupplierNotificationsSheet(
                         categoryLabel = "Transit",
                         filterGroup = 3,
                         initials = initials,
-                        avatarBgColor = M3StatusTransitBg,
-                        avatarFgColor = M3StatusTransitFg,
+                        avatarBgColor = if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.25f) else M3StatusTransitBg,
+                        avatarFgColor = if (isDarkTheme) Color(0xFFC4B5FD) else M3StatusTransitFg,
                         badgeIcon = Icons.Default.LocalShipping,
                         badgeBgColor = M3SecondaryBlue,
                         defaultUnread = true,
@@ -194,8 +213,8 @@ fun SupplierNotificationsSheet(
                         categoryLabel = "Completed",
                         filterGroup = 4,
                         initials = initials,
-                        avatarBgColor = M3StatusDoneBg,
-                        avatarFgColor = M3StatusDoneFg,
+                        avatarBgColor = if (isDarkTheme) AppEmerald.copy(alpha = 0.22f) else M3StatusDoneBg,
+                        avatarFgColor = if (isDarkTheme) Color(0xFF6EE7B7) else M3StatusDoneFg,
                         badgeIcon = Icons.Default.CheckCircle,
                         badgeBgColor = AppEmerald,
                         defaultUnread = false,
@@ -213,8 +232,8 @@ fun SupplierNotificationsSheet(
                         categoryLabel = "Rejected",
                         filterGroup = 4,
                         initials = initials,
-                        avatarBgColor = M3StatusErrorBg,
-                        avatarFgColor = M3StatusErrorFg,
+                        avatarBgColor = if (isDarkTheme) AppRose.copy(alpha = 0.22f) else M3StatusErrorBg,
+                        avatarFgColor = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg,
                         badgeIcon = Icons.Default.Close,
                         badgeBgColor = AppRose,
                         defaultUnread = false,

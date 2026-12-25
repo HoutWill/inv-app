@@ -77,7 +77,7 @@ fun LowStockBottomSheet(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             )
         },
-        tonalElevation = 6.dp,
+        tonalElevation = 0.dp,
         modifier = Modifier.navigationBarsPadding().imePadding()
     ) {
         Column(
@@ -120,7 +120,7 @@ fun LowStockBottomSheet(
 
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -163,12 +163,12 @@ fun LowStockBottomSheet(
                             }
                         },
                         shape = CircleShape,
-                        color = if (isSelected) Color(0xFF6C63FF) else MaterialTheme.colorScheme.surface,
+                        color = if (isSelected) M3PrimaryPurple else if (isDarkTheme) AppDarkCard else MaterialTheme.colorScheme.surface,
                         border = if (isSelected) null else BorderStroke(
                             1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            if (isDarkTheme) AppDarkOutline else M3CardBorder
                         ),
-                        shadowElevation = if (isSelected) 3.dp else 1.dp
+                        shadowElevation = 0.dp
                     ) {
                         Text(
                             text = pillLabel,
@@ -176,7 +176,7 @@ fun LowStockBottomSheet(
                                 fontSize = 13.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
                             ),
-                            color = if (isSelected) Color.White else Color(0xFF5E6582),
+                            color = if (isSelected) Color.White else if (isDarkTheme) AppTextSecondaryDark else M3TextMuted,
                             modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
                         )
                     }
@@ -274,7 +274,11 @@ private fun LowStockItemCard(
     onRequestSupply: (() -> Unit)? = null
 ) {
     val isOutOfStock = product.quantity <= 0
-    val countColor = if (isOutOfStock) Color(0xFFDC2626) else Color(0xFFD97706)
+    val countColor = if (isOutOfStock) {
+        if (isDarkTheme) Color(0xFFF87171) else Color(0xFFDC2626)
+    } else {
+        if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
+    }
     val countText = if (isOutOfStock) "0 left" else "${product.quantity} left"
 
     Surface(
@@ -285,7 +289,7 @@ private fun LowStockItemCard(
             1.dp,
             if (isDarkTheme) AppDarkOutline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
         ),
-        shadowElevation = if (isDarkTheme) 0.dp else 1.5.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -352,16 +356,16 @@ private fun LowStockItemCard(
                     Surface(
                         onClick = onRequestSupply,
                         shape = RoundedCornerShape(12.dp),
-                        color = AppPrimary,
-                        modifier = Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 24.dp)
+                        color = M3PrimaryPurple,
+                        modifier = Modifier.defaultMinSize(minWidth = 72.dp, minHeight = 40.dp)
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "Request",
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
@@ -371,16 +375,16 @@ private fun LowStockItemCard(
                     Surface(
                         onClick = onRestock,
                         shape = RoundedCornerShape(12.dp),
-                        color = AppPrimary,
-                        modifier = Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 24.dp)
+                        color = M3PrimaryPurple,
+                        modifier = Modifier.defaultMinSize(minWidth = 72.dp, minHeight = 40.dp)
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "+10 Restock",
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )

@@ -3,6 +3,7 @@ package com.example.inventoryapp.ui.dashboard
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -71,12 +72,20 @@ fun MovementListScreen(
     onLogMovement: (product: ProductEntity, delta: Int, type: String, note: String) -> Unit = { _, _, _, _ -> },
     onBack: () -> Unit,
     onScanClicked: () -> Unit,
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
     modifier: Modifier = Modifier
 ) {
     var selectedFilterIndex by remember { mutableIntStateOf(0) }
     val filterTabs = listOf("All Activity", "Incoming", "Inbound", "Outbound")
     var searchQuery by remember { mutableStateOf("") }
     var showCreateDialog by remember { mutableStateOf(false) }
+
+    val bgColor = if (isDarkTheme) AppDarkBackground else M3BgLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val innerBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     // Map real activities from stock transactions
     val activities = remember(stockTransactions) {
@@ -118,12 +127,13 @@ fun MovementListScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(bgColor)
     ) {
         // Top Header
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
+            color = cardBg,
+            tonalElevation = 0.dp,
+            border = BorderStroke(1.dp, borderCol.copy(alpha = 0.5f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -191,9 +201,9 @@ fun MovementListScreen(
                     Surface(
                         onClick = { selectedFilterIndex = index },
                         shape = CircleShape,
-                        color = if (isSelected) Color(0xFF6C63FF) else MaterialTheme.colorScheme.surface,
-                        border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                        shadowElevation = if (isSelected) 3.dp else 1.dp
+                        color = if (isSelected) M3PrimaryPurple else cardBg,
+                        border = if (isSelected) null else BorderStroke(1.dp, borderCol),
+                        shadowElevation = 0.dp
                     ) {
                         Text(
                             text = tabName,
@@ -201,7 +211,7 @@ fun MovementListScreen(
                                 fontSize = 13.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
                             ),
-                            color = if (isSelected) Color.White else Color(0xFF5E6582),
+                            color = if (isSelected) Color.White else textSecondary,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
                         )
                     }
@@ -229,8 +239,13 @@ fun MovementListScreen(
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AppPrimary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        focusedTextColor = textPrimary,
+                        unfocusedTextColor = textPrimary,
+                        focusedBorderColor = M3PrimaryPurple,
+                        unfocusedBorderColor = borderCol,
+                        focusedContainerColor = cardBg,
+                        unfocusedContainerColor = innerBg,
+                        cursorColor = M3PrimaryPurple
                     )
                 )
 
@@ -303,7 +318,7 @@ fun MovementListScreen(
                 }
             } else {
                 filteredActivities.forEach { item ->
-                    MovementCard(item = item)
+                    MovementCard(item = item, isDarkTheme = isDarkTheme)
                 }
             }
         }
@@ -312,6 +327,7 @@ fun MovementListScreen(
     if (showCreateDialog) {
         CreateMovementDialog(
             products = products,
+            isDarkTheme = isDarkTheme,
             onDismiss = { showCreateDialog = false },
             onCreate = { product, delta, type, note ->
                 onLogMovement(product, delta, type, note)
@@ -322,15 +338,29 @@ fun MovementListScreen(
 }
 
 @Composable
-private fun MovementCard(item: MovementActivityItem) {
+private fun MovementCard(
+    item: MovementActivityItem,
+    isDarkTheme: Boolean = isSystemInDarkTheme()
+) {
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val statusBg = if (isDarkTheme) item.status.fg.copy(alpha = 0.16f) else item.status.bg
+    val statusFg = when {
+        !isDarkTheme -> item.status.fg
+        item.status == MovementStatus.COMPLETED -> Color(0xFF34D399)
+        item.status == MovementStatus.IN_DELIVERY -> Color(0xFFA5B4FC)
+        else -> Color(0xFFFBBF24)
+    }
+    val chipBg = if (isDarkTheme) AppPrimary.copy(alpha = 0.2f) else M3TonalBlueSurface
+    val chipFg = if (isDarkTheme) AppPrimaryLight else AppPrimary
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        color = cardBg,
+        tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, borderCol)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Header Row: Type pill + Reference Code + Status pill
@@ -384,13 +414,13 @@ private fun MovementCard(item: MovementActivityItem) {
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = item.status.bg
+                    color = statusBg
                 ) {
                     Text(
                         text = item.status.label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = item.status.fg,
+                        color = statusFg,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
@@ -433,13 +463,13 @@ private fun MovementCard(item: MovementActivityItem) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
+                        color = chipBg
                     ) {
                         Text(
                             text = "${item.itemsCount} SKUs",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = AppPrimary,
+                            color = chipFg,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -448,13 +478,13 @@ private fun MovementCard(item: MovementActivityItem) {
 
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
+                        color = chipBg
                     ) {
                         Text(
                             text = "${item.totalQty} Units",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = AppPrimary,
+                            color = chipFg,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -474,6 +504,7 @@ private fun MovementCard(item: MovementActivityItem) {
 @Composable
 private fun CreateMovementDialog(
     products: List<ProductEntity>,
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
     onDismiss: () -> Unit,
     onCreate: (product: ProductEntity, delta: Int, type: String, note: String) -> Unit
 ) {
@@ -485,17 +516,34 @@ private fun CreateMovementDialog(
     var locationOrReason by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val innerBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = textPrimary,
+        unfocusedTextColor = textPrimary,
+        focusedBorderColor = M3PrimaryPurple,
+        unfocusedBorderColor = borderCol,
+        focusedLabelColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
+        unfocusedLabelColor = textSecondary,
+        focusedContainerColor = innerBg,
+        unfocusedContainerColor = innerBg,
+        cursorColor = M3PrimaryPurple
+    )
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = sheetBg,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 width = 44.dp,
                 height = 5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                color = if (isDarkTheme) textSecondary.copy(alpha = 0.4f) else M3DragHandle
             )
         }
     ) {
@@ -570,17 +618,19 @@ private fun CreateMovementDialog(
                     label = { Text("Select Product *") },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = productMenuExpanded) },
                     shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     modifier = Modifier
                         .menuAnchor()
                         .fillMaxWidth()
                 )
                 ExposedDropdownMenu(
                     expanded = productMenuExpanded,
-                    onDismissRequest = { productMenuExpanded = false }
+                    onDismissRequest = { productMenuExpanded = false },
+                    modifier = Modifier.background(sheetBg)
                 ) {
                     products.forEach { prod ->
                         DropdownMenuItem(
-                            text = { Text("${prod.name} (${prod.quantity} ${prod.unit})", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            text = { Text("${prod.name} (${prod.quantity} ${prod.unit})", color = textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             onClick = {
                                 selectedProduct = prod
                                 productMenuExpanded = false
@@ -597,6 +647,7 @@ private fun CreateMovementDialog(
                 label = { Text("Quantity *") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
+                colors = fieldColors,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             )
@@ -605,8 +656,9 @@ private fun CreateMovementDialog(
                 value = locationOrReason,
                 onValueChange = { locationOrReason = it },
                 label = { Text("Location / Reason") },
-                placeholder = { Text(if (isInbound) "e.g. Warehouse Bay 3 restock" else "e.g. Branch transfer to Outlet B") },
+                placeholder = { Text(if (isInbound) "e.g. Warehouse Bay 3 restock" else "e.g. Branch transfer to Outlet B", color = textSecondary) },
                 singleLine = true,
+                colors = fieldColors,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             )

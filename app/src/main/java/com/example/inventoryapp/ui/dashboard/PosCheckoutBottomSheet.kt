@@ -1,15 +1,9 @@
 package com.example.inventoryapp.ui.dashboard
 
-import android.content.Intent
-import android.graphics.BitmapFactory
-import android.net.Uri
-import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -30,15 +24,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -49,19 +38,16 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.inventoryapp.data.local.entity.PosPaymentMethod
 import com.example.inventoryapp.data.local.entity.ProductEntity
-import com.example.inventoryapp.data.remote.payway.AbaPaywayService
-import com.example.inventoryapp.data.remote.payway.PayWayQrResult
 import com.example.inventoryapp.ui.theme.*
 import com.example.inventoryapp.util.AppCurrency
 import com.example.inventoryapp.util.CurrencyFormatter
-import com.example.inventoryapp.util.GeneratedCodeImage
 import com.example.inventoryapp.util.ProductImageHelper
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * Sequential Checkout Steps:
@@ -190,12 +176,16 @@ fun PosCheckoutBottomSheet(
     val taxAmountUsd = if (isVatEnabled) taxableAmount * taxRate else 0.0
     val finalTotalUsd = (taxableAmount + taxAmountUsd).coerceAtLeast(0.0)
 
+    val safeExchangeRate = if (exchangeRate > 0.0) exchangeRate else CurrencyFormatter.DEFAULT_EXCHANGE_RATE
     val defaultTender = if (currency == AppCurrency.USD) {
         String.format(Locale.US, "%.2f", finalTotalUsd)
     } else {
-        "${CurrencyFormatter.toKhr(finalTotalUsd, exchangeRate)}"
+        "${CurrencyFormatter.toKhr(finalTotalUsd, safeExchangeRate)}"
     }
-    var cashTenderedText by remember(finalTotalUsd, currency) { mutableStateOf(defaultTender) }
+    var cashTenderedText by remember(finalTotalUsd, currency, safeExchangeRate) { mutableStateOf(defaultTender) }
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
 
     ModalBottomSheet(
         onDismissRequest = {
@@ -213,7 +203,7 @@ fun PosCheckoutBottomSheet(
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                     width = 44.dp,
                     height = 5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    color = if (isDarkTheme) AppDarkOutline else M3DragHandle
                 )
             } else {
                 // Fixed static indicator on payment method & processing to indicate locked stay mode
@@ -223,11 +213,11 @@ fun PosCheckoutBottomSheet(
                         .width(36.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                        .background((if (isDarkTheme) AppDarkOutline else M3DragHandle).copy(alpha = 0.55f))
                 )
             }
         },
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = sheetBg,
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
@@ -273,7 +263,7 @@ fun PosCheckoutBottomSheet(
                             // Close/Dismiss button
                             IconButton(
                                 onClick = onDismiss,
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
@@ -300,7 +290,7 @@ fun PosCheckoutBottomSheet(
                             // Back to Item Summary
                             IconButton(
                                 onClick = { currentStep = PosCheckoutStep.ITEM_SUMMARY },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -327,7 +317,7 @@ fun PosCheckoutBottomSheet(
                             // Back to Payment Selection
                             IconButton(
                                 onClick = { currentStep = PosCheckoutStep.PAYMENT_SELECTION },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -385,7 +375,7 @@ fun PosCheckoutBottomSheet(
             HorizontalDivider(
                 modifier = Modifier.padding(top = 6.dp),
                 thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                color = borderCol
             )
 
             // Stable screen transition between Steps without displacement gestures
@@ -425,6 +415,7 @@ fun PosCheckoutBottomSheet(
                             },
                             subtotalUsd = computedSubtotalUsd,
                             discountType = discountType,
+                            effectiveDiscountType = effectiveDiscountType,
                             onDiscountTypeChange = { discountType = it },
                             customDiscountText = customDiscountValueText,
                             onCustomDiscountTextChange = { customDiscountValueText = it },
@@ -434,7 +425,7 @@ fun PosCheckoutBottomSheet(
                             taxAmountUsd = taxAmountUsd,
                             finalTotalUsd = finalTotalUsd,
                             currency = currency,
-                            exchangeRate = exchangeRate,
+                            exchangeRate = safeExchangeRate,
                             onUpdateQuantity = onUpdateQuantity,
                             onProceedToPayment = {
                                 currentStep = PosCheckoutStep.PAYMENT_SELECTION
@@ -467,96 +458,15 @@ fun PosCheckoutBottomSheet(
                                 AbaKhqrPaymentView(
                                     totalAmountUsd = finalTotalUsd,
                                     currency = currency,
-                                    exchangeRate = exchangeRate,
+                                    exchangeRate = safeExchangeRate,
                                     paymentQrUri = paymentQrUri,
                                     paymentQrLabel = paymentQrLabel,
                                     isProcessing = isProcessing,
                                     onConfirmPaid = {
-                                        if (!isProcessing) {
+                                        if (!isProcessing && paymentQrUri.isNotBlank()) {
                                             isProcessing = true
                                             onConfirmSale(
                                                 PosPaymentMethod.ABA_KHQR,
-                                                "Walk-in Customer",
-                                                "",
-                                                null,
-                                                note,
-                                                computedSubtotalUsd,
-                                                effectiveDiscountType,
-                                                discountValue,
-                                                discountAmountUsd,
-                                                taxRate,
-                                                taxAmountUsd,
-                                                ""
-                                            )
-                                        }
-                                    }
-                                )
-                            }
-                            PosPaymentMethod.CARD -> {
-                                CreditDebitCardPaymentView(
-                                    totalAmountUsd = finalTotalUsd,
-                                    currency = currency,
-                                    exchangeRate = exchangeRate,
-                                    isProcessing = isProcessing,
-                                    onConfirmPaid = {
-                                        if (!isProcessing) {
-                                            isProcessing = true
-                                            onConfirmSale(
-                                                PosPaymentMethod.CARD,
-                                                "Walk-in Customer",
-                                                "",
-                                                null,
-                                                note,
-                                                computedSubtotalUsd,
-                                                effectiveDiscountType,
-                                                discountValue,
-                                                discountAmountUsd,
-                                                taxRate,
-                                                taxAmountUsd,
-                                                ""
-                                            )
-                                        }
-                                    }
-                                )
-                            }
-                            PosPaymentMethod.ALIPAY -> {
-                                AlipayPaymentView(
-                                    totalAmountUsd = finalTotalUsd,
-                                    currency = currency,
-                                    exchangeRate = exchangeRate,
-                                    isProcessing = isProcessing,
-                                    onConfirmPaid = {
-                                        if (!isProcessing) {
-                                            isProcessing = true
-                                            onConfirmSale(
-                                                PosPaymentMethod.ALIPAY,
-                                                "Walk-in Customer",
-                                                "",
-                                                null,
-                                                note,
-                                                computedSubtotalUsd,
-                                                effectiveDiscountType,
-                                                discountValue,
-                                                discountAmountUsd,
-                                                taxRate,
-                                                taxAmountUsd,
-                                                ""
-                                            )
-                                        }
-                                    }
-                                )
-                            }
-                            PosPaymentMethod.WECHAT -> {
-                                WeChatPaymentView(
-                                    totalAmountUsd = finalTotalUsd,
-                                    currency = currency,
-                                    exchangeRate = exchangeRate,
-                                    isProcessing = isProcessing,
-                                    onConfirmPaid = {
-                                        if (!isProcessing) {
-                                            isProcessing = true
-                                            onConfirmSale(
-                                                PosPaymentMethod.WECHAT,
                                                 "Walk-in Customer",
                                                 "",
                                                 null,
@@ -580,7 +490,7 @@ fun PosCheckoutBottomSheet(
                                     onTenderChange = { cashTenderedText = it },
                                     isProcessing = isProcessing,
                                     currency = currency,
-                                    exchangeRate = exchangeRate,
+                                    exchangeRate = safeExchangeRate,
                                     onConfirmPaid = {
                                         if (!isProcessing) {
                                             isProcessing = true
@@ -606,7 +516,7 @@ fun PosCheckoutBottomSheet(
                                 CodPaymentView(
                                     totalAmountUsd = finalTotalUsd,
                                     currency = currency,
-                                    exchangeRate = exchangeRate,
+                                    exchangeRate = safeExchangeRate,
                                     customerName = customerName,
                                     customerPhone = customerPhone,
                                     dueDaysOption = dueDaysOption,
@@ -642,7 +552,7 @@ fun PosCheckoutBottomSheet(
                                 SplitPaymentView(
                                     totalAmountUsd = finalTotalUsd,
                                     currency = currency,
-                                    exchangeRate = exchangeRate,
+                                    exchangeRate = safeExchangeRate,
                                     isProcessing = isProcessing,
                                     onConfirmSplit = { splitDetails ->
                                         if (!isProcessing) {
@@ -667,10 +577,16 @@ fun PosCheckoutBottomSheet(
                             }
                             else -> {
                                 Box(
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(24.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("No payment method selected")
+                                    Text(
+                                        text = "This payment method is unavailable. Please select Cash, ABA KHQR, or Split Payment.",
+                                        textAlign = TextAlign.Center,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
@@ -714,6 +630,7 @@ private fun ItemSummaryView(
     onItemDiscountChange: (String, LineItemDiscount?) -> Unit,
     subtotalUsd: Double,
     discountType: String,
+    effectiveDiscountType: String,
     onDiscountTypeChange: (String) -> Unit,
     customDiscountText: String,
     onCustomDiscountTextChange: (String) -> Unit,
@@ -729,6 +646,14 @@ private fun ItemSummaryView(
 ) {
     val totalPieces = cartItems.sumOf { it.second }
     var expandedDiscountItemId by remember { mutableStateOf<String?>(null) }
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val tonalBg = if (isDarkTheme) AppDarkCard else M3TonalBlueSurface
+    val tonalFg = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple
+    val doneBg = if (isDarkTheme) AppEmerald.copy(alpha = 0.22f) else M3StatusDoneBg
+    val doneFg = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+    val errFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val fieldColors = posTextFieldColors(isDarkTheme)
 
     Column(
         modifier = Modifier
@@ -843,7 +768,7 @@ private fun ItemSummaryView(
                                                 expandedDiscountItemId = if (isDiscExpanded) null else product.id
                                             },
                                             shape = RoundedCornerShape(999.dp),
-                                            color = if (itemDiscUsd > 0.0) M3StatusDoneBg else M3TonalBlueSurface
+                                            color = if (itemDiscUsd > 0.0) doneBg else tonalBg
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -853,14 +778,14 @@ private fun ItemSummaryView(
                                                 Icon(
                                                     imageVector = Icons.Outlined.LocalOffer,
                                                     contentDescription = null,
-                                                    tint = if (itemDiscUsd > 0.0) M3StatusDoneFg else M3PrimaryPurple,
+                                                    tint = if (itemDiscUsd > 0.0) doneFg else tonalFg,
                                                     modifier = Modifier.size(11.dp)
                                                 )
                                                 Text(
                                                     text = discBadgeLabel,
                                                     fontSize = 10.5.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (itemDiscUsd > 0.0) M3StatusDoneFg else M3PrimaryPurple
+                                                    color = if (itemDiscUsd > 0.0) doneFg else tonalFg
                                                 )
                                             }
                                         }
@@ -932,7 +857,7 @@ private fun ItemSummaryView(
                                         text = CurrencyFormatter.format(lineTotalUsd, currency, exchangeRate),
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (itemDiscUsd > 0.0) M3StatusDoneFg else AppPrimary
+                                        color = if (itemDiscUsd > 0.0) doneFg else tonalFg
                                     )
                                 }
                             }
@@ -947,7 +872,7 @@ private fun ItemSummaryView(
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                                    HorizontalDivider(color = borderCol)
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -956,7 +881,7 @@ private fun ItemSummaryView(
                                         // % | $ Toggle
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
-                                            color = M3TonalBlueSurface
+                                            color = tonalBg
                                         ) {
                                             Row(modifier = Modifier.padding(2.dp)) {
                                                 listOf(true to "%", false to "$").forEach { (pctMode, sym) ->
@@ -972,7 +897,7 @@ private fun ItemSummaryView(
                                                             text = sym,
                                                             fontSize = 12.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = if (active) Color.White else M3PrimaryPurple,
+                                                            color = if (active) Color.White else tonalFg,
                                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                                         )
                                                     }
@@ -983,7 +908,7 @@ private fun ItemSummaryView(
                                         OutlinedTextField(
                                             value = current.valueText,
                                             onValueChange = { txt ->
-                                                val clean = txt.filter { it.isDigit() || it == '.' }
+                                                val clean = sanitizeDecimalInput(txt, maxDecimals = 2)
                                                 onItemDiscountChange(product.id, current.copy(valueText = clean))
                                             },
                                             placeholder = {
@@ -994,6 +919,7 @@ private fun ItemSummaryView(
                                             },
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            colors = fieldColors,
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier.weight(1f)
                                         )
@@ -1003,7 +929,7 @@ private fun ItemSummaryView(
                                                 onClick = { onItemDiscountChange(product.id, null) },
                                                 contentPadding = PaddingValues(horizontal = 8.dp)
                                             ) {
-                                                Text("Clear", fontSize = 12.sp, color = M3StatusErrorFg, fontWeight = FontWeight.Bold)
+                                                Text("Clear", fontSize = 12.sp, color = errFg, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -1020,13 +946,13 @@ private fun ItemSummaryView(
                                                     )
                                                 },
                                                 shape = RoundedCornerShape(999.dp),
-                                                color = if (active) M3PrimaryPurple else M3TonalBlueSurface
+                                                color = if (active) M3PrimaryPurple else tonalBg
                                             ) {
                                                 Text(
                                                     text = "$preset%",
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (active) Color.White else M3PrimaryPurple,
+                                                    color = if (active) Color.White else tonalFg,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                                 )
                                             }
@@ -1076,13 +1002,13 @@ private fun ItemSummaryView(
                             if (discountAmountUsd > 0.0) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = M3StatusDoneBg
+                                    color = doneBg
                                 ) {
                                     Text(
                                         text = "-${CurrencyFormatter.format(discountAmountUsd, currency, exchangeRate)}",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = M3StatusDoneFg,
+                                        color = doneFg,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
@@ -1094,7 +1020,7 @@ private fun ItemSummaryView(
                         // Mode Toggle: Whole Bill | Per Item
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = M3TonalBlueSurface,
+                            color = tonalBg,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(modifier = Modifier.padding(3.dp)) {
@@ -1117,7 +1043,7 @@ private fun ItemSummaryView(
                                                 text = label,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (selected) Color.White else M3PrimaryPurple
+                                                color = if (selected) Color.White else tonalFg
                                             )
                                         }
                                     }
@@ -1177,7 +1103,7 @@ private fun ItemSummaryView(
                                 Spacer(Modifier.height(8.dp))
                                 OutlinedTextField(
                                     value = customDiscountText,
-                                    onValueChange = { onCustomDiscountTextChange(it.filter { c -> c.isDigit() || c == '.' }) },
+                                    onValueChange = { onCustomDiscountTextChange(sanitizeDecimalInput(it, maxDecimals = 2)) },
                                     label = { Text(if (discountType == "PERCENT_CUSTOM") "Enter Discount Percentage (%)" else "Enter Discount Amount ($)") },
                                     leadingIcon = {
                                         Text(
@@ -1188,6 +1114,7 @@ private fun ItemSummaryView(
                                     },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    colors = fieldColors,
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -1287,16 +1214,16 @@ private fun ItemSummaryView(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "Discount ($discountType)",
+                                    text = "Discount (${formatDiscountTypeLabel(effectiveDiscountType, customDiscountText)})",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF059669)
+                                    color = doneFg
                                 )
                                 Text(
                                     text = "-${CurrencyFormatter.format(discountAmountUsd, currency, exchangeRate)}",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF059669)
+                                    color = doneFg
                                 )
                             }
                         }
@@ -1337,7 +1264,7 @@ private fun ItemSummaryView(
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 4.dp),
                             thickness = 1.dp,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)
+                            color = borderCol
                         )
 
                         // Grand Total
@@ -1565,14 +1492,28 @@ private fun SplitPaymentView(
 ) {
     val tenders = remember { mutableStateListOf<SplitTenderEntry>() }
     var selectedMethodForNewTender by remember { mutableStateOf(PosPaymentMethod.CASH) }
+    val safeRate = if (exchangeRate > 0.0) exchangeRate else CurrencyFormatter.DEFAULT_EXCHANGE_RATE
 
     val totalPaidUsd = tenders.sumOf { it.amountUsd }
     val remainingDueUsd = (totalAmountUsd - totalPaidUsd).coerceAtLeast(0.0)
-    var tenderAmountInput by remember(remainingDueUsd) {
-        mutableStateOf(if (remainingDueUsd > 0.0) String.format(Locale.US, "%.2f", remainingDueUsd) else "0.00")
+    val remainingDueKhr = CurrencyFormatter.toKhr(remainingDueUsd, safeRate)
+    var tenderAmountInput by remember(remainingDueUsd, currency, safeRate) {
+        val defaultInput = when {
+            remainingDueUsd <= 0.01 -> if (currency == AppCurrency.USD) "0.00" else "0"
+            currency == AppCurrency.USD -> String.format(Locale.US, "%.2f", remainingDueUsd)
+            else -> "$remainingDueKhr"
+        }
+        mutableStateOf(defaultInput)
     }
 
-    val isFullyPaid = remainingDueUsd <= 0.005
+    val isFullyPaid = totalAmountUsd <= 0.0 ||
+        remainingDueUsd <= 0.01 ||
+        (currency == AppCurrency.KHR && remainingDueKhr <= 1L)
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val fieldColors = posTextFieldColors(isDarkTheme)
+    val successFg = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669)
+    val errFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+    val accentFg = if (isDarkTheme) AppPrimaryLight else AppPrimary
 
     Column(
         modifier = Modifier
@@ -1611,13 +1552,13 @@ private fun SplitPaymentView(
                     }
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isFullyPaid) Color(0xFF10B981).copy(alpha = 0.15f) else AppPrimary.copy(alpha = 0.15f)
+                        color = if (isFullyPaid) AppEmerald.copy(alpha = if (isDarkTheme) 0.22f else 0.15f) else AppPrimary.copy(alpha = if (isDarkTheme) 0.22f else 0.15f)
                     ) {
                         Text(
                             text = if (isFullyPaid) "FULLY TENDERED" else "PARTIALLY PAID",
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isFullyPaid) Color(0xFF059669) else AppPrimary,
+                            color = if (isFullyPaid) successFg else accentFg,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
@@ -1647,13 +1588,13 @@ private fun SplitPaymentView(
                         text = "Paid: ${CurrencyFormatter.format(totalPaidUsd, currency, exchangeRate)}",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF059669)
+                        color = successFg
                     )
                     Text(
-                        text = "Remaining: ${CurrencyFormatter.format(remainingDueUsd, currency, exchangeRate)}",
+                        text = "Remaining: ${CurrencyFormatter.format(remainingDueUsd, currency, safeRate)}",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (remainingDueUsd > 0.005) Color(0xFFEF4444) else Color(0xFF059669)
+                        color = if (!isFullyPaid) errFg else successFg
                     )
                 }
             }
@@ -1728,7 +1669,7 @@ private fun SplitPaymentView(
 
                         IconButton(
                             onClick = { tenders.removeAt(index) },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
@@ -1801,23 +1742,41 @@ private fun SplitPaymentView(
                     // Tender Amount Input
                     OutlinedTextField(
                         value = tenderAmountInput,
-                        onValueChange = { tenderAmountInput = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("Tender Amount ($)") },
-                        leadingIcon = { Text("$", fontWeight = FontWeight.Bold, color = AppPrimary) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        onValueChange = {
+                            tenderAmountInput = sanitizeDecimalInput(
+                                input = it,
+                                maxDecimals = if (currency == AppCurrency.KHR) 0 else 2
+                            )
+                        },
+                        label = { Text("Tender Amount (${currency.symbol})") },
+                        leadingIcon = { Text(currency.symbol, fontWeight = FontWeight.Bold, color = accentFg) },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (currency == AppCurrency.KHR) KeyboardType.Number else KeyboardType.Decimal
+                        ),
+                        colors = fieldColors,
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     // Add Tender Button
-                    val inputVal = tenderAmountInput.toDoubleOrNull() ?: 0.0
+                    val inputRaw = tenderAmountInput.toDoubleOrNull() ?: 0.0
+                    val inputUsd = if (currency == AppCurrency.USD) inputRaw else (inputRaw / safeRate)
+                    val clampedInputUsd = if (currency == AppCurrency.KHR && abs(inputRaw - remainingDueKhr.toDouble()) <= 1.0) {
+                        remainingDueUsd
+                    } else {
+                        inputUsd.coerceIn(0.0, remainingDueUsd)
+                    }
                     Button(
                         onClick = {
-                            val validAmt = inputVal.coerceIn(0.01, remainingDueUsd)
+                            val validAmt = if (currency == AppCurrency.KHR && abs(inputRaw - remainingDueKhr.toDouble()) <= 1.0) {
+                                remainingDueUsd
+                            } else {
+                                inputUsd.coerceIn(0.01, remainingDueUsd)
+                            }
                             tenders.add(SplitTenderEntry(method = selectedMethodForNewTender, amountUsd = validAmt))
                         },
-                        enabled = inputVal > 0.0 && remainingDueUsd > 0.0,
+                        enabled = inputRaw > 0.0 && remainingDueUsd > 0.01,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
                         modifier = Modifier
@@ -1827,7 +1786,7 @@ private fun SplitPaymentView(
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Add ${selectedMethodForNewTender.name.replace('_', ' ')} Tender ($${String.format(Locale.US, "%.2f", inputVal.coerceIn(0.0, remainingDueUsd))})",
+                            text = "Add ${selectedMethodForNewTender.name.replace('_', ' ')} Tender (${CurrencyFormatter.format(clampedInputUsd, currency, safeRate)})",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -1839,8 +1798,16 @@ private fun SplitPaymentView(
         // Finalize Split Payment CTA
         Button(
             onClick = {
-                val details = tenders.joinToString(", ") { "${it.method.name}: \$${String.format(Locale.US, "%.2f", it.amountUsd)}" }
-                onConfirmSplit(details)
+                val jsonArray = JSONArray()
+                tenders.forEach { t ->
+                    jsonArray.put(
+                        JSONObject().apply {
+                            put("method", t.method.name)
+                            put("amountUsd", String.format(Locale.US, "%.2f", t.amountUsd).toDouble())
+                        }
+                    )
+                }
+                onConfirmSplit(jsonArray.toString())
             },
             enabled = isFullyPaid && !isProcessing,
             shape = RoundedCornerShape(16.dp),
@@ -1852,25 +1819,13 @@ private fun SplitPaymentView(
             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White)
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (isFullyPaid) "Complete Split Sale (${CurrencyFormatter.format(totalAmountUsd, currency, exchangeRate)})"
-                else "Pay Remaining ${CurrencyFormatter.format(remainingDueUsd, currency, exchangeRate)} to Complete",
+                text = if (isFullyPaid) "Complete Split Sale (${CurrencyFormatter.format(totalAmountUsd, currency, safeRate)})"
+                else "Pay Remaining ${CurrencyFormatter.format(remainingDueUsd, currency, safeRate)} to Complete",
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
         }
-    }
-}
-
-private fun decodeBase64ToBitmap(base64Str: String?): ImageBitmap? {
-    if (base64Str.isNullOrBlank()) return null
-    return try {
-        val clean = if (base64Str.contains(",")) base64Str.substringAfter(",") else base64Str
-        val bytes = Base64.decode(clean, Base64.DEFAULT)
-        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        bmp?.asImageBitmap()
-    } catch (_: Exception) {
-        null
     }
 }
 
@@ -1887,6 +1842,8 @@ private fun AbaKhqrPaymentView(
     isProcessing: Boolean,
     onConfirmPaid: () -> Unit
 ) {
+    val hasQr = paymentQrUri.isNotBlank()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1898,7 +1855,7 @@ private fun AbaKhqrPaymentView(
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = Color.White,
-            shadowElevation = 2.dp,
+            shadowElevation = 0.dp,
             border = BorderStroke(1.dp, M3CardBorder),
             modifier = Modifier.width(280.dp)
         ) {
@@ -2008,12 +1965,44 @@ private fun AbaKhqrPaymentView(
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
 
-        // Single direct Confirm Paid button — no API verification needed
+        if (!hasQr) {
+            val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val errBg = if (isDarkTheme) AppRose.copy(alpha = 0.16f) else M3StatusErrorBg
+            val errFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = errBg,
+                border = BorderStroke(1.dp, errFg.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = null,
+                        tint = errFg,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Upload your bank / KHQR image in Settings → Payment QR before confirming KHQR payments.",
+                        fontSize = 12.sp,
+                        color = errFg,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
+        // Single direct Confirm Paid button — disabled until a shop QR is configured
         Button(
             onClick = onConfirmPaid,
-            enabled = !isProcessing,
+            enabled = !isProcessing && hasQr,
             shape = RoundedCornerShape(999.dp),
             colors = ButtonDefaults.buttonColors(containerColor = M3PrimaryPurple),
             modifier = Modifier
@@ -2026,7 +2015,7 @@ private fun AbaKhqrPaymentView(
                 Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Confirm Paid",
+                    text = if (hasQr) "Confirm Paid" else "Set Payment QR First",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -2048,10 +2037,24 @@ private fun CashPaymentView(
     exchangeRate: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE,
     onConfirmPaid: () -> Unit
 ) {
-    val totalAmountInCurrency = if (currency == AppCurrency.USD) totalAmountUsd else CurrencyFormatter.toKhr(totalAmountUsd, exchangeRate).toDouble()
-    val tendered = cashTenderedText.toDoubleOrNull() ?: totalAmountInCurrency
+    val safeRate = if (exchangeRate > 0.0) exchangeRate else CurrencyFormatter.DEFAULT_EXCHANGE_RATE
+    val totalAmountInCurrency = if (currency == AppCurrency.USD) {
+        totalAmountUsd
+    } else {
+        CurrencyFormatter.toKhr(totalAmountUsd, safeRate).toDouble()
+    }
+    val tendered = cashTenderedText.toDoubleOrNull() ?: 0.0
+    val tolerance = if (currency == AppCurrency.USD) 0.005 else 0.5
+    val shortfall = (totalAmountInCurrency - tendered).coerceAtLeast(0.0)
+    val isShort = shortfall > tolerance
     val change = (tendered - totalAmountInCurrency).coerceAtLeast(0.0)
-    val changeUsd = if (currency == AppCurrency.USD) change else (change / exchangeRate)
+    val changeUsd = if (currency == AppCurrency.USD) change else (change / safeRate)
+    val shortfallUsd = if (currency == AppCurrency.USD) shortfall else (shortfall / safeRate)
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val fieldColors = posTextFieldColors(isDarkTheme)
+    val errBg = if (isDarkTheme) AppRose.copy(alpha = 0.16f) else M3StatusErrorBg
+    val errFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+    val successFg = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669)
 
     Column(
         modifier = Modifier
@@ -2070,7 +2073,7 @@ private fun CashPaymentView(
             val quickAmounts = if (currency == AppCurrency.USD) {
                 listOf(totalAmountUsd, 5.0, 10.0, 20.0, 50.0).distinct()
             } else {
-                val totalKhr = CurrencyFormatter.toKhr(totalAmountUsd, exchangeRate).toDouble()
+                val totalKhr = CurrencyFormatter.toKhr(totalAmountUsd, safeRate).toDouble()
                 listOf(totalKhr, 10000.0, 20000.0, 50000.0, 100000.0).distinct()
             }
             quickAmounts.forEach { amt ->
@@ -2106,19 +2109,34 @@ private fun CashPaymentView(
 
         OutlinedTextField(
             value = cashTenderedText,
-            onValueChange = { onTenderChange(it.filter { c -> c.isDigit() || c == '.' }) },
+            onValueChange = {
+                onTenderChange(
+                    sanitizeDecimalInput(
+                        input = it,
+                        maxDecimals = if (currency == AppCurrency.KHR) 0 else 2
+                    )
+                )
+            },
             label = { Text("Cash Received (${currency.symbol})") },
             prefix = { Text("${currency.symbol} ") },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (currency == AppCurrency.KHR) KeyboardType.Number else KeyboardType.Decimal
+            ),
+            isError = isShort,
+            colors = fieldColors,
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Change Due Banner
+        // Change Due or Remaining Shortfall Banner
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = Color(0xFF10B981).copy(alpha = 0.12f),
-            border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f)),
+            color = if (isShort) errBg else AppEmerald.copy(alpha = if (isDarkTheme) 0.18f else 0.12f),
+            border = BorderStroke(
+                1.dp,
+                if (isShort) errFg.copy(alpha = 0.35f) else AppEmerald.copy(alpha = 0.35f)
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -2126,12 +2144,17 @@ private fun CashPaymentView(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Change Due:", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
                 Text(
-                    text = CurrencyFormatter.format(changeUsd, currency, exchangeRate),
+                    text = if (isShort) "Remaining Due:" else "Change Due:",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isShort) errFg else successFg
+                )
+                Text(
+                    text = CurrencyFormatter.format(if (isShort) shortfallUsd else changeUsd, currency, safeRate),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Black,
-                    color = Color(0xFF059669)
+                    color = if (isShort) errFg else successFg
                 )
             }
         }
@@ -2140,7 +2163,7 @@ private fun CashPaymentView(
 
         Button(
             onClick = onConfirmPaid,
-            enabled = !isProcessing,
+            enabled = !isProcessing && !isShort,
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
             modifier = Modifier
@@ -2154,7 +2177,11 @@ private fun CashPaymentView(
                     Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Complete Cash Sale (${CurrencyFormatter.format(totalAmountUsd, currency, exchangeRate)})",
+                        text = if (isShort) {
+                            "Short ${CurrencyFormatter.format(shortfallUsd, currency, safeRate)}"
+                        } else {
+                            "Complete Cash Sale (${CurrencyFormatter.format(totalAmountUsd, currency, safeRate)})"
+                        },
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -2183,6 +2210,9 @@ private fun CodPaymentView(
     exchangeRate: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE,
     onConfirmPaid: () -> Unit
 ) {
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val fieldColors = posTextFieldColors(isDarkTheme)
+    val amberFg = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2192,15 +2222,15 @@ private fun CodPaymentView(
     ) {
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = Color(0xFFF59E0B).copy(alpha = 0.12f),
-            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.3f)),
+            color = AppAmber.copy(alpha = if (isDarkTheme) 0.16f else 0.12f),
+            border = BorderStroke(1.dp, AppAmber.copy(alpha = 0.3f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
                 modifier = Modifier.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Info, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.Info, contentDescription = null, tint = amberFg, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "Item stock will be deducted now. Customer debt will be recorded in Unpaid Tabs.",
@@ -2215,6 +2245,7 @@ private fun CodPaymentView(
             onValueChange = onNameChange,
             label = { Text("Customer Name *") },
             placeholder = { Text("e.g. John Doe, Coffee Shop A") },
+            colors = fieldColors,
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
@@ -2225,6 +2256,7 @@ private fun CodPaymentView(
             onValueChange = onPhoneChange,
             label = { Text("Phone / Telegram / WhatsApp") },
             placeholder = { Text("+855 12 345 678") },
+            colors = fieldColors,
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
@@ -2254,6 +2286,7 @@ private fun CodPaymentView(
             value = note,
             onValueChange = onNoteChange,
             label = { Text("Delivery Address / Reference (Optional)") },
+            colors = fieldColors,
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
@@ -2335,7 +2368,7 @@ private fun PaymentMethodCard(
                     Text(
                         text = subtitle,
                         fontSize = 12.sp,
-                        color = Color(0xFF697386), // Exact grey from Figma Merchant Guideline Node 1:1672
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 16.sp
                     )
                 }
@@ -2353,7 +2386,7 @@ private fun PaymentMethodCard(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = Color(0xFF697386),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -2362,999 +2395,80 @@ private fun PaymentMethodCard(
     }
 }
 
-/**
- * Authentic Card Brand Badges strictly adhering to Figma Merchant Integration Guideline:
- * - Visa (Blue background, italicized bold white VISA)
- * - Mastercard (Dark background with interlocking red and orange circles)
- * - UnionPay (Red/Blue gradient block with white UnionPay text)
- * - JCB (White badge with blue, red, green stripes and JCB text)
- */
 @Composable
-private fun VisaBadge(modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(3.dp),
-        color = Color(0xFF1A1F71),
-        modifier = modifier.height(18.dp)
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "VISA",
-                fontSize = 9.sp,
-                fontWeight = FontWeight.ExtraBold,
-                fontStyle = FontStyle.Italic,
-                color = Color.White,
-                letterSpacing = (-0.4).sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun MastercardBadge(modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(3.dp),
-        color = Color(0xFF222222),
-        modifier = modifier
-            .width(28.dp)
-            .height(18.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.size(20.dp, 12.dp)) {
-                val circleRadius = 5.5.dp.toPx()
-                val centerY = size.height / 2
-                drawCircle(
-                    color = Color(0xFFEB001B),
-                    radius = circleRadius,
-                    center = Offset(size.width * 0.38f, centerY)
-                )
-                drawCircle(
-                    color = Color(0xFFF79E1B),
-                    radius = circleRadius,
-                    center = Offset(size.width * 0.62f, centerY)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun UnionPayBadge(modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(3.dp),
-        color = Color.White,
-        border = BorderStroke(0.5.dp, Color(0xFFE2E8F0)),
-        modifier = modifier
-            .width(32.dp)
-            .height(18.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFFE60012), Color(0xFF004B87), Color(0xFF007A3D))
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "UnionPay",
-                fontSize = 6.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-        }
-    }
-}
-
-@Composable
-private fun JcbBadge(modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(3.dp),
-        color = Color.White,
-        border = BorderStroke(0.5.dp, Color(0xFFE2E8F0)),
-        modifier = modifier
-            .width(26.dp)
-            .height(18.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(1.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF003B91))
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFFD81E06))
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF007A3D))
-                )
-            }
-            Text(
-                text = "JCB",
-                fontSize = 7.sp,
-                fontWeight = FontWeight.Black,
-                color = Color.White
-            )
-        }
-    }
-}
-
-@Composable
-private fun CardBrandsRow(modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        VisaBadge()
-        MastercardBadge()
-        UnionPayBadge()
-        JcbBadge()
-    }
-}
-
-@Composable
-private fun CreditCardLogoBadge() {
-    Box(
-        modifier = Modifier
-            .size(46.dp)
-            .clip(CircleShape)
-            .background(Color(0xFF0E5268)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Default.CreditCard,
-            contentDescription = "Credit/Debit Card",
-            tint = Color.White,
-            modifier = Modifier.size(24.dp)
-        )
-    }
-}
-
-@Composable
-private fun AlipayLogoBadge() {
-    Box(
-        modifier = Modifier
-            .size(46.dp)
-            .clip(CircleShape)
-            .background(Color(0xFF1677FF)),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = "支",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Black,
-            color = Color.White
-        )
-    }
-}
-
-@Composable
-private fun WeChatLogoBadge() {
-    Box(
-        modifier = Modifier
-            .size(46.dp)
-            .clip(CircleShape)
-            .background(Color(0xFF07C160)),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.size(26.dp)) {
-            // Main larger speech bubble (top-left)
-            drawCircle(
-                color = Color.White,
-                radius = 7.5.dp.toPx(),
-                center = Offset(10.dp.toPx(), 11.dp.toPx())
-            )
-            // Eyes on large bubble
-            drawCircle(
-                color = Color(0xFF07C160),
-                radius = 1.2.dp.toPx(),
-                center = Offset(8.dp.toPx(), 10.dp.toPx())
-            )
-            drawCircle(
-                color = Color(0xFF07C160),
-                radius = 1.2.dp.toPx(),
-                center = Offset(12.dp.toPx(), 10.dp.toPx())
-            )
-
-            // Smaller speech bubble (bottom-right)
-            drawCircle(
-                color = Color.White,
-                radius = 6.dp.toPx(),
-                center = Offset(17.dp.toPx(), 16.dp.toPx())
-            )
-            // Eyes on small bubble
-            drawCircle(
-                color = Color(0xFF07C160),
-                radius = 1.0.dp.toPx(),
-                center = Offset(15.5.dp.toPx(), 15.5.dp.toPx())
-            )
-            drawCircle(
-                color = Color(0xFF07C160),
-                radius = 1.0.dp.toPx(),
-                center = Offset(18.5.dp.toPx(), 15.5.dp.toPx())
-            )
-        }
-    }
+private fun posTextFieldColors(isDarkTheme: Boolean): TextFieldColors {
+    val bg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val border = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val fg = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val muted = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val accent = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple
+    val errFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+    return OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = M3PrimaryPurple,
+        unfocusedBorderColor = border,
+        focusedContainerColor = bg,
+        unfocusedContainerColor = bg,
+        focusedTextColor = fg,
+        unfocusedTextColor = fg,
+        focusedLabelColor = accent,
+        unfocusedLabelColor = muted,
+        focusedPlaceholderColor = muted.copy(alpha = 0.65f),
+        unfocusedPlaceholderColor = muted.copy(alpha = 0.65f),
+        errorBorderColor = errFg,
+        errorLabelColor = errFg,
+        cursorColor = M3PrimaryPurple
+    )
 }
 
 /**
- * Step 3C: Credit / Debit Card Payment Processing View
+ * Strict single-decimal sanitizer for currency and percentage inputs.
+ * Prevents malformed multi-dot values like "10.5.2".
  */
-@Composable
-private fun CreditDebitCardPaymentView(
-    totalAmountUsd: Double,
-    currency: AppCurrency = AppCurrency.USD,
-    exchangeRate: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE,
-    isProcessing: Boolean,
-    onConfirmPaid: () -> Unit
-) {
-    var rawCardNumber by remember { mutableStateOf("") }
-    var expiryDate by remember { mutableStateOf("") }
-    var cvv by remember { mutableStateOf("") }
-    var cardholderName by remember { mutableStateOf("") }
-    var isNfcSimulating by remember { mutableStateOf(false) }
-
-    val coroutineScope = rememberCoroutineScope()
-
-    val detectedBrand = remember(rawCardNumber) {
+private fun sanitizeDecimalInput(input: String, maxDecimals: Int = 2): String {
+    val sb = StringBuilder()
+    var hasDot = false
+    var decimalsAfterDot = 0
+    for (c in input) {
         when {
-            rawCardNumber.startsWith("4") -> "VISA"
-            rawCardNumber.startsWith("5") -> "MASTERCARD"
-            rawCardNumber.startsWith("62") -> "UNIONPAY"
-            rawCardNumber.startsWith("35") -> "JCB"
-            else -> null
-        }
-    }
-
-    val formattedCardNumber = remember(rawCardNumber) {
-        rawCardNumber.chunked(4).joinToString(" ")
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Luxury Visual Card Preview
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            shadowElevation = 6.dp,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(185.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF334155))
-                        )
-                    )
-                    .padding(18.dp)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    // Top: EMV Chip + NFC Waves + Brand Badge
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(5.dp),
-                                color = Color(0xFFD4AF37),
-                                border = BorderStroke(1.dp, Color(0xFFF3E5AB)),
-                                modifier = Modifier.size(width = 34.dp, height = 26.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(2.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        drawLine(
-                                            color = Color(0xFF996515),
-                                            start = Offset(0f, size.height / 2),
-                                            end = Offset(size.width, size.height / 2),
-                                            strokeWidth = 1.dp.toPx()
-                                        )
-                                        drawLine(
-                                            color = Color(0xFF996515),
-                                            start = Offset(size.width / 2, 0f),
-                                            end = Offset(size.width / 2, size.height),
-                                            strokeWidth = 1.dp.toPx()
-                                        )
-                                    }
-                                }
-                            }
-
-                            Icon(
-                                imageVector = Icons.Default.Nfc,
-                                contentDescription = "Contactless",
-                                tint = Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        when (detectedBrand) {
-                            "VISA" -> VisaBadge()
-                            "MASTERCARD" -> MastercardBadge()
-                            "UNIONPAY" -> UnionPayBadge()
-                            "JCB" -> JcbBadge()
-                            else -> CardBrandsRow()
-                        }
+            c.isDigit() -> {
+                if (hasDot) {
+                    if (decimalsAfterDot < maxDecimals) {
+                        sb.append(c)
+                        decimalsAfterDot++
                     }
-
-                    // Middle: Card Number
-                    Text(
-                        text = if (formattedCardNumber.isNotBlank()) formattedCardNumber else "••••  ••••  ••••  ••••",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        color = Color.White,
-                        letterSpacing = 2.sp
-                    )
-
-                    // Bottom: Cardholder & Expiry
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Column {
-                            Text(
-                                text = "CARDHOLDER",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White.copy(alpha = 0.6f),
-                                letterSpacing = 1.sp
-                            )
-                            Text(
-                                text = cardholderName.ifBlank { "VALUED CUSTOMER" }.uppercase(Locale.US),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "EXPIRES",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White.copy(alpha = 0.6f),
-                                letterSpacing = 1.sp
-                            )
-                            Text(
-                                text = if (expiryDate.isNotBlank()) expiryDate else "MM/YY",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
+                } else {
+                    sb.append(c)
                 }
             }
-        }
-
-        // Fast Terminal Tap Simulator Banner
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Sensors,
-                        contentDescription = null,
-                        tint = AppPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column {
-                        Text(
-                            text = "POS Card Terminal / Contactless",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Tap or insert customer card",
-                            fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Button(
-                    onClick = {
-                        isNfcSimulating = true
-                        rawCardNumber = "4532891234567890"
-                        expiryDate = "12/28"
-                        cvv = "888"
-                        cardholderName = "Walk-in Customer"
-                        coroutineScope.launch {
-                            delay(600)
-                            isNfcSimulating = false
-                            onConfirmPaid()
-                        }
-                    },
-                    enabled = !isProcessing && !isNfcSimulating,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    if (isNfcSimulating) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("Simulate Tap", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        // Manual Card Inputs
-        OutlinedTextField(
-            value = formattedCardNumber,
-            onValueChange = { input ->
-                val digitsOnly = input.filter { it.isDigit() }.take(16)
-                rawCardNumber = digitsOnly
-            },
-            label = { Text("Card Number") },
-            placeholder = { Text("4532 0000 0000 0000") },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.CreditCard,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            trailingIcon = {
-                when (detectedBrand) {
-                    "VISA" -> VisaBadge(modifier = Modifier.padding(end = 6.dp))
-                    "MASTERCARD" -> MastercardBadge(modifier = Modifier.padding(end = 6.dp))
-                    "UNIONPAY" -> UnionPayBadge(modifier = Modifier.padding(end = 6.dp))
-                    "JCB" -> JcbBadge(modifier = Modifier.padding(end = 6.dp))
-                    else -> null
-                }
-            },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedTextField(
-                value = expiryDate,
-                onValueChange = { input ->
-                    val digits = input.filter { it.isDigit() }.take(4)
-                    expiryDate = if (digits.length >= 3) {
-                        "${digits.substring(0, 2)}/${digits.substring(2)}"
-                    } else {
-                        digits
-                    }
-                },
-                label = { Text("Expiry (MM/YY)") },
-                placeholder = { Text("12/28") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f)
-            )
-
-            OutlinedTextField(
-                value = cvv,
-                onValueChange = { input ->
-                    cvv = input.filter { it.isDigit() }.take(4)
-                },
-                label = { Text("CVV / CVC") },
-                placeholder = { Text("888") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        OutlinedTextField(
-            value = cardholderName,
-            onValueChange = { cardholderName = it },
-            label = { Text("Cardholder Name (Optional)") },
-            placeholder = { Text("John Doe") },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(4.dp))
-
-        // Authorize & Pay CTA
-        Button(
-            onClick = onConfirmPaid,
-            enabled = !isProcessing && (rawCardNumber.length >= 12 || isNfcSimulating),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-        ) {
-            if (isProcessing) {
-                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Charge ${CurrencyFormatter.format(totalAmountUsd, currency, exchangeRate)} to Card",
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+            c == '.' && !hasDot && maxDecimals > 0 -> {
+                hasDot = true
+                sb.append(c)
             }
         }
     }
+    return sb.toString()
 }
 
-/**
- * Step 3D: Alipay Cross-Border Payment Processing View
- */
-@Composable
-private fun AlipayPaymentView(
-    totalAmountUsd: Double,
-    currency: AppCurrency = AppCurrency.USD,
-    exchangeRate: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE,
-    isProcessing: Boolean,
-    onConfirmPaid: () -> Unit
-) {
-    var secondsRemaining by remember { mutableIntStateOf(180) }
-    val cnyAmount = remember(totalAmountUsd) { totalAmountUsd * 7.24 }
-
-    LaunchedEffect(secondsRemaining) {
-        if (secondsRemaining > 0) {
-            delay(1000)
-            secondsRemaining -= 1
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = Color.White,
-            shadowElevation = 4.dp,
-            modifier = Modifier.width(260.dp)
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(
-                    color = Color(0xFF1677FF),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = "支 Alipay",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White,
-                            letterSpacing = 1.sp
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "POS STORE",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1E293B)
-                )
-                Text(
-                    text = CurrencyFormatter.format(totalAmountUsd, currency, exchangeRate),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color(0xFF0F172A)
-                )
-                Text(
-                    text = "≈ ¥${String.format(Locale.US, "%.2f", cnyAmount)} CNY",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1677FF)
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier.size(168.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        GeneratedCodeImage(
-                            content = "alipay://qr?merchant=POS_STORE&usd=${String.format(Locale.US, "%.2f", totalAmountUsd)}&cny=${String.format(Locale.US, "%.2f", cnyAmount)}",
-                            isQr = true,
-                            quietPadding = 6.dp,
-                            widthPx = 512,
-                            heightPx = 512,
-                            errorCorrection = ErrorCorrectionLevel.H,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFF1677FF),
-                            border = BorderStroke(2.dp, Color.White),
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("支", fontSize = 13.sp, fontWeight = FontWeight.Black, color = Color.White)
-                            }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Alipay+ Global QR",
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = Color(0xFF94A3B8)
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFFF1F5F9),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Timer,
-                            contentDescription = null,
-                            tint = if (secondsRemaining < 30) Color(0xFFE11D48) else Color(0xFF64748B),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "${secondsRemaining / 60}:${(secondsRemaining % 60).toString().padStart(2, '0')}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (secondsRemaining < 30) Color(0xFFE11D48) else Color(0xFF1E293B)
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AlipayLogoBadge()
-                Column {
-                    Text(
-                        text = "Scan with Alipay or Partner Wallets",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Supports Alipay (CN), AlipayHK, KakaoPay, GCash & Touch 'n Go",
-                        fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Button(
-            onClick = onConfirmPaid,
-            enabled = !isProcessing,
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1677FF)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-        ) {
-            if (isProcessing) {
-                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+private fun formatDiscountTypeLabel(effectiveType: String, customText: String): String =
+    when (effectiveType) {
+        "ITEM" -> "Per-Item"
+        "PERCENT_5" -> "5%"
+        "PERCENT_10" -> "10%"
+        "PERCENT_15" -> "15%"
+        "PERCENT_20" -> "20%"
+        "PERCENT_CUSTOM" -> {
+            val v = customText.toDoubleOrNull() ?: 0.0
+            if (v > 0.0) {
+                val formatted = if (v % 1.0 == 0.0) v.toInt().toString() else String.format(Locale.US, "%.2f", v)
+                "$formatted%"
             } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Confirm Alipay Paid (${CurrencyFormatter.format(totalAmountUsd, currency, exchangeRate)})",
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                "Custom %"
             }
         }
+        "FIXED" -> "Flat $"
+        "NONE", "" -> "Applied"
+        else -> effectiveType.replace('_', ' ')
     }
-}
-
-/**
- * Step 3E: WeChat Pay Payment Processing View
- */
-@Composable
-private fun WeChatPaymentView(
-    totalAmountUsd: Double,
-    currency: AppCurrency = AppCurrency.USD,
-    exchangeRate: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE,
-    isProcessing: Boolean,
-    onConfirmPaid: () -> Unit
-) {
-    var secondsRemaining by remember { mutableIntStateOf(180) }
-    val cnyAmount = remember(totalAmountUsd) { totalAmountUsd * 7.24 }
-
-    LaunchedEffect(secondsRemaining) {
-        if (secondsRemaining > 0) {
-            delay(1000)
-            secondsRemaining -= 1
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = Color.White,
-            shadowElevation = 4.dp,
-            modifier = Modifier.width(260.dp)
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(
-                    color = Color(0xFF07C160),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = "WeChat Pay (微信支付)",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White,
-                            letterSpacing = 1.sp
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "POS STORE",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1E293B)
-                )
-                Text(
-                    text = CurrencyFormatter.format(totalAmountUsd, currency, exchangeRate),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color(0xFF0F172A)
-                )
-                Text(
-                    text = "≈ ¥${String.format(Locale.US, "%.2f", cnyAmount)} CNY",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF07C160)
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier.size(168.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        GeneratedCodeImage(
-                            content = "weixin://wxpay/bizpayurl?merchant=POS_STORE&usd=${String.format(Locale.US, "%.2f", totalAmountUsd)}&cny=${String.format(Locale.US, "%.2f", cnyAmount)}",
-                            isQr = true,
-                            quietPadding = 6.dp,
-                            widthPx = 512,
-                            heightPx = 512,
-                            errorCorrection = ErrorCorrectionLevel.H,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFF07C160),
-                            border = BorderStroke(2.dp, Color.White),
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Canvas(modifier = Modifier.size(18.dp)) {
-                                    drawCircle(
-                                        color = Color.White,
-                                        radius = 5.dp.toPx(),
-                                        center = Offset(7.dp.toPx(), 8.dp.toPx())
-                                    )
-                                    drawCircle(
-                                        color = Color.White,
-                                        radius = 4.dp.toPx(),
-                                        center = Offset(12.dp.toPx(), 11.dp.toPx())
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "WeChat Official QR Pay",
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = Color(0xFF94A3B8)
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFFF1F5F9),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Timer,
-                            contentDescription = null,
-                            tint = if (secondsRemaining < 30) Color(0xFFE11D48) else Color(0xFF64748B),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "${secondsRemaining / 60}:${(secondsRemaining % 60).toString().padStart(2, '0')}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (secondsRemaining < 30) Color(0xFFE11D48) else Color(0xFF1E293B)
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                WeChatLogoBadge()
-                Column {
-                    Text(
-                        text = "Scan with WeChat App",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Open WeChat > Scan > Pay directly from WeChat wallet",
-                        fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Button(
-            onClick = onConfirmPaid,
-            enabled = !isProcessing,
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF07C160)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-        ) {
-            if (isProcessing) {
-                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Confirm WeChat Paid (${CurrencyFormatter.format(totalAmountUsd, currency, exchangeRate)})",
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
-}
 
 /**
  * Authentic ABA KHQR circular brand logo badge (Figma Node 1:1972):

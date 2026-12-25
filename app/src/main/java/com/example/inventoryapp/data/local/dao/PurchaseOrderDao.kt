@@ -53,6 +53,9 @@ interface PurchaseOrderDao {
     @Query("UPDATE purchase_orders SET status = :newStatus, updatedAt = :updatedAt WHERE id = :orderId")
     suspend fun updateOrderStatus(orderId: String, newStatus: PurchaseOrderStatus, updatedAt: Long = System.currentTimeMillis())
 
+    @Query("DELETE FROM purchase_order_items WHERE orderId = :orderId")
+    suspend fun deleteOrderItems(orderId: String)
+
     @Query("DELETE FROM purchase_orders WHERE id = :id")
     suspend fun deleteOrder(id: String)
 

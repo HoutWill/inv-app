@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -39,7 +40,11 @@ def get_partner_connection(connection_id: str, db: Session = Depends(get_db)):
 def create_partner_connection(payload: PartnerConnectionCreate, db: Session = Depends(get_db)):
     obj = PartnerConnection(**payload.model_dump(exclude_unset=True))
     db.add(obj)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Partner connection conflicts with existing record or invalid user reference") from exc
     db.refresh(obj)
     return obj
 
@@ -51,7 +56,11 @@ def update_partner_connection(connection_id: str, payload: PartnerConnectionUpda
         raise HTTPException(status_code=404, detail="Partner connection not found")
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, key, value)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Partner connection update violates a database constraint") from exc
     db.refresh(obj)
     return obj
 
@@ -62,5 +71,9 @@ def delete_partner_connection(connection_id: str, db: Session = Depends(get_db))
     if not obj:
         raise HTTPException(status_code=404, detail="Partner connection not found")
     db.delete(obj)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Partner connection cannot be deleted due to database constraint") from exc
     return None

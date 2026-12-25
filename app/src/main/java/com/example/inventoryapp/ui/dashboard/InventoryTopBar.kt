@@ -1,16 +1,14 @@
 package com.example.inventoryapp.ui.dashboard
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.*
@@ -145,6 +143,7 @@ fun InventoryTopBar(
     showCurrencyPill: Boolean = true,
     customTitle: String? = null,
     pendingPartnerRequestsCount: Int = 0,
+    pendingOrdersCount: Int = 0,
     onOpenPartnerNetwork: (() -> Unit)? = null,
     currentCurrency: AppCurrency = AppCurrency.USD,
     onCurrencySelected: ((AppCurrency) -> Unit)? = null,
@@ -235,7 +234,7 @@ fun InventoryTopBar(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        imageVector = if (isDarkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
                         contentDescription = "Theme Toggle",
                         tint = textPrimary,
                         modifier = Modifier.size(18.dp)
@@ -274,7 +273,7 @@ fun InventoryTopBar(
                 border = BorderStroke(1.dp, buttonBorder),
                 modifier = Modifier.size(40.dp)
             ) {
-                val badgeCount = if (pendingPartnerRequestsCount > 0) pendingPartnerRequestsCount else lowStockCount
+                val badgeCount = pendingPartnerRequestsCount + lowStockCount + pendingOrdersCount
                 Box(contentAlignment = Alignment.Center) {
                     BadgedBox(
                         badge = {

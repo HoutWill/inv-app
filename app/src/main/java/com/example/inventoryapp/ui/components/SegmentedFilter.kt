@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.inventoryapp.ui.theme.*
 
 /**
  * Standardized Segmented Filter Bar with optional Dropdown Filter.
@@ -30,10 +31,11 @@ fun SegmentedFilter(
     isDarkTheme: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF1C1C1E) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF38383A) else Color(0xFFE5E5DF)
-    val textPrimary = if (isDarkTheme) Color.White else Color(0xFF141413)
-    val textSecondary = if (isDarkTheme) Color(0xFFA1A1AA) else Color(0xFF6B6B66)
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val trackBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
 
     var isDropdownOpen by remember { mutableStateOf(false) }
 
@@ -45,7 +47,7 @@ fun SegmentedFilter(
         // Left Segmented Toggle Pill
         Surface(
             shape = RoundedCornerShape(999.dp),
-            color = if (isDarkTheme) Color(0xFF2C2C2E) else Color(0xFFF1F5F9),
+            color = trackBg,
             border = BorderStroke(1.dp, cardBorder)
         ) {
             Row(
@@ -58,7 +60,7 @@ fun SegmentedFilter(
                         onClick = { onSegmentSelected(seg) },
                         shape = RoundedCornerShape(999.dp),
                         color = if (isSelected) cardBg else Color.Transparent,
-                        shadowElevation = if (isSelected) 1.dp else 0.dp
+                        shadowElevation = 0.dp
                     ) {
                         Text(
                             text = seg,
@@ -111,7 +113,7 @@ fun SegmentedFilter(
                             text = {
                                 Text(
                                     text = option,
-                                    color = if (option == dropdownLabel) Color(0xFF6C63FF) else textPrimary,
+                                    color = if (option == dropdownLabel) (if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple) else textPrimary,
                                     fontWeight = if (option == dropdownLabel) FontWeight.Bold else FontWeight.Normal
                                 )
                             },

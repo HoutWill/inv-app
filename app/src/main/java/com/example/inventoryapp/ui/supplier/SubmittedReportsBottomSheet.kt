@@ -45,7 +45,7 @@ fun SubmittedReportsBottomSheet(
     isDarkTheme: Boolean = false,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
 
     val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
     val innerBg = if (isDarkTheme) AppDarkCard else Color(0xFFF8FAFC)
@@ -122,7 +122,7 @@ fun SubmittedReportsBottomSheet(
                     shape = CircleShape,
                     color = innerBg,
                     border = BorderStroke(1.dp, borderCol),
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -180,6 +180,7 @@ fun SubmittedReportsBottomSheet(
                     ) { report ->
                         ReportCardItem(
                             report = report,
+                            isDarkTheme = isDarkTheme,
                             innerBg = innerBg,
                             borderCol = borderCol,
                             textPrimary = textPrimary,
@@ -199,6 +200,7 @@ private val SUBMITTED_REPORT_DATE_FORMAT = object : ThreadLocal<SimpleDateFormat
 @Composable
 private fun ReportCardItem(
     report: SupplierIssueEntity,
+    isDarkTheme: Boolean,
     innerBg: Color,
     borderCol: Color,
     textPrimary: Color,
@@ -229,7 +231,7 @@ private fun ReportCardItem(
                     text = report.issueCode,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = AppPrimary
+                    color = if (isDarkTheme) AppPrimaryLight else AppPrimary
                 )
 
                 StatusBadge(
@@ -239,7 +241,8 @@ private fun ReportCardItem(
                         SupplierIssueStatus.REPLACEMENT_SENT -> "Replacement Sent"
                         SupplierIssueStatus.RESOLVED -> "Resolved"
                         SupplierIssueStatus.DISMISSED -> "Dismissed"
-                    }
+                    },
+                    isDarkTheme = isDarkTheme
                 )
             }
 
@@ -292,7 +295,8 @@ private fun ReportCardItem(
                 Spacer(Modifier.height(10.dp))
                 ProofPhotoGallery(
                     photoUris = photos,
-                    isReadOnly = true
+                    isReadOnly = true,
+                    isDarkTheme = isDarkTheme
                 )
             }
 

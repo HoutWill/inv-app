@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,14 +45,19 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.R
-import com.example.inventoryapp.ui.theme.InventoryAppTheme
+import com.example.inventoryapp.ui.theme.AppDarkBackground
+import com.example.inventoryapp.ui.theme.AppDarkOutline
+import com.example.inventoryapp.ui.theme.AppDarkSurface
+import com.example.inventoryapp.ui.theme.AppLightBackground
 import com.example.inventoryapp.ui.theme.AppLightOutline
 import com.example.inventoryapp.ui.theme.AppLightSurface
-import com.example.inventoryapp.ui.theme.AppLightBackground
-import com.example.inventoryapp.ui.theme.AppPrimaryLight
 import com.example.inventoryapp.ui.theme.AppPrimary
+import com.example.inventoryapp.ui.theme.AppPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextPrimaryDark
 import com.example.inventoryapp.ui.theme.AppTextPrimaryLight
+import com.example.inventoryapp.ui.theme.AppTextSecondaryDark
 import com.example.inventoryapp.ui.theme.AppTextSecondaryLight
+import com.example.inventoryapp.ui.theme.InventoryAppTheme
 import kotlinx.coroutines.launch
 
 private data class IntroPage(
@@ -93,6 +99,12 @@ fun OnboardingScreen(onFinished: () -> Unit) {
     val pagerState = rememberPagerState(pageCount = { introPages.size })
     val scope = rememberCoroutineScope()
     val isLastPage = pagerState.currentPage == introPages.lastIndex
+    val isDarkTheme = isSystemInDarkTheme()
+    val bgColor = if (isDarkTheme) AppDarkBackground else AppLightBackground
+    val sheetColor = if (isDarkTheme) AppDarkSurface else AppLightSurface
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val outlineColor = if (isDarkTheme) AppDarkOutline else AppLightOutline
 
     // System back goes to the previous intro page instead of closing the app.
     BackHandler(enabled = pagerState.currentPage > 0) {
@@ -102,7 +114,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AppLightBackground)
+            .background(bgColor)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Top: swipeable phone mockups
@@ -122,11 +134,11 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                 )
             }
 
-            // Bottom: white rounded sheet with text, dots and buttons
+            // Bottom: themed rounded sheet with text, dots and buttons
             Surface(
-                color = AppLightSurface,
+                color = sheetColor,
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                shadowElevation = 8.dp,
+                shadowElevation = if (isDarkTheme) 0.dp else 4.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -158,7 +170,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
 
                     Text(
                         text = page.title,
-                        color = AppTextPrimaryLight,
+                        color = textPrimary,
                         fontSize = 22.sp,
                         lineHeight = 30.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -168,7 +180,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = page.description,
-                        color = AppTextSecondaryLight,
+                        color = textSecondary,
                         fontSize = 14.sp,
                         lineHeight = 21.sp,
                         textAlign = TextAlign.Center,
@@ -192,9 +204,9 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                             OutlinedButton(
                                 onClick = onFinished,
                                 shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, AppLightOutline),
+                                border = BorderStroke(1.dp, outlineColor),
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = AppTextPrimaryLight
+                                    contentColor = textPrimary
                                 ),
                                 modifier = Modifier
                                     .weight(1f)

@@ -84,14 +84,14 @@ fun TrackingSummaryBanner(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isDarkTheme) Color(0xFF3B2E7E).copy(alpha = 0.35f) else M3TonalBlueSurface,
+                        color = if (isDarkTheme) AppPrimary.copy(alpha = 0.2f) else M3TonalBlueSurface,
                         modifier = Modifier.size(36.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                tint = if (isDarkTheme) Color(0xFFC4B5FD) else M3SecondaryBlue,
+                                tint = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -111,13 +111,13 @@ fun TrackingSummaryBanner(
 
                 Surface(
                     shape = CircleShape,
-                    color = if (isDarkTheme) Color(0xFF3B2E7E).copy(alpha = 0.35f) else M3TonalBlueSurface
+                    color = if (isDarkTheme) AppPrimary.copy(alpha = 0.2f) else M3TonalBlueSurface
                 ) {
                     Text(
                         text = badgeText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isDarkTheme) Color(0xFFC4B5FD) else M3SecondaryBlue,
+                        color = if (isDarkTheme) AppPrimaryLight else M3SecondaryBlue,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -180,7 +180,7 @@ fun TrackingSearchAndFilters(
     ) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = if (isDarkTheme) Color(0xFF191D2D) else M3TonalBlueSurfaceAlt,
+            color = if (isDarkTheme) AppDarkCard else M3TonalBlueSurfaceAlt,
             border = BorderStroke(1.dp, cardBorder),
             modifier = Modifier
                 .weight(1f)
@@ -272,7 +272,7 @@ fun TrackingSearchAndFilters(
             DropdownMenu(
                 expanded = isFilterMenuOpen,
                 onDismissRequest = { isFilterMenuOpen = false },
-                modifier = Modifier.background(cardBg)
+                containerColor = cardBg
             ) {
                 filterTabs.forEachIndexed { index, label ->
                     DropdownMenuItem(
@@ -309,8 +309,8 @@ fun OrderTrackingTimeline(
 
     if (order.status == PurchaseOrderStatus.REJECTED || order.status == PurchaseOrderStatus.CANCELLED) {
         val isRejected = order.status == PurchaseOrderStatus.REJECTED
-        val bg = if (isDarkTheme) Color(0xFF450A0A) else Color(0xFFFEE2E2)
-        val fg = if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFB91C1C)
+        val bg = if (isDarkTheme) AppRose.copy(alpha = 0.16f) else M3StatusErrorBg
+        val fg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = bg,
@@ -370,7 +370,7 @@ fun OrderTrackingTimeline(
         PurchaseOrderStatus.DELIVERED -> Color(0xFF7871F8)
         else -> AppPrimary
     }
-    val inactiveTrackColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
+    val inactiveTrackColor = if (isDarkTheme) AppDarkOutline else M3CardBorder
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -481,40 +481,40 @@ fun OrderTrackingCard(
 ) {
     val context = LocalContext.current
     val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
-    val cardBorder = if (isDarkTheme) AppDarkOutline else Color(0xFFE2E8F0)
+    val cardBorder = if (isDarkTheme) AppDarkOutline else M3CardBorder
     val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
     val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
 
     val (statusLabel, statusBg, statusFg) = when (order.status) {
         PurchaseOrderStatus.PENDING -> Triple(
             "Pending",
-            if (isDarkTheme) Color(0xFF451A03) else Color(0xFFFEF3C7),
-            if (isDarkTheme) Color(0xFFFCD34D) else Color(0xFFB45309)
+            if (isDarkTheme) AppAmber.copy(alpha = 0.16f) else M3StatusPendingBg,
+            if (isDarkTheme) Color(0xFFFCD34D) else M3StatusPendingFg
         )
         PurchaseOrderStatus.CONFIRMED -> Triple(
             "Confirmed",
-            if (isDarkTheme) Color(0xFF312E81) else Color(0xFFEDE9FE),
-            if (isDarkTheme) Color(0xFFC4B5FD) else Color(0xFF6D28D9)
+            if (isDarkTheme) AppPrimary.copy(alpha = 0.2f) else M3StatusConfirmedBg,
+            if (isDarkTheme) AppPrimaryLight else M3StatusConfirmedFg
         )
         PurchaseOrderStatus.DELIVERED -> Triple(
-            "In Transit",
-            if (isDarkTheme) Color(0xFF3B2E7E) else Color(0xFFDBEAFE),
-            if (isDarkTheme) Color(0xFFC4B5FD) else Color(0xFF5B21B6)
+            "Transit",
+            if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.2f) else M3StatusTransitBg,
+            if (isDarkTheme) Color(0xFFC4B5FD) else M3StatusTransitFg
         )
         PurchaseOrderStatus.RECEIVED -> Triple(
             "Received",
-            if (isDarkTheme) Color(0xFF064E3B) else Color(0xFFD1FAE5),
-            if (isDarkTheme) Color(0xFF6EE7B7) else Color(0xFF047857)
+            if (isDarkTheme) AppEmerald.copy(alpha = 0.16f) else M3StatusDoneBg,
+            if (isDarkTheme) Color(0xFF6EE7B7) else M3StatusDoneFg
         )
         PurchaseOrderStatus.REJECTED -> Triple(
             "Rejected",
-            if (isDarkTheme) Color(0xFF450A0A) else Color(0xFFFEE2E2),
-            if (isDarkTheme) Color(0xFFFCA5A5) else Color(0xFFB91C1C)
+            if (isDarkTheme) AppRose.copy(alpha = 0.16f) else M3StatusErrorBg,
+            if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
         )
         PurchaseOrderStatus.CANCELLED -> Triple(
             "Cancelled",
-            if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
-            if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF475569)
+            if (isDarkTheme) AppDarkCard else Color(0xFFF1F5F9),
+            if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
         )
     }
 
@@ -631,7 +631,7 @@ fun OrderTrackingCard(
                 Spacer(Modifier.height(12.dp))
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isDarkTheme) Color(0xFF191D2D) else Color(0xFFF8FAFC),
+                    color = if (isDarkTheme) AppDarkCard else M3BgLightAlt,
                     border = BorderStroke(1.dp, cardBorder)
                 ) {
                     Row(

@@ -7,13 +7,23 @@ import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -23,8 +33,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.example.inventoryapp.ui.theme.M3PrimaryPurple
 import com.google.zxing.BarcodeFormat
@@ -36,6 +48,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.random.Random
 
 data class EncodedBarcodeResult(
@@ -53,6 +66,8 @@ object BarcodeGenerator {
 
     private val DIGITS_ONLY = Regex("^\\d+$")
     private val ALNUM_SANITIZE = Regex("[^A-Za-z0-9\\-_.]")
+    private val shareExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     /**
      * Resolves the best 1D format for a product SKU:
@@ -80,6 +95,9 @@ object BarcodeGenerator {
     }
 
     fun computeEan13CheckDigit(first12: String): Int {
+        require(first12.length == 12 && DIGITS_ONLY.matches(first12)) {
+            "EAN-13 base must be exactly 12 digits (got length=${first12.length})"
+        }
         var sum = 0
         for (i in 0 until 12) {
             val d = first12[i] - '0'
@@ -101,7 +119,14 @@ object BarcodeGenerator {
             val candidate = first12 + computeEan13CheckDigit(first12)
             if (candidate !in normalized) return candidate
         }
-        val fallback12 = ("200" + (System.currentTimeMillis() % 1_000_000_000L).toString().padStart(9, '0')).take(12)
+        var seq = System.currentTimeMillis() % 1_000_000_000L
+        repeat(10_000) {
+            val fallback12 = "200" + seq.toString().padStart(9, '0')
+            val candidate = fallback12 + computeEan13CheckDigit(fallback12)
+            if (candidate !in normalized) return candidate
+            seq = (seq + 1L) % 1_000_000_000L
+        }
+        val fallback12 = "200" + seq.toString().padStart(9, '0')
         return fallback12 + computeEan13CheckDigit(fallback12)
     }
 
@@ -232,34 +257,52 @@ object BarcodeGenerator {
         title: String,
         isQr: Boolean
     ) {
-        try {
-            val labelBitmap = createLabelBitmap(content, title, isQr) ?: run {
-                Toast.makeText(context, "Unable to generate label", Toast.LENGTH_SHORT).show()
-                return
-            }
-            val dir = File(context.cacheDir, "camera_captures").apply { mkdirs() }
-            val safeName = content.trim().replace(ALNUM_SANITIZE, "_").take(32).ifBlank { "label" }
-            val suffix = if (isQr) "qr" else "barcode"
-            val file = File(dir, "${safeName}_${suffix}.png")
-            FileOutputStream(file).use { out ->
-                labelBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
-            labelBitmap.recycle()
+        val appContext = context.applicationContext
+        shareExecutor.execute {
+            try {
+                val labelBitmap = createLabelBitmap(content, title, isQr) ?: run {
+                    mainHandler.post {
+                        Toast.makeText(appContext, "Unable to generate label", Toast.LENGTH_SHORT).show()
+                    }
+                    return@execute
+                }
+                val dir = File(appContext.cacheDir, "camera_captures").apply { mkdirs() }
+                val safeName = content.trim().replace(ALNUM_SANITIZE, "_").take(32).ifBlank { "label" }
+                val suffix = if (isQr) "qr" else "barcode"
+                val file = File(dir, "${safeName}_${suffix}.png")
+                FileOutputStream(file).use { out ->
+                    labelBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                labelBitmap.recycle()
 
-            val uri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file
-            )
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_TEXT, "$title ($content)")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val uri = FileProvider.getUriForFile(
+                    appContext,
+                    "${appContext.packageName}.fileprovider",
+                    file
+                )
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_TEXT, "$title ($content)")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooser = Intent.createChooser(sendIntent, "Share ${if (isQr) "QR Code" else "Barcode"}").apply {
+                    if (context !is android.app.Activity) {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                mainHandler.post {
+                    try {
+                        context.startActivity(chooser)
+                    } catch (e: Exception) {
+                        Toast.makeText(appContext, "Share failed: ${e.message ?: "Error"}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    Toast.makeText(appContext, "Share failed: ${e.message ?: "Error"}", Toast.LENGTH_SHORT).show()
+                }
             }
-            context.startActivity(Intent.createChooser(sendIntent, "Share ${if (isQr) "QR Code" else "Barcode"}"))
-        } catch (e: Exception) {
-            Toast.makeText(context, "Share failed: ${e.message ?: "Error"}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -285,6 +328,12 @@ object BarcodeGenerator {
  * Reusable Compose image renderer for real scannable QR codes and 1D barcodes.
  * Always renders on a pure white surface for reliable camera scanning (even in dark mode).
  */
+private sealed interface BarcodeLoadState {
+    data object Loading : BarcodeLoadState
+    data class Success(val result: EncodedBarcodeResult) : BarcodeLoadState
+    data object Error : BarcodeLoadState
+}
+
 @Composable
 fun GeneratedCodeImage(
     content: String,
@@ -296,20 +345,26 @@ fun GeneratedCodeImage(
     errorCorrection: ErrorCorrectionLevel = ErrorCorrectionLevel.M,
     onFormatResolved: (String) -> Unit = {}
 ) {
-    val encoded by produceState<EncodedBarcodeResult?>(
-        initialValue = null,
+    val state by produceState<BarcodeLoadState>(
+        initialValue = BarcodeLoadState.Loading,
         key1 = content,
         key2 = isQr,
         key3 = Triple(widthPx, heightPx, errorCorrection)
     ) {
-        value = withContext(Dispatchers.Default) {
+        value = BarcodeLoadState.Loading
+        val encoded = withContext(Dispatchers.Default) {
             if (isQr) {
                 BarcodeGenerator.encodeQrCode(content, sizePx = widthPx, errorCorrection = errorCorrection)
             } else {
                 BarcodeGenerator.encodeBarcode(content, widthPx = widthPx, heightPx = heightPx)
             }
         }
-        value?.let { onFormatResolved(it.formatLabel) }
+        if (encoded != null) {
+            onFormatResolved(encoded.formatLabel)
+            value = BarcodeLoadState.Success(encoded)
+        } else {
+            value = BarcodeLoadState.Error
+        }
     }
 
     Box(
@@ -318,20 +373,39 @@ fun GeneratedCodeImage(
             .background(Color.White)
             .padding(quietPadding)
     ) {
-        val result = encoded
-        if (result != null) {
-            Image(
-                bitmap = result.bitmap.asImageBitmap(),
-                contentDescription = "${result.formatLabel}: ${result.encodedValue}",
-                contentScale = ContentScale.Fit,
-                filterQuality = FilterQuality.None,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            CircularProgressIndicator(
-                color = M3PrimaryPurple,
-                strokeWidth = 2.dp
-            )
+        when (val current = state) {
+            is BarcodeLoadState.Success -> {
+                Image(
+                    bitmap = current.result.bitmap.asImageBitmap(),
+                    contentDescription = "${current.result.formatLabel}: ${current.result.encodedValue}",
+                    contentScale = ContentScale.Fit,
+                    filterQuality = FilterQuality.None,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            is BarcodeLoadState.Error -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Outlined.BrokenImage,
+                        contentDescription = "Unable to encode code",
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (isQr) "Invalid QR data" else "Invalid barcode",
+                        color = Color(0xFF64748B),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            is BarcodeLoadState.Loading -> {
+                CircularProgressIndicator(
+                    color = M3PrimaryPurple,
+                    strokeWidth = 2.dp
+                )
+            }
         }
     }
 }

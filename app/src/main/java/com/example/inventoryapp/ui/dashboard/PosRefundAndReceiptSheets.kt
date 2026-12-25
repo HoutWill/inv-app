@@ -1,15 +1,23 @@
 package com.example.inventoryapp.ui.dashboard
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -44,11 +53,13 @@ import com.example.inventoryapp.data.local.entity.SalesOrderEntity
 import com.example.inventoryapp.data.local.entity.SalesOrderLineItem
 import com.example.inventoryapp.data.local.entity.parseReturnedQuantitiesMap
 import com.example.inventoryapp.data.local.entity.parseSalesOrderLineItems
-import com.example.inventoryapp.ui.theme.AppPrimary
-import com.example.inventoryapp.ui.theme.consumeBottomSheetNestedDismiss
-import com.example.inventoryapp.ui.theme.rememberSafeModalBottomSheetState
+import com.example.inventoryapp.ui.theme.*
 import com.example.inventoryapp.util.AppCurrency
 import com.example.inventoryapp.util.CurrencyFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -84,6 +95,16 @@ fun PosRefundIssueBottomSheet(
 ) {
     val context = LocalContext.current
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val accentFg = if (isDarkTheme) AppPrimaryLight else AppPrimary
+    val successFg = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669)
+    val errorFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+    val amberFg = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
 
     val lineItems = remember(order) { parseSalesOrderLineItems(order) }
     val alreadyReturnedMap = remember(order) { parseReturnedQuantitiesMap(order.returnedItemsJson) }
@@ -128,6 +149,9 @@ fun PosRefundIssueBottomSheet(
     var refundReason by remember { mutableStateOf("") }
     var proofImageUri by remember { mutableStateOf("") }
     var mediaError by remember { mutableStateOf<String?>(null) }
+    var isProcessingProof by remember { mutableStateOf(false) }
+    var pendingCameraPath by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     val isUnpaidOrder = order.paymentStatus == PosPaymentStatus.UNPAID || order.paymentStatus == PosPaymentStatus.PARTIAL
     val refundMethodOptions = if (isUnpaidOrder) {
@@ -137,42 +161,93 @@ fun PosRefundIssueBottomSheet(
     }
     var selectedRefundMethod by remember(isUnpaidOrder) { mutableStateOf(refundMethodOptions.first()) }
 
-    // Camera capture launcher (saves local JPEG file)
+    // Full-resolution camera capture launcher (via FileProvider + EXIF rotation)
     val takeProofPhotoLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bitmap ->
-        if (bitmap != null) {
-            try {
-                val file = File(context.filesDir, "refund_proof_${UUID.randomUUID()}.jpg")
-                FileOutputStream(file).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val path = pendingCameraPath
+        pendingCameraPath = null
+        if (success && !path.isNullOrBlank()) {
+            isProcessingProof = true
+            val previousProof = proofImageUri
+            scope.launch {
+                val tempFile = File(path)
+                val saved = persistExifAwareRefundProof(context, Uri.fromFile(tempFile))
+                runCatching { tempFile.delete() }
+                isProcessingProof = false
+                if (saved != null) {
+                    if (previousProof.isNotBlank() && previousProof != saved) {
+                        deleteRefundProofIfManaged(context, previousProof)
+                    }
+                    proofImageUri = saved
+                    mediaError = null
+                } else {
+                    mediaError = "Could not save proof photo"
                 }
-                proofImageUri = file.toURI().toString()
-                mediaError = null
-            } catch (e: Exception) {
-                mediaError = "Could not save proof photo: ${e.message}"
             }
+        } else if (!path.isNullOrBlank()) {
+            runCatching { File(path).delete() }
         }
     }
 
-    // Gallery picker launcher (copies into internal filesDir so proof persists reliably)
+    fun launchProofCamera() {
+        try {
+            val captureDir = File(context.cacheDir, "camera_captures").apply { mkdirs() }
+            val tempFile = File(captureDir, "refund_cam_${UUID.randomUUID()}.jpg")
+            pendingCameraPath = tempFile.absolutePath
+            val contentUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                tempFile
+            )
+            takeProofPhotoLauncher.launch(contentUri)
+        } catch (e: Exception) {
+            pendingCameraPath = null
+            mediaError = "Unable to open camera: ${e.message ?: "Error"}"
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchProofCamera()
+        } else {
+            Toast.makeText(context, "Camera permission is required to take a proof photo", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun requestProofCamera() {
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasPermission) {
+            launchProofCamera()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    // Gallery picker launcher (EXIF-aware downsampled JPEG copy into internal filesDir)
     val pickProofImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            try {
-                val file = File(context.filesDir, "refund_proof_${UUID.randomUUID()}.jpg")
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(file).use { output ->
-                        input.copyTo(output)
+            isProcessingProof = true
+            val previousProof = proofImageUri
+            scope.launch {
+                val saved = persistExifAwareRefundProof(context, uri)
+                isProcessingProof = false
+                if (saved != null) {
+                    if (previousProof.isNotBlank() && previousProof != saved) {
+                        deleteRefundProofIfManaged(context, previousProof)
                     }
+                    proofImageUri = saved
+                    mediaError = null
+                } else {
+                    mediaError = "Could not import proof image"
                 }
-                proofImageUri = file.toURI().toString()
-                mediaError = null
-            } catch (e: Exception) {
-                // Fallback to URI string if stream copy fails
-                proofImageUri = uri.toString()
-                mediaError = null
             }
         }
     }
@@ -211,10 +286,10 @@ fun PosRefundIssueBottomSheet(
                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 width = 44.dp,
                 height = 5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                color = if (isDarkTheme) AppDarkOutline else M3DragHandle
             )
         },
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = sheetBg,
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
@@ -245,7 +320,7 @@ fun PosRefundIssueBottomSheet(
                             Icon(
                                 imageVector = Icons.Outlined.ReportProblem,
                                 contentDescription = null,
-                                tint = Color(0xFFD97706),
+                                tint = amberFg,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -265,7 +340,7 @@ fun PosRefundIssueBottomSheet(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "Close")
                 }
             }
@@ -273,7 +348,7 @@ fun PosRefundIssueBottomSheet(
             HorizontalDivider(
                 modifier = Modifier.padding(top = 4.dp),
                 thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                color = borderCol
             )
 
             // Scrollable Form Body
@@ -531,7 +606,7 @@ fun PosRefundIssueBottomSheet(
                                     text = if (restockItems) "Restock back into inventory" else "Write-off as damaged / non-sellable",
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (restockItems) Color(0xFF059669) else Color(0xFFDC2626)
+                                    color = if (restockItems) successFg else errorFg
                                 )
                                 Text(
                                     text = if (restockItems) "Sellable stock count will increase by $totalSelectedQty" else "Logs audit loss without adding back to sellable stock",
@@ -589,11 +664,26 @@ fun PosRefundIssueBottomSheet(
                         minLines = 2,
                         maxLines = 4,
                         isError = refundReason.isNotEmpty() && !isReasonValid,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = M3PrimaryPurple,
+                            unfocusedBorderColor = borderCol,
+                            focusedContainerColor = cardBg,
+                            unfocusedContainerColor = cardBg,
+                            focusedTextColor = textPrimary,
+                            unfocusedTextColor = textPrimary,
+                            focusedLabelColor = accentFg,
+                            unfocusedLabelColor = textSecondary,
+                            focusedPlaceholderColor = textSecondary.copy(alpha = 0.65f),
+                            unfocusedPlaceholderColor = textSecondary.copy(alpha = 0.65f),
+                            errorBorderColor = errorFg,
+                            errorLabelColor = errorFg,
+                            cursorColor = M3PrimaryPurple
+                        ),
                         supportingText = {
                             Text(
                                 text = if (!isReasonValid) "Please enter at least 5 characters explaining the issue" else "Valid refund reason recorded ✓",
                                 fontSize = 11.sp,
-                                color = if (isReasonValid) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (isReasonValid) successFg else textSecondary
                             )
                         },
                         shape = RoundedCornerShape(14.dp),
@@ -655,16 +745,22 @@ fun PosRefundIssueBottomSheet(
                                         modifier = Modifier.fillMaxSize()
                                     )
                                     Surface(
-                                        onClick = { proofImageUri = "" },
+                                        onClick = {
+                                            val old = proofImageUri
+                                            proofImageUri = ""
+                                            if (old.isNotBlank()) {
+                                                scope.launch { deleteRefundProofIfManaged(context, old) }
+                                            }
+                                        },
                                         shape = CircleShape,
                                         color = Color.Black.copy(alpha = 0.65f),
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .padding(8.dp)
-                                            .size(32.dp)
+                                            .size(40.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Default.Close, contentDescription = "Remove proof", tint = Color.White, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.Close, contentDescription = "Remove proof", tint = Color.White, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
@@ -694,18 +790,24 @@ fun PosRefundIssueBottomSheet(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 OutlinedButton(
-                                    onClick = { takeProofPhotoLauncher.launch(null) },
+                                    onClick = { if (!isProcessingProof) requestProofCamera() },
+                                    enabled = !isProcessingProof,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(42.dp)
                                 ) {
-                                    Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Camera", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                    if (isProcessingProof) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(17.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Camera", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                                 OutlinedButton(
-                                    onClick = { pickProofImageLauncher.launch("image/*") },
+                                    onClick = { if (!isProcessingProof) pickProofImageLauncher.launch("image/*") },
+                                    enabled = !isProcessingProof,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -718,7 +820,7 @@ fun PosRefundIssueBottomSheet(
                             }
 
                             if (mediaError != null) {
-                                Text(mediaError!!, fontSize = 11.5.sp, color = Color(0xFFDC2626))
+                                Text(mediaError!!, fontSize = 11.5.sp, color = errorFg)
                             }
                         }
                     }
@@ -764,9 +866,10 @@ fun PosRefundIssueBottomSheet(
 
             // Sticky Bottom Refund Summary & Submit Bar
             Surface(
-                tonalElevation = 4.dp,
-                shadowElevation = 8.dp,
-                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                color = sheetBg,
+                border = BorderStroke(1.dp, borderCol),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -784,13 +887,13 @@ fun PosRefundIssueBottomSheet(
                             Text(
                                 text = if (isUnpaidOrder) "Tab Balance Reduction ($totalSelectedQty pcs)" else "Refund Total ($totalSelectedQty pcs)",
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = textSecondary
                             )
                             Text(
                                 text = CurrencyFormatter.formatWithEquivalent(estimatedRefundUsd, currency, exchangeRate),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Black,
-                                color = Color(0xFFDC2626)
+                                color = errorFg
                             )
                         }
                         if (!canSubmit) {
@@ -803,7 +906,7 @@ fun PosRefundIssueBottomSheet(
                                 },
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFD97706)
+                                color = amberFg
                             )
                         }
                     }
@@ -860,6 +963,14 @@ fun PosInvoiceReceiptBottomSheet(
 ) {
     val context = LocalContext.current
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val accentFg = if (isDarkTheme) AppPrimaryLight else AppPrimary
+    val successFg = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669)
+    val errorFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
+    val amberFg = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
     val lineItems = remember(order) { parseSalesOrderLineItems(order) }
     val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault()) }
 
@@ -872,10 +983,10 @@ fun PosInvoiceReceiptBottomSheet(
                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 width = 44.dp,
                 height = 5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                color = if (isDarkTheme) AppDarkOutline else M3DragHandle
             )
         },
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = sheetBg,
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
@@ -941,7 +1052,7 @@ fun PosInvoiceReceiptBottomSheet(
                             }
                         }
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.Close, contentDescription = "Close")
                     }
                 }
@@ -958,8 +1069,8 @@ fun PosInvoiceReceiptBottomSheet(
             ) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, borderCol),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1000,7 +1111,7 @@ fun PosInvoiceReceiptBottomSheet(
                         }
                         ReceiptMetaRow("Payment", order.paymentMethod.name.replace('_', ' '))
                         if (order.splitDetails.isNotBlank()) {
-                            ReceiptMetaRow("Split Info", order.splitDetails)
+                            ReceiptMetaRow("Split Info", formatSplitDetailsForDisplay(order.splitDetails))
                         }
 
                         HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
@@ -1050,7 +1161,7 @@ fun PosInvoiceReceiptBottomSheet(
                             ReceiptMetaRow(
                                 "Discount (${order.discountType})",
                                 "-${CurrencyFormatter.format(order.discountAmountUsd, currency, exchangeRate)}",
-                                valueColor = Color(0xFF10B981)
+                                valueColor = successFg
                             )
                         }
                         if (order.taxAmountUsd > 0.0) {
@@ -1073,7 +1184,7 @@ fun PosInvoiceReceiptBottomSheet(
                                     text = CurrencyFormatter.format(order.totalAmountUsd, currency, exchangeRate),
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = AppPrimary
+                                    color = accentFg
                                 )
                                 Text(
                                     text = "≈ ${CurrencyFormatter.formatEquivalentOnly(order.totalAmountUsd, currency, exchangeRate)}",
@@ -1084,11 +1195,11 @@ fun PosInvoiceReceiptBottomSheet(
                         }
 
                         if (order.refundedAmountUsd > 0.0) {
-                            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+                            HorizontalDivider(thickness = 1.dp, color = borderCol)
                             ReceiptMetaRow(
                                 "Refunded (${order.refundMethod.ifBlank { "Cash" }})",
                                 "-${CurrencyFormatter.format(order.refundedAmountUsd, currency, exchangeRate)}",
-                                valueColor = Color(0xFFDC2626)
+                                valueColor = errorFg
                             )
                             val netUsd = (order.totalAmountUsd - order.refundedAmountUsd).coerceAtLeast(0.0)
                             ReceiptMetaRow(
@@ -1099,7 +1210,7 @@ fun PosInvoiceReceiptBottomSheet(
                             ReceiptMetaRow(
                                 "Remaining Due",
                                 CurrencyFormatter.format(order.remainingAmountUsd, currency, exchangeRate),
-                                valueColor = Color(0xFFD97706)
+                                valueColor = amberFg
                             )
                         }
                     }
@@ -1157,13 +1268,38 @@ fun PosInvoiceReceiptBottomSheet(
 
 @Composable
 fun OrderStatusPill(status: PosPaymentStatus) {
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val (bg, fg, label) = when (status) {
-        PosPaymentStatus.PAID -> Triple(Color(0xFF10B981).copy(alpha = 0.16f), Color(0xFF059669), "PAID")
-        PosPaymentStatus.UNPAID -> Triple(Color(0xFFF59E0B).copy(alpha = 0.16f), Color(0xFFD97706), "UNPAID")
-        PosPaymentStatus.PARTIAL -> Triple(Color(0xFFF59E0B).copy(alpha = 0.16f), Color(0xFFD97706), "PARTIAL")
-        PosPaymentStatus.PARTIALLY_REFUNDED -> Triple(Color(0xFFF97316).copy(alpha = 0.16f), Color(0xFFEA580C), "PARTIAL REFUND")
-        PosPaymentStatus.REFUNDED -> Triple(Color(0xFFEF4444).copy(alpha = 0.16f), Color(0xFFDC2626), "REFUNDED")
-        PosPaymentStatus.CANCELLED -> Triple(Color(0xFFEF4444).copy(alpha = 0.16f), Color(0xFFDC2626), "CANCELLED")
+        PosPaymentStatus.PAID -> Triple(
+            AppEmerald.copy(alpha = if (isDarkTheme) 0.22f else 0.14f),
+            if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669),
+            "PAID"
+        )
+        PosPaymentStatus.UNPAID -> Triple(
+            AppAmber.copy(alpha = if (isDarkTheme) 0.22f else 0.16f),
+            if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706),
+            "UNPAID"
+        )
+        PosPaymentStatus.PARTIAL -> Triple(
+            AppAmber.copy(alpha = if (isDarkTheme) 0.22f else 0.16f),
+            if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706),
+            "PARTIAL"
+        )
+        PosPaymentStatus.PARTIALLY_REFUNDED -> Triple(
+            M3PrimaryPurple.copy(alpha = if (isDarkTheme) 0.24f else 0.14f),
+            if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
+            "PARTIAL REFUND"
+        )
+        PosPaymentStatus.REFUNDED -> Triple(
+            AppRose.copy(alpha = if (isDarkTheme) 0.22f else 0.14f),
+            if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg,
+            "REFUNDED"
+        )
+        PosPaymentStatus.CANCELLED -> Triple(
+            AppRose.copy(alpha = if (isDarkTheme) 0.22f else 0.14f),
+            if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg,
+            "CANCELLED"
+        )
     }
     Surface(shape = RoundedCornerShape(6.dp), color = bg) {
         Text(
@@ -1287,3 +1423,109 @@ private fun printInvoiceHtml(
     }
     webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
 }
+
+private const val MAX_REFUND_PROOF_DIM_PX = 1280
+
+internal fun formatSplitDetailsForDisplay(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    if (!trimmed.startsWith("[")) return raw
+    return runCatching {
+        val arr = JSONArray(trimmed)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val method = obj.optString("method").replace('_', ' ').ifBlank { "OTHER" }
+                val amount = obj.optDouble("amountUsd", 0.0)
+                add("$method: $${String.format(Locale.US, "%.2f", amount)}")
+            }
+        }.joinToString(", ").ifBlank { raw }
+    }.getOrDefault(raw)
+}
+
+private suspend fun deleteRefundProofIfManaged(context: Context, uriString: String) =
+    withContext(Dispatchers.IO) {
+        if (uriString.isBlank()) return@withContext
+        runCatching {
+            val filesRoot = context.filesDir.canonicalFile
+            val parsed = Uri.parse(uriString)
+            if (parsed.scheme == "file" && !parsed.path.isNullOrBlank()) {
+                val target = File(parsed.path!!).canonicalFile
+                if (target.parentFile == filesRoot && target.name.startsWith("refund_proof_") && target.exists()) {
+                    target.delete()
+                }
+            }
+        }
+    }
+
+private suspend fun persistExifAwareRefundProof(context: Context, uri: Uri): String? =
+    withContext(Dispatchers.IO) {
+        val target = File(context.filesDir, "refund_proof_${UUID.randomUUID()}.jpg")
+        try {
+            val orientation = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    ExifInterface(input).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                } ?: ExifInterface.ORIENTATION_NORMAL
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, boundsOpts)
+            }
+            var sample = 1
+            while (boundsOpts.outWidth / sample > MAX_REFUND_PROOF_DIM_PX * 2 ||
+                boundsOpts.outHeight / sample > MAX_REFUND_PROOF_DIM_PX * 2
+            ) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, decodeOpts)
+            } ?: return@withContext null
+
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f)
+                    matrix.postScale(-1f, 1f)
+                }
+            }
+            val swapped = orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
+                orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+                orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
+                orientation == ExifInterface.ORIENTATION_TRANSVERSE
+            val effectiveW = if (swapped) bitmap.height else bitmap.width
+            val effectiveH = if (swapped) bitmap.width else bitmap.height
+            val maxSide = maxOf(effectiveW, effectiveH)
+            if (maxSide > MAX_REFUND_PROOF_DIM_PX && maxSide > 0) {
+                val ratio = MAX_REFUND_PROOF_DIM_PX.toFloat() / maxSide.toFloat()
+                matrix.postScale(ratio, ratio)
+            }
+            val transformed = if (!matrix.isIdentity) {
+                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            } else {
+                bitmap
+            }
+            FileOutputStream(target).use { out ->
+                transformed.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            }
+            if (transformed !== bitmap) transformed.recycle()
+            bitmap.recycle()
+            target.toURI().toString()
+        } catch (_: Exception) {
+            runCatching { target.delete() }
+            null
+        }
+    }

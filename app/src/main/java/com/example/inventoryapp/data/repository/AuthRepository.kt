@@ -131,34 +131,6 @@ class AuthRepository(
         }
     }
 
-    suspend fun demoLogin(role: UserRole): Result<UserEntity> = withContext(Dispatchers.IO) {
-        try {
-            val email = if (role == UserRole.SUPPLIER) "supplier@inventory.com" else "middleman@inventory.com"
-            val name = if (role == UserRole.SUPPLIER) "Pacific Seafood (Supplier)" else "Anthony (Middle Man)"
-            val code = if (role == UserRole.SUPPLIER) "SUP-1001" else "MID-1001"
-            val existing = userDao.findByEmail(email)
-            val user = if (existing != null) {
-                existing
-            } else {
-                val newUser = UserEntity(
-                    fullName = name,
-                    email = email,
-                    passwordHash = PasswordHasher.hash("123456"),
-                    role = role,
-                    phoneNumber = "+1 (555) 019-2831",
-                    uniqueCode = code
-                )
-                userDao.insert(newUser)
-                newUser
-            }
-            sessionStore.setLoggedInUserId(user.id)
-            Result.success(user)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-
     suspend fun logout() = withContext(Dispatchers.IO) {
         sessionStore.clearSession()
     }
@@ -171,21 +143,8 @@ class AuthRepository(
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val existing = userDao.findById(userId)
-            if (existing != null) {
-                userDao.updateProfile(userId, fullName, phoneNumber, uniqueCode)
-            } else {
-                userDao.insert(
-                    UserEntity(
-                        id = userId,
-                        fullName = fullName,
-                        email = "",
-                        passwordHash = "",
-                        role = UserRole.OWNER,
-                        uniqueCode = uniqueCode,
-                        phoneNumber = phoneNumber
-                    )
-                )
-            }
+                ?: return@withContext Result.failure(IllegalArgumentException("User account not found"))
+            userDao.updateProfile(existing.id, fullName, phoneNumber, uniqueCode)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)

@@ -45,6 +45,7 @@ import com.example.inventoryapp.R
 import com.example.inventoryapp.data.local.entity.ProductEntity
 import com.example.inventoryapp.data.local.entity.PurchaseOrderEntity
 import com.example.inventoryapp.data.local.entity.PurchaseOrderStatus
+import com.example.inventoryapp.data.local.entity.SupplierIssueStatus
 import com.example.inventoryapp.data.local.entity.UserEntity
 import com.example.inventoryapp.data.repository.OrderWithItems
 import com.example.inventoryapp.ui.components.PortalEmptyState
@@ -61,6 +62,8 @@ import com.example.inventoryapp.ui.scanner.BarcodeScannerScreen
 import com.example.inventoryapp.ui.theme.*
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+private val SUPPLIER_WHITESPACE_REGEX = Regex("\\s+")
 
 enum class SupplierScannerTarget {
     NONE,
@@ -113,7 +116,13 @@ fun SupplierOrdersScreen(
     val pendingPartnerCount by pendingPartnerCountFlow.collectAsState(initial = 0)
     val supplierIssuesFlow = remember(user.id) { effectiveViewModel.observeIssuesForSupplier(user.id) }
     val supplierIssues by supplierIssuesFlow.collectAsState(initial = emptyList())
-    val openIssuesCount by effectiveViewModel.openSupplierIssuesCount.collectAsState()
+    val openIssuesCount = remember(supplierIssues) {
+        supplierIssues.count {
+            it.status == SupplierIssueStatus.OPEN ||
+                it.status == SupplierIssueStatus.ACKNOWLEDGED ||
+                it.status == SupplierIssueStatus.REPLACEMENT_SENT
+        }
+    }
     val middlemanUsers by effectiveViewModel.middlemanUsers.collectAsState()
 
     var isConnectPartnerOpen by remember { mutableStateOf(false) }
@@ -152,9 +161,6 @@ fun SupplierOrdersScreen(
     var showQuickAddChoiceSheet by remember { mutableStateOf(false) }
 
     // Metrics calculations
-    val totalOrders = orders.size
-    val totalSkus = remember(orders) { orders.map { it.orderNumber }.distinct().size }
-    val totalQty = remember(orders) { orders.sumOf { it.totalQuantity } }
     val totalValue = remember(orders) { orders.sumOf { it.totalAmount } }
     val inTransitCount = remember(orders) { orders.count { it.status == PurchaseOrderStatus.DELIVERED } }
     val pendingCount = remember(orders) { orders.count { it.status == PurchaseOrderStatus.PENDING } }
@@ -244,12 +250,14 @@ fun SupplierOrdersScreen(
         if (isSortAscending) list.sortedBy { it.costPrice } else list.sortedByDescending { it.updatedAt }
     }
 
+    val existingSkus = remember(products) { products.map { it.sku }.toSet() }
+
     val initials = remember(user.fullName) {
-        val parts = user.fullName.trim().split(" ")
+        val parts = user.fullName.trim().split(SUPPLIER_WHITESPACE_REGEX).filter { it.isNotEmpty() }
         if (parts.size >= 2) {
             "${parts[0].first().uppercase()}${parts[1].first().uppercase()}"
         } else {
-            user.fullName.take(2).uppercase()
+            user.fullName.trim().take(2).uppercase().ifBlank { "SP" }
         }
     }
 
@@ -485,7 +493,7 @@ fun SupplierOrdersScreen(
                                 item {
                                     Surface(
                                         shape = RoundedCornerShape(16.dp),
-                                        color = if (isDarkTheme) Color(0xFF2D1518) else Color(0xFFFEF2F2),
+                                        color = if (isDarkTheme) AppRose.copy(alpha = 0.16f) else Color(0xFFFEF2F2),
                                         border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.38f)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -779,8 +787,11 @@ fun SupplierOrdersScreen(
                             onDeleteProduct = { productToDelete = it },
                             onRestockProduct = { prod -> productToRestock = prod },
                             onQuantityChange = { prod, delta ->
-                                val newQty = (prod.quantity + delta).coerceAtLeast(0)
-                                onUpdateProduct(prod.copy(quantity = newQty))
+                                val actualDelta = if (prod.quantity + delta < 0) -prod.quantity else delta
+                                if (actualDelta != 0) {
+                                    val type = if (actualDelta > 0) "STOCK_IN" else "STOCK_OUT"
+                                    effectiveViewModel.adjustStock(prod, actualDelta, type, "Supplier catalog adjustment")
+                                }
                             },
                             onScanClicked = {
                                 scannerTarget = SupplierScannerTarget.CATALOG_SKU_SCAN
@@ -1059,6 +1070,10 @@ fun SupplierOrdersScreen(
                 onConfirmOrder(order.id, null)
                 Toast.makeText(context, "Order ${order.orderNumber} Accepted!", Toast.LENGTH_SHORT).show()
             },
+            onReject = {
+                onRejectOrder(order.id, "Rejected by supplier")
+                Toast.makeText(context, "Order ${order.orderNumber} Rejected.", Toast.LENGTH_SHORT).show()
+            },
             onRequestScanToPack = {
                 scannerTarget = SupplierScannerTarget.PACKING_CHECKLIST_SCAN
             },
@@ -1148,6 +1163,7 @@ fun SupplierOrdersScreen(
     if (showAddCatalogItemDialog) {
         AddCatalogProductDialog(
             initialSku = scannedSkuForCatalog,
+            existingSkus = existingSkus,
             isDarkTheme = isDarkTheme,
             onDismiss = {
                 showAddCatalogItemDialog = false
@@ -1158,10 +1174,22 @@ fun SupplierOrdersScreen(
                 scannerTarget = SupplierScannerTarget.CATALOG_SKU_SCAN
             },
             onSave = { newProd ->
-                onAddProduct(newProd)
-                showAddCatalogItemDialog = false
-                scannedSkuForCatalog = ""
-                Toast.makeText(context, "Added '${newProd.name}' to Wholesale Catalog!", Toast.LENGTH_SHORT).show()
+                if (viewModel != null) {
+                    viewModel.addProduct(newProd) { success, err ->
+                        if (success) {
+                            showAddCatalogItemDialog = false
+                            scannedSkuForCatalog = ""
+                            Toast.makeText(context, "Added '${newProd.name}' to Wholesale Catalog!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, err ?: "Failed to add product", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                } else {
+                    onAddProduct(newProd)
+                    showAddCatalogItemDialog = false
+                    scannedSkuForCatalog = ""
+                    Toast.makeText(context, "Added '${newProd.name}' to Wholesale Catalog!", Toast.LENGTH_SHORT).show()
+                }
             }
         )
     }
@@ -1170,6 +1198,7 @@ fun SupplierOrdersScreen(
     catalogItemToEdit?.let { prod ->
         EditCatalogProductDialog(
             product = prod,
+            existingSkus = existingSkus,
             isDarkTheme = isDarkTheme,
             onDismiss = { catalogItemToEdit = null },
             onSave = { updatedProd ->
@@ -1187,8 +1216,7 @@ fun SupplierOrdersScreen(
             isDarkTheme = isDarkTheme,
             onDismiss = { productToRestock = null },
             onRestockConfirmed = { qtyToAdd ->
-                val newQty = prod.quantity + qtyToAdd
-                onUpdateProduct(prod.copy(quantity = newQty, updatedAt = System.currentTimeMillis()))
+                effectiveViewModel.adjustStock(prod, qtyToAdd, "STOCK_IN", "Supplier catalog restock")
                 productToRestock = null
                 Toast.makeText(context, "Restocked +$qtyToAdd ${prod.unit} of ${prod.name}!", Toast.LENGTH_SHORT).show()
             }
@@ -1229,16 +1257,22 @@ fun SupplierQuickActionSheet(
     val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
     val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
     val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = cardBg,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 color = if (isDarkTheme) AppDarkOutline else Color(0xFFCBD5E1)
             )
-        }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
     ) {
         Column(
             modifier = Modifier

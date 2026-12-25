@@ -2,6 +2,7 @@ package com.example.inventoryapp.ui.dashboard
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -46,6 +47,7 @@ fun UpcomingItemsBottomSheet(
     onRequestSupply: ((ProductEntity) -> Unit)? = null
 ) {
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val isDarkTheme = isSystemInDarkTheme()
 
     // Items that need attention: quantity <= reorderLevel or quantity <= 5
     val upcomingItems = remember(products) {
@@ -66,7 +68,7 @@ fun UpcomingItemsBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = if (isDarkTheme) AppDarkSurface else MaterialTheme.colorScheme.surface,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
@@ -75,7 +77,8 @@ fun UpcomingItemsBottomSheet(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             )
         },
-        tonalElevation = 6.dp
+        tonalElevation = 0.dp,
+        modifier = Modifier.navigationBarsPadding().imePadding()
     ) {
         Column(
             modifier = Modifier
@@ -124,7 +127,7 @@ fun UpcomingItemsBottomSheet(
 
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -243,8 +246,18 @@ private fun UpcomingItemRow(
     onRequestSupply: (() -> Unit)? = null
 ) {
     val isOut = product.quantity <= 0
-    val isLow = product.quantity <= product.reorderLevel
+    val isDarkTheme = isSystemInDarkTheme()
     val canRequest = product.canRequestSupply && onRequestSupply != null
+    val statusBg = if (isOut) {
+        if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.45f) else M3StatusErrorBg
+    } else {
+        if (isDarkTheme) Color(0xFF78350F).copy(alpha = 0.45f) else M3StatusPendingBg
+    }
+    val statusFg = if (isOut) {
+        if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
+    } else {
+        if (isDarkTheme) Color(0xFFFBBF24) else M3StatusPendingFg
+    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -282,13 +295,13 @@ private fun UpcomingItemRow(
                 // Current stock pill
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isOut) Color(0xFFFEE2E2) else Color(0xFFFEF3C7)
+                    color = statusBg
                 ) {
                     Text(
                         text = if (isOut) "Out of Stock" else "${product.quantity} ${product.unit} left",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (isOut) Color(0xFFDC2626) else Color(0xFFD97706),
+                        color = statusFg,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -316,12 +329,12 @@ private fun UpcomingItemRow(
                         Button(
                             onClick = { onRequestSupply?.invoke() },
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AppPrimary),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
+                            colors = ButtonDefaults.buttonColors(containerColor = M3PrimaryPurple),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.height(40.dp)
                         ) {
-                            Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(13.dp))
-                            Spacer(modifier = Modifier.width(3.dp))
+                            Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text("Request", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -329,8 +342,8 @@ private fun UpcomingItemRow(
                     OutlinedButton(
                         onClick = onView,
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.height(32.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.height(40.dp)
                     ) {
                         Text("View", style = MaterialTheme.typography.labelSmall)
                     }
@@ -338,12 +351,12 @@ private fun UpcomingItemRow(
                     Button(
                         onClick = onRestock,
                         shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = if (canRequest) Color(0xFF10B981) else AppPrimary),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.height(32.dp)
+                        colors = ButtonDefaults.buttonColors(containerColor = if (canRequest) AppEmerald else M3PrimaryPurple),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.height(40.dp)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(3.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text("+10 Restock", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }
                 }

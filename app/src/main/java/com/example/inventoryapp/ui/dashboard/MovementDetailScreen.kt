@@ -5,9 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,13 +22,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,8 +40,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Authentic Behance "Detail Movement" Screen (Image 1 Right Screen).
- * Displays order tracking, QR code, supplier details, goods items, and one-tap physical receipt.
+ * Detail Movement Screen displaying order tracking, scannable QR code (on pure white quiet zone),
+ * supplier details, goods manifest, and physical receipt actions.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,6 +51,7 @@ fun MovementDetailScreen(
     onBack: () -> Unit,
     onReceiveOrder: (String) -> Unit,
     onRejectOrder: (String) -> Unit,
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -61,21 +59,54 @@ fun MovementDetailScreen(
     var rejectReason by remember { mutableStateOf("") }
     var isProcessing by remember { mutableStateOf(false) }
 
+    val bgColor = if (isDarkTheme) AppDarkBackground else M3BgLight
+    val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val innerBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else M3TextPrimary
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else M3TextMuted
+    val accentText = if (isDarkTheme) AppPrimaryLight else AppPrimary
+    val errFg = if (isDarkTheme) Color(0xFFF87171) else M3StatusErrorFg
+
     val formattedDate = remember(order.createdAt) {
         SimpleDateFormat("EEE, d MMM hh:mm a", Locale.getDefault()).format(Date(order.createdAt))
     }
 
     val (statusLabel, statusBg, statusFg) = when (order.status) {
-        PurchaseOrderStatus.PENDING -> Triple("Pending Review", Color(0xFFFEF3C7), Color(0xFFB45309))
-        PurchaseOrderStatus.CONFIRMED -> Triple("Confirmed", Color(0xFFEDE9FE), AppPrimary)
-        PurchaseOrderStatus.DELIVERED -> Triple("In Delivery", Color(0xFFE0E7FF), Color(0xFF4338CA))
-        PurchaseOrderStatus.RECEIVED -> Triple("Received & Stocked", Color(0xFFD1FAE5), Color(0xFF047857))
-        PurchaseOrderStatus.REJECTED -> Triple("Rejected", Color(0xFFFEE2E2), Color(0xFFDC2626))
-        PurchaseOrderStatus.CANCELLED -> Triple("Cancelled", Color(0xFFF3F4F6), Color(0xFF6B7280))
+        PurchaseOrderStatus.PENDING -> Triple(
+            "Pending Review",
+            if (isDarkTheme) AppAmber.copy(alpha = 0.16f) else M3StatusPendingBg,
+            if (isDarkTheme) Color(0xFFFBBF24) else M3StatusPendingFg
+        )
+        PurchaseOrderStatus.CONFIRMED -> Triple(
+            "Confirmed",
+            if (isDarkTheme) AppPrimary.copy(alpha = 0.2f) else M3StatusConfirmedBg,
+            if (isDarkTheme) AppPrimaryLight else M3StatusConfirmedFg
+        )
+        PurchaseOrderStatus.DELIVERED -> Triple(
+            "Transit",
+            if (isDarkTheme) M3SecondaryBlue.copy(alpha = 0.2f) else M3StatusTransitBg,
+            if (isDarkTheme) Color(0xFFC4B5FD) else M3StatusTransitFg
+        )
+        PurchaseOrderStatus.RECEIVED -> Triple(
+            "Received & Stocked",
+            if (isDarkTheme) AppEmerald.copy(alpha = 0.16f) else M3StatusDoneBg,
+            if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg
+        )
+        PurchaseOrderStatus.REJECTED -> Triple(
+            "Rejected",
+            if (isDarkTheme) AppRose.copy(alpha = 0.16f) else M3StatusErrorBg,
+            errFg
+        )
+        PurchaseOrderStatus.CANCELLED -> Triple(
+            "Cancelled",
+            if (isDarkTheme) AppDarkCard else Color(0xFFF3F4F6),
+            textSecondary
+        )
     }
 
     Scaffold(
-        containerColor = AppLightSurface,
+        containerColor = bgColor,
         topBar = {
             TopAppBar(
                 title = {
@@ -83,29 +114,30 @@ fun MovementDetailScreen(
                         text = "Detail Movement",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AppTextPrimaryLight
+                        color = textPrimary
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = AppTextPrimaryLight
+                            tint = textPrimary
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AppLightSurface
+                    containerColor = cardBg
                 )
             )
         },
         bottomBar = {
             if (order.status == PurchaseOrderStatus.DELIVERED || order.status == PurchaseOrderStatus.CONFIRMED) {
                 Surface(
-                    color = Color.White,
-                    tonalElevation = 8.dp,
-                    shadowElevation = 12.dp,
+                    color = cardBg,
+                    tonalElevation = 0.dp,
+                    shadowElevation = if (isDarkTheme) 0.dp else 4.dp,
+                    border = BorderStroke(1.dp, borderCol),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -121,8 +153,8 @@ fun MovementDetailScreen(
                                 .weight(1f)
                                 .height(50.dp),
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, Color(0xFFEF4444)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626))
+                            border = BorderStroke(1.dp, errFg.copy(alpha = 0.7f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = errFg)
                         ) {
                             Text(text = "Reject", fontWeight = FontWeight.SemiBold)
                         }
@@ -138,14 +170,14 @@ fun MovementDetailScreen(
                                 .height(50.dp),
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AppPrimary,
+                                containerColor = M3PrimaryPurple,
                                 contentColor = Color.White
                             )
                         ) {
                             Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = if (isProcessing) "Stocking..." else "Accept & Inbound",
+                                text = if (isProcessing) "Stocking..." else "Receive & Stock In",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             )
@@ -163,12 +195,12 @@ fun MovementDetailScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Main Top Movement Card (Behance design)
+            // Main Top Movement Card
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = Color.White,
-                shadowElevation = 2.dp,
-                border = BorderStroke(1.dp, Color(0xFFF1F5F9)),
+                color = cardBg,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, borderCol),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
@@ -198,41 +230,48 @@ fun MovementDetailScreen(
                             text = order.title.ifBlank { "${order.orderNumber} - Inbound delivery" },
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
-                            color = AppTextPrimaryLight,
+                            color = textPrimary,
                             lineHeight = 24.sp,
                             modifier = Modifier.weight(1f)
                         )
 
                         Spacer(Modifier.width(16.dp))
 
-                        // Real scannable QR Code encoding Order Number
-                        GeneratedCodeImage(
-                            content = order.orderNumber,
-                            isQr = true,
-                            quietPadding = 3.dp,
-                            widthPx = 320,
-                            heightPx = 320,
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    BarcodeGenerator.shareLabelPng(
-                                        context = context,
-                                        content = order.orderNumber,
-                                        title = order.title.ifBlank { order.orderNumber },
-                                        isQr = true
-                                    )
-                                }
-                        )
+                        // Scannable QR Code intentionally kept on pure white quiet zone
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, borderCol)
+                        ) {
+                            GeneratedCodeImage(
+                                content = order.orderNumber,
+                                isQr = true,
+                                quietPadding = 3.dp,
+                                widthPx = 320,
+                                heightPx = 320,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        BarcodeGenerator.shareLabelPng(
+                                            context = context,
+                                            content = order.orderNumber,
+                                            title = order.title.ifBlank { order.orderNumber },
+                                            isQr = true
+                                        )
+                                    }
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(20.dp))
-                    HorizontalDivider(color = Color(0xFFF1F5F9))
+                    HorizontalDivider(color = borderCol)
                     Spacer(Modifier.height(16.dp))
 
                     // Order ID with Copy
                     MovementInfoRow(
                         label = "Order ID",
+                        labelColor = textSecondary,
                         valueContent = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -247,13 +286,13 @@ fun MovementDetailScreen(
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = FontFamily.Monospace,
-                                    color = AppTextPrimaryLight
+                                    color = textPrimary
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Icon(
                                     imageVector = Icons.Outlined.ContentCopy,
                                     contentDescription = "Copy",
-                                    tint = AppPrimary,
+                                    tint = accentText,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -262,20 +301,21 @@ fun MovementDetailScreen(
 
                     Spacer(Modifier.height(14.dp))
 
-                    // Supplier From with Red Logo Dot
+                    // Supplier From
                     MovementInfoRow(
                         label = "Supplier From",
+                        labelColor = textSecondary,
                         valueContent = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     modifier = Modifier
                                         .size(20.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFFEF4444)),
+                                        .background(AppRose),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = order.supplierName.take(1).uppercase(),
+                                        text = order.supplierName.ifBlank { "S" }.take(1).uppercase(),
                                         color = Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
@@ -286,7 +326,7 @@ fun MovementDetailScreen(
                                     text = order.supplierName,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = AppTextPrimaryLight
+                                    color = textPrimary
                                 )
                             }
                         }
@@ -297,16 +337,17 @@ fun MovementDetailScreen(
                     // Movement Type Badge
                     MovementInfoRow(
                         label = "Movement Type",
+                        labelColor = textSecondary,
                         valueContent = {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFFF3E8FF)
+                                color = if (isDarkTheme) AppPrimary.copy(alpha = 0.2f) else M3TonalBlueSurface
                             ) {
                                 Text(
                                     text = order.movementType,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = AppPrimary,
+                                    color = accentText,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
@@ -318,12 +359,13 @@ fun MovementDetailScreen(
                     // PIC Sender
                     MovementInfoRow(
                         label = "PIC Sender",
+                        labelColor = textSecondary,
                         valueContent = {
                             Text(
                                 text = order.picSender.ifBlank { "Unassigned" },
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = AppTextPrimaryLight
+                                color = textPrimary
                             )
                         }
                     )
@@ -333,12 +375,13 @@ fun MovementDetailScreen(
                     // Total Weight / Total Qty
                     MovementInfoRow(
                         label = "Total Weight",
+                        labelColor = textSecondary,
                         valueContent = {
                             Text(
                                 text = order.totalWeight.ifBlank { "${order.totalQuantity} Units" },
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = AppTextPrimaryLight
+                                color = textPrimary
                             )
                         }
                     )
@@ -348,11 +391,12 @@ fun MovementDetailScreen(
                     // Created Date
                     MovementInfoRow(
                         label = "Created Date",
+                        labelColor = textSecondary,
                         valueContent = {
                             Text(
                                 text = formattedDate,
                                 fontSize = 13.sp,
-                                color = AppTextSecondaryLight
+                                color = textSecondary
                             )
                         }
                     )
@@ -362,9 +406,9 @@ fun MovementDetailScreen(
             // Inbound Items Manifest
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = Color.White,
-                shadowElevation = 1.dp,
-                border = BorderStroke(1.dp, Color(0xFFF1F5F9)),
+                color = cardBg,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, borderCol),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
@@ -372,7 +416,7 @@ fun MovementDetailScreen(
                         text = "Shipment Manifest (${items.size} SKUs)",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AppTextPrimaryLight
+                        color = textPrimary
                     )
 
                     Spacer(Modifier.height(12.dp))
@@ -381,7 +425,7 @@ fun MovementDetailScreen(
                         Text(
                             text = "No items detailed in manifest",
                             fontSize = 13.sp,
-                            color = AppTextSecondaryLight
+                            color = textSecondary
                         )
                     } else {
                         items.forEachIndexed { index, item ->
@@ -397,43 +441,43 @@ fun MovementDetailScreen(
                                         text = item.productName,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = AppTextPrimaryLight,
+                                        color = textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = "SKU: ${item.sku} • $${String.format(Locale.US, "%.2f", item.unitCost)} / unit",
                                         fontSize = 12.sp,
-                                        color = AppTextSecondaryLight
+                                        color = textSecondary
                                     )
                                 }
                                 Text(
                                     text = "+${item.quantity}",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = AppPrimary
+                                    color = accentText
                                 )
                             }
                             if (index < items.size - 1) {
-                                HorizontalDivider(color = Color(0xFFF8FAFC))
+                                HorizontalDivider(color = borderCol.copy(alpha = 0.6f))
                             }
                         }
                     }
 
                     Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = Color(0xFFF1F5F9))
+                    HorizontalDivider(color = borderCol)
                     Spacer(Modifier.height(12.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = "Total Valuation", fontSize = 14.sp, color = AppTextSecondaryLight)
+                        Text(text = "Total Valuation", fontSize = 14.sp, color = textSecondary)
                         Text(
                             text = "$${String.format(Locale.US, "%.2f", order.totalAmount)}",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = AppPrimary
+                            color = accentText
                         )
                     }
                 }
@@ -443,19 +487,20 @@ fun MovementDetailScreen(
             if (order.ownerNote.isNotBlank() || order.supplierNote.isNotBlank()) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = Color.White,
-                    shadowElevation = 1.dp,
+                    color = cardBg,
+                    border = BorderStroke(1.dp, borderCol),
+                    shadowElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         if (order.ownerNote.isNotBlank()) {
-                            Text(text = "Owner Note", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppTextSecondaryLight)
-                            Text(text = order.ownerNote, fontSize = 13.sp, color = AppTextPrimaryLight)
+                            Text(text = "Owner Note", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = textSecondary)
+                            Text(text = order.ownerNote, fontSize = 13.sp, color = textPrimary)
                             Spacer(Modifier.height(8.dp))
                         }
                         if (order.supplierNote.isNotBlank()) {
-                            Text(text = "Supplier Dispatch Note", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppTextSecondaryLight)
-                            Text(text = order.supplierNote, fontSize = 13.sp, color = AppTextPrimaryLight)
+                            Text(text = "Supplier Dispatch Note", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = textSecondary)
+                            Text(text = order.supplierNote, fontSize = 13.sp, color = textPrimary)
                         }
                     }
                 }
@@ -471,13 +516,13 @@ fun MovementDetailScreen(
             onDismissRequest = { showRejectConfirmDialog = false },
             sheetState = rejectSheetState,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = cardBg,
             dragHandle = {
                 BottomSheetDefaults.DragHandle(
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                     width = 44.dp,
                     height = 5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    color = if (isDarkTheme) textSecondary.copy(alpha = 0.4f) else M3DragHandle
                 )
             }
         ) {
@@ -493,19 +538,29 @@ fun MovementDetailScreen(
                 Text(
                     text = "Reject Inbound Delivery",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = textPrimary
                 )
                 Text(
                     text = "Please enter reason for rejecting this inbound shipment:",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = textSecondary
                 )
                 OutlinedTextField(
                     value = rejectReason,
                     onValueChange = { rejectReason = it },
-                    placeholder = { Text("Damaged goods / wrong manifest / expired") },
+                    placeholder = { Text("Damaged goods / wrong manifest / expired", color = textSecondary) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = textPrimary,
+                        unfocusedTextColor = textPrimary,
+                        focusedBorderColor = M3PrimaryPurple,
+                        unfocusedBorderColor = borderCol,
+                        focusedContainerColor = innerBg,
+                        unfocusedContainerColor = innerBg,
+                        cursorColor = M3PrimaryPurple
+                    )
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -513,10 +568,11 @@ fun MovementDetailScreen(
                 ) {
                     OutlinedButton(
                         onClick = { showRejectConfirmDialog = false },
+                        border = BorderStroke(1.dp, borderCol),
                         modifier = Modifier.weight(1f).height(46.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Cancel")
+                        Text("Cancel", color = textPrimary)
                     }
                     Button(
                         onClick = {
@@ -525,7 +581,7 @@ fun MovementDetailScreen(
                         },
                         modifier = Modifier.weight(1.3f).height(46.dp),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                        colors = ButtonDefaults.buttonColors(containerColor = M3StatusErrorFg)
                     ) {
                         Text("Reject Shipment", color = Color.White, fontWeight = FontWeight.Bold)
                     }
@@ -538,6 +594,7 @@ fun MovementDetailScreen(
 @Composable
 private fun MovementInfoRow(
     label: String,
+    labelColor: Color,
     valueContent: @Composable () -> Unit
 ) {
     Row(
@@ -548,7 +605,7 @@ private fun MovementInfoRow(
         Text(
             text = label,
             fontSize = 13.sp,
-            color = AppTextSecondaryLight
+            color = labelColor
         )
         valueContent()
     }

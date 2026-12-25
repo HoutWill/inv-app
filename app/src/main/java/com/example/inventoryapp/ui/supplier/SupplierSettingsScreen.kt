@@ -15,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,14 +79,17 @@ fun SupplierSettingsScreen(
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(cleanName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = textPrimary, maxLines = 1)
-                        Text(user.email.ifBlank { "supplier@nawano.com" }, fontSize = 12.5.sp, color = textSecondary, maxLines = 1)
+                        Text(user.email.ifBlank { "No email set" }, fontSize = 12.5.sp, color = textSecondary, maxLines = 1)
                     }
-                    Surface(shape = CircleShape, color = M3StatusDoneBg) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isDarkTheme) AppEmerald.copy(alpha = 0.22f) else M3StatusDoneBg
+                    ) {
                         Text(
                             text = "Verified",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = M3StatusDoneFg,
+                            color = if (isDarkTheme) Color(0xFF34D399) else M3StatusDoneFg,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
@@ -117,11 +119,11 @@ fun SupplierSettingsScreen(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = textSecondary, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Badge, contentDescription = null, tint = textSecondary, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Loading Dock", fontSize = 12.sp, color = textSecondary)
-                            Text("450 Harbor Way, Bay 4, Toronto, ON", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textPrimary)
+                            Text("Partner ID", fontSize = 12.sp, color = textSecondary)
+                            Text(user.uniqueCode.ifBlank { "Not assigned" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textPrimary)
                         }
                     }
                     HorizontalDivider(color = if (isDarkTheme) AppDarkOutline else M3CardBorder)
@@ -133,7 +135,7 @@ fun SupplierSettingsScreen(
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Dispatch Desk", fontSize = 12.sp, color = textSecondary)
-                            Text("+1 (555) 234-8901", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textPrimary)
+                            Text(user.phoneNumber.ifBlank { "Not set" }, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = textPrimary)
                         }
                     }
                 }
@@ -214,10 +216,11 @@ fun SupplierSettingsScreen(
 
         // 4. Clean Account Logout Action
         item {
+            val logoutFg = if (isDarkTheme) Color(0xFFFCA5A5) else M3StatusErrorFg
             Surface(
                 onClick = onLogout,
                 shape = CircleShape,
-                color = if (isDarkTheme) Color(0xFF2D1515) else M3StatusErrorBg,
+                color = if (isDarkTheme) AppRose.copy(alpha = 0.16f) else M3StatusErrorBg,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -225,9 +228,9 @@ fun SupplierSettingsScreen(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = M3StatusErrorFg, modifier = Modifier.size(19.dp))
+                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = logoutFg, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Log Out", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = M3StatusErrorFg)
+                    Text("Log Out", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = logoutFg)
                 }
             }
         }

@@ -15,12 +15,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.data.local.entity.ProductEntity
-import com.example.inventoryapp.ui.theme.AppPrimary
-import com.example.inventoryapp.ui.theme.rememberSafeModalBottomSheetState
+import com.example.inventoryapp.ui.theme.*
 import com.example.inventoryapp.util.AppCurrency
 import com.example.inventoryapp.util.CurrencyFormatter
 import java.text.SimpleDateFormat
@@ -43,6 +43,26 @@ fun PosHoldCartBottomSheet(
     onConfirmHold: (label: String, note: String) -> Unit
 ) {
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White
+    val cardBg = if (isDarkTheme) AppDarkCard else M3BgLightAlt
+    val borderCol = if (isDarkTheme) AppDarkOutline else M3CardBorder
+    val textPrimary = if (isDarkTheme) AppTextPrimaryDark else AppTextPrimaryLight
+    val textSecondary = if (isDarkTheme) AppTextSecondaryDark else AppTextSecondaryLight
+    val amberFg = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706)
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = M3PrimaryPurple,
+        unfocusedBorderColor = borderCol,
+        focusedContainerColor = cardBg,
+        unfocusedContainerColor = cardBg,
+        focusedTextColor = textPrimary,
+        unfocusedTextColor = textPrimary,
+        focusedLabelColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
+        unfocusedLabelColor = textSecondary,
+        focusedPlaceholderColor = textSecondary.copy(alpha = 0.65f),
+        unfocusedPlaceholderColor = textSecondary.copy(alpha = 0.65f),
+        cursorColor = M3PrimaryPurple
+    )
 
     val itemCount = cart.values.sum()
     val totalAmountUsd = cart.entries.sumOf { (prodId, qty) ->
@@ -63,10 +83,10 @@ fun PosHoldCartBottomSheet(
                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 width = 44.dp,
                 height = 5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                color = if (isDarkTheme) AppDarkOutline else M3DragHandle
             )
         },
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = sheetBg,
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
@@ -96,7 +116,7 @@ fun PosHoldCartBottomSheet(
                             Icon(
                                 imageVector = Icons.Default.BookmarkAdd,
                                 contentDescription = null,
-                                tint = Color(0xFFD97706),
+                                tint = amberFg,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -119,7 +139,7 @@ fun PosHoldCartBottomSheet(
 
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -132,8 +152,8 @@ fun PosHoldCartBottomSheet(
             // Cart Summary Preview Card
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+                color = cardBg,
+                border = BorderStroke(1.dp, borderCol),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -184,6 +204,7 @@ fun PosHoldCartBottomSheet(
                 placeholder = { Text("e.g. Table 4, John Doe, Takeaway") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
+                colors = fieldColors,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -196,6 +217,7 @@ fun PosHoldCartBottomSheet(
                 singleLine = false,
                 maxLines = 2,
                 shape = RoundedCornerShape(12.dp),
+                colors = fieldColors,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -209,6 +231,8 @@ fun PosHoldCartBottomSheet(
                 OutlinedButton(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, borderCol),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = textPrimary),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
