@@ -1,4 +1,5 @@
 package com.example.inventoryapp.feature.supplier
+import androidx.compose.ui.graphics.luminance
 import android.widget.Toast
 import com.example.inventoryapp.feature.dashboard.DrawerEdgeSwipeZone
 import com.example.inventoryapp.feature.dashboard.EditProfileBottomSheet
@@ -11,7 +12,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -82,7 +82,7 @@ fun SupplierOrdersScreen(
     user: UserEntity,
     orders: List<PurchaseOrderEntity> = emptyList(),
     products: List<ProductEntity> = emptyList(),
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     onToggleTheme: () -> Unit = {},
     onConfirmOrder: (String, String?) -> Unit = { _, _ -> },
     onRejectOrder: (String, String) -> Unit = { _, _ -> },

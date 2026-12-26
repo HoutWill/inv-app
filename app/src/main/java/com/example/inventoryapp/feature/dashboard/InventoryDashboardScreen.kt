@@ -1,4 +1,5 @@
 package com.example.inventoryapp.feature.dashboard
+import androidx.compose.ui.graphics.luminance
 import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
@@ -9,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -137,7 +137,7 @@ fun InventoryDashboardScreen(
     posViewModel: PosViewModel? = null,
     partnerViewModel: PartnerViewModel? = null,
     currentUser: UserEntity? = null,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     onToggleTheme: () -> Unit = {},
     userName: String = "Account",
     userRole: String = "Middleman • Inventory HQ",
@@ -2876,7 +2876,7 @@ private fun OperationalCardsGrid(
             }
             OverviewStripCard(
                 label = "Pending",
-                labelColor = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706),
+                labelColor = if (isDarkTheme) Color(0xFFFBBF24) else M3StatusPendingFg,
                 value = "$pendingOrdersCount ${if (pendingOrdersCount == 1) "Order" else "Orders"}",
                 isDarkTheme = isDarkTheme,
                 onClick = onNavigateToUpcoming

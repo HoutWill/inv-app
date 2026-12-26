@@ -1,8 +1,8 @@
 package com.example.inventoryapp.feature.inventory
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -61,7 +61,7 @@ import java.util.Locale
 fun StockAuditLogsScreen(
     transactions: List<StockTransactionEntity>,
     onBack: () -> Unit,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     modifier: Modifier = Modifier
 ) {
     var selectedFilter by remember { mutableStateOf("All") }
@@ -389,7 +389,7 @@ fun StockTransactionHistoryScreen(
 fun StockTransactionHistoryDialog(
     transactions: List<StockTransactionEntity>,
     onDismiss: () -> Unit,
-    isDarkTheme: Boolean = isSystemInDarkTheme()
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
 ) {
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetBg = if (isDarkTheme) AppDarkSurface else Color.White

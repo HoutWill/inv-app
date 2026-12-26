@@ -1,7 +1,7 @@
 package com.example.inventoryapp.feature.inventory
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -46,7 +46,7 @@ fun UpcomingItemsBottomSheet(
     onRequestSupply: ((ProductEntity) -> Unit)? = null
 ) {
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
-    val isDarkTheme = isSystemInDarkTheme()
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     // Items that need attention: quantity <= reorderLevel or quantity <= 5
     val upcomingItems = remember(products) {
@@ -245,7 +245,7 @@ private fun UpcomingItemRow(
     onRequestSupply: (() -> Unit)? = null
 ) {
     val isOut = product.quantity <= 0
-    val isDarkTheme = isSystemInDarkTheme()
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val canRequest = product.canRequestSupply && onRequestSupply != null
     val statusBg = if (isOut) {
         if (isDarkTheme) Color(0xFF7F1D1D).copy(alpha = 0.45f) else M3StatusErrorBg

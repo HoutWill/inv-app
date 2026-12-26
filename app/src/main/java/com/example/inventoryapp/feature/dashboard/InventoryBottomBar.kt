@@ -1,4 +1,5 @@
 package com.example.inventoryapp.feature.dashboard
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -8,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,7 +64,7 @@ fun InventoryBottomBar(
         modifier = modifier.padding(top = 18.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        val isDarkTheme = isSystemInDarkTheme()
+        val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(32.dp),

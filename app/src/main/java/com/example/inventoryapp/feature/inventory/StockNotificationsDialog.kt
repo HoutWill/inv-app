@@ -1,7 +1,7 @@
 package com.example.inventoryapp.feature.inventory
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -97,7 +97,7 @@ fun StockNotificationsDialog(
     purchaseOrders: List<PurchaseOrderEntity> = emptyList(),
     suppliers: List<SupplierEntity> = emptyList(),
     partnerRequests: List<PartnerConnectionWithUser> = emptyList(),
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     onDismiss: () -> Unit,
     onRestock: (ProductEntity, Int) -> Unit,
     onOpenProduct: (ProductEntity) -> Unit = {},

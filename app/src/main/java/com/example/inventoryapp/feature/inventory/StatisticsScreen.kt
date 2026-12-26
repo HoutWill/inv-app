@@ -1,11 +1,11 @@
 package com.example.inventoryapp.feature.inventory
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -93,7 +93,7 @@ fun StatisticsScreen(
     outOfStockCount: Int,
     products: List<ProductEntity> = emptyList(),
     transactions: List<StockTransactionEntity> = emptyList(),
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     modifier: Modifier = Modifier
 ) {
     val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
@@ -1007,7 +1007,7 @@ fun StatisticsScreen(
 private fun DatePickerBottomSheet(
     selectedDate: Calendar,
     transactions: List<StockTransactionEntity>,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     onDateSelected: (Calendar) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1335,7 +1335,7 @@ private fun MinimalExpenseRowItem(expense: ExpenseReportItem) {
 @Composable
 private fun SetTargetDialog(
     currentTarget: Double,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     onDismiss: () -> Unit,
     onTargetSaved: (Double) -> Unit
 ) {
@@ -1463,7 +1463,7 @@ private fun SetTargetDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AbcAnalysisGuideDialog(
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)

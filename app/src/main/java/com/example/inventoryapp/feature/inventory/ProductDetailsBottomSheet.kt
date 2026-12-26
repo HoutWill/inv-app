@@ -1,4 +1,5 @@
 package com.example.inventoryapp.feature.inventory
+import androidx.compose.ui.graphics.luminance
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -15,7 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -93,7 +93,7 @@ fun ProductDetailsBottomSheet(
     var customAdjustmentNote by remember { mutableStateOf("") }
     var customAdjustmentIsAdd by remember { mutableStateOf(true) }
 
-    val isDarkTheme = isSystemInDarkTheme()
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val bgCard = if (isDarkTheme) AppDarkSurface else Color(0xFFFAFAF8)
     val cardSurface = if (isDarkTheme) AppDarkCard else Color.White
     val chipBg = if (isDarkTheme) AppDarkBackground else Color(0xFFF1F5F9)

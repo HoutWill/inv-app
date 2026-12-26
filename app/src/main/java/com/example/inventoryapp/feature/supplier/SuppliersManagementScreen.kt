@@ -1,8 +1,8 @@
 package com.example.inventoryapp.feature.supplier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,7 +49,7 @@ fun SuppliersManagementScreen(
     onReportIssue: ((SupplierEntity) -> Unit)? = null,
     onOpenConnectPartner: (() -> Unit)? = null,
     onClearAllSuppliers: (() -> Unit)? = null,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     modifier: Modifier = Modifier
 ) {
     val bgMain = if (isDarkTheme) AppDarkBackground else M3BgLight

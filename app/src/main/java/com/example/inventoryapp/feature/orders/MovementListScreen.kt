@@ -1,8 +1,8 @@
 package com.example.inventoryapp.feature.orders
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -71,7 +71,7 @@ fun MovementListScreen(
     onLogMovement: (product: ProductEntity, delta: Int, type: String, note: String) -> Unit = { _, _, _, _ -> },
     onBack: () -> Unit,
     onScanClicked: () -> Unit,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     modifier: Modifier = Modifier
 ) {
     var selectedFilterIndex by remember { mutableIntStateOf(0) }
@@ -339,7 +339,7 @@ fun MovementListScreen(
 @Composable
 private fun MovementCard(
     item: MovementActivityItem,
-    isDarkTheme: Boolean = isSystemInDarkTheme()
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
 ) {
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
     val cardBg = if (isDarkTheme) AppDarkSurface else Color.White
@@ -503,7 +503,7 @@ private fun MovementCard(
 @Composable
 private fun CreateMovementDialog(
     products: List<ProductEntity>,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     onDismiss: () -> Unit,
     onCreate: (product: ProductEntity, delta: Int, type: String, note: String) -> Unit
 ) {

@@ -1,4 +1,5 @@
 package com.example.inventoryapp.feature.pos
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -6,7 +7,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -135,7 +135,7 @@ fun PosRegisterScreen(
     onOpenCheckout: () -> Unit,
     onHoldCart: () -> Unit = {},
     onOpenPartnerNetwork: () -> Unit = {},
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     isCartMinimized: Boolean = false,
     isBottomBarVisible: Boolean = true,
     onToggleCartMinimized: (() -> Unit)? = null,
@@ -731,7 +731,7 @@ fun PosRegisterScreen(
 private fun PosProductCard(
     product: ProductEntity,
     quantityInCart: Int,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkTheme: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f,
     currency: AppCurrency = AppCurrency.USD,
     exchangeRate: Double = CurrencyFormatter.DEFAULT_EXCHANGE_RATE,
     onAdd: () -> Unit,
