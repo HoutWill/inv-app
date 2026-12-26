@@ -36,6 +36,9 @@ class FakeSupplierIssueDao : SupplierIssueDao {
     override fun observeIssuesForSupplier(supplierId: String): Flow<List<SupplierIssueEntity>> =
         MutableStateFlow(store.values.filter { it.supplierId == supplierId })
 
+    override fun observeIssuesForMiddleman(middlemanId: String): Flow<List<SupplierIssueEntity>> =
+        MutableStateFlow(store.values.filter { it.middlemanId == middlemanId })
+
     override fun observeOpenIssuesCount(): Flow<Int> =
         MutableStateFlow(
             store.values.count {

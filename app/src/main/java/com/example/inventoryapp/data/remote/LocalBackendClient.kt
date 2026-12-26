@@ -33,7 +33,8 @@ data class BackendSyncResult(
     val message: String,
     val syncedCount: Int = 0,
     val failedCount: Int = 0,
-    val skippedCount: Int = 0
+    val skippedCount: Int = 0,
+    val errors: List<String> = emptyList()
 )
 
 /**
@@ -45,6 +46,7 @@ object LocalBackendClient {
     private const val PREFS_NAME = "nawano_settings"
     private const val KEY_BASE_URL = "backend_base_url"
     private const val KEY_TOKEN = "backend_jwt_token"
+    private const val MAX_INLINE_ERRORS = 3
 
     // Android Emulator routes 10.0.2.2 -> host PC localhost:8000.
     // On a physical phone, change this in Settings to http://<PC_LAN_IP>:8000
@@ -62,9 +64,7 @@ object LocalBackendClient {
 
     fun getBaseUrl(context: Context): String {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (cachedToken == null) {
-            cachedToken = prefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() }
-        }
+        cachedToken = prefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() }
         return (prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL)
             .trim()
             .trimEnd('/')
@@ -96,16 +96,24 @@ object LocalBackendClient {
             .apply {
                 if (normalized == null) remove(KEY_TOKEN) else putString(KEY_TOKEN, normalized)
             }
-            .apply()
+            .commit()
+    }
+
+    private fun resolveToken(token: String?, context: Context?): String? = when {
+        token != null -> token.trim().takeIf { it.isNotBlank() }
+        context != null -> getToken(context)
+        else -> cachedToken
     }
 
     suspend fun checkHealth(
         baseUrl: String,
-        token: String? = cachedToken
+        token: String? = null,
+        context: Context? = null
     ): BackendHealthResult = withContext(Dispatchers.IO) {
         try {
             val clean = baseUrl.trim().trimEnd('/')
-            val (code, body) = request("GET", "$clean/health", null, token = token, timeoutMs = 4000)
+            val resolvedToken = resolveToken(token, context)
+            val (code, body) = request("GET", "$clean/health", null, token = resolvedToken, timeoutMs = 4000)
             if (code in 200..299) {
                 val json = runCatching { JSONObject(body) }.getOrNull()
                 val db = json?.optString("database", "sqlite") ?: "sqlite"
@@ -136,10 +144,12 @@ object LocalBackendClient {
         stockTransactions: List<StockTransactionEntity> = emptyList(),
         salesOrders: List<SalesOrderEntity> = emptyList(),
         parkedCarts: List<ParkedCartEntity> = emptyList(),
-        token: String? = cachedToken
+        token: String? = null,
+        context: Context? = null
     ): BackendSyncResult = withContext(Dispatchers.IO) {
         val clean = baseUrl.trim().trimEnd('/')
-        val health = checkHealth(clean, token = token)
+        val resolvedToken = resolveToken(token, context)
+        val health = checkHealth(clean, token = resolvedToken)
         if (!health.isConnected) {
             return@withContext BackendSyncResult(false, "Offline: ${health.message}")
         }
@@ -147,7 +157,7 @@ object LocalBackendClient {
         var syncedCount = 0
         var failedCount = 0
         var skippedCount = 0
-        var lastError: String? = null
+        val errorCounts = linkedMapOf<String, Int>()
 
         fun recordResult(label: String, result: UpsertResult) {
             when (result) {
@@ -155,9 +165,14 @@ object LocalBackendClient {
                 UpsertResult.Skipped -> skippedCount++
                 is UpsertResult.Failure -> {
                     failedCount++
-                    lastError = "$label: HTTP ${result.code}"
+                    val key = "$label: HTTP ${result.code}"
+                    errorCounts[key] = (errorCounts[key] ?: 0) + 1
                 }
             }
+        }
+
+        fun formatErrors(): List<String> = errorCounts.entries.map { (key, count) ->
+            if (count > 1) "$key (x$count)" else key
         }
 
         try {
@@ -174,7 +189,7 @@ object LocalBackendClient {
                     put("note", sup.note)
                     put("is_active", sup.isActive)
                 }
-                val res = upsert("$clean/api/v1/suppliers", sup.id, payload, token)
+                val res = upsert("$clean/api/v1/suppliers", sup.id, payload, resolvedToken)
                 if (res == UpsertResult.Success) validSupplierIds.add(sup.id)
                 recordResult("supplier", res)
             }
@@ -206,7 +221,7 @@ object LocalBackendClient {
                     id = currentUser.id,
                     patchPayload = patchPayload,
                     postPayload = postPayload,
-                    token = token
+                    token = resolvedToken
                 )
                 recordResult("user", res)
             }
@@ -224,7 +239,7 @@ object LocalBackendClient {
                 }
                 recordResult(
                     "partner_connection",
-                    upsert("$clean/api/v1/partner-connections", pc.id, payload, token)
+                    upsert("$clean/api/v1/partner-connections", pc.id, payload, resolvedToken)
                 )
             }
 
@@ -250,8 +265,9 @@ object LocalBackendClient {
                         put("supplier_id", p.supplierId)
                     }
                     put("reorder_qty", p.reorderQty.coerceAtLeast(0))
+                    if (p.ownerId.isNotBlank()) put("owner_id", p.ownerId)
                 }
-                val res = upsert("$clean/api/v1/products", p.id, payload, token)
+                val res = upsert("$clean/api/v1/products", p.id, payload, resolvedToken)
                 if (res == UpsertResult.Success) validProductIds.add(p.id)
                 recordResult("product", res)
             }
@@ -290,7 +306,7 @@ object LocalBackendClient {
                     po.receivedAt?.let { put("received_at", toIso(it)) }
                     po.cancelledAt?.let { put("cancelled_at", toIso(it)) }
                 }
-                val res = upsert("$clean/api/v1/purchase-orders", po.id, payload, token)
+                val res = upsert("$clean/api/v1/purchase-orders", po.id, payload, resolvedToken)
                 if (res == UpsertResult.Success) validOrderIds.add(po.id)
                 recordResult("purchase_order", res)
             }
@@ -314,7 +330,7 @@ object LocalBackendClient {
                 }
                 recordResult(
                     "purchase_order_item",
-                    upsert("$clean/api/v1/purchase-order-items", item.id, payload, token)
+                    upsert("$clean/api/v1/purchase-order-items", item.id, payload, resolvedToken)
                 )
             }
 
@@ -339,10 +355,11 @@ object LocalBackendClient {
                         put("order_id", tx.orderId)
                     }
                     tx.unitCost?.let { put("unit_cost", formatDecimal(it)) }
+                    if (tx.ownerId.isNotBlank()) put("owner_id", tx.ownerId)
                 }
                 recordResult(
                     "stock_transaction",
-                    upsert("$clean/api/v1/stock-transactions", tx.id, payload, token)
+                    upsert("$clean/api/v1/stock-transactions", tx.id, payload, resolvedToken)
                 )
             }
 
@@ -376,7 +393,7 @@ object LocalBackendClient {
                 }
                 recordResult(
                     "supplier_issue",
-                    upsert("$clean/api/v1/supplier-issues", issue.id, payload, token)
+                    upsert("$clean/api/v1/supplier-issues", issue.id, payload, resolvedToken)
                 )
             }
 
@@ -417,10 +434,11 @@ object LocalBackendClient {
                     parseJsonOrNull(so.returnedItemsJson)?.let { put("returned_items_json", it) }
                     so.refundedAt?.let { put("refunded_at", toIso(it)) }
                     so.settledAt?.let { put("settled_at", toIso(it)) }
+                    if (so.ownerId.isNotBlank()) put("owner_id", so.ownerId)
                 }
                 recordResult(
                     "sales_order",
-                    upsert("$clean/api/v1/sales-orders", so.id, payload, token)
+                    upsert("$clean/api/v1/sales-orders", so.id, payload, resolvedToken)
                 )
             }
 
@@ -433,10 +451,11 @@ object LocalBackendClient {
                     parseJsonOrNull(cart.itemsJson)?.let { put("items_json", it) }
                     put("total_amount_usd", formatDecimal(cart.totalAmountUsd))
                     put("item_count", cart.itemCount.coerceAtLeast(0))
+                    if (cart.ownerId.isNotBlank()) put("owner_id", cart.ownerId)
                 }
                 recordResult(
                     "parked_cart",
-                    upsert("$clean/api/v1/parked-carts", cart.id, payload, token)
+                    upsert("$clean/api/v1/parked-carts", cart.id, payload, resolvedToken)
                 )
             }
 
@@ -450,22 +469,33 @@ object LocalBackendClient {
                     skippedCount = skippedCount
                 )
             } else {
-                val detail = lastError?.let { " ($it)" }.orEmpty()
+                val allErrors = formatErrors()
+                val shown = allErrors.take(MAX_INLINE_ERRORS)
+                val extra = allErrors.size - shown.size
+                val summary = if (extra > 0) {
+                    "${shown.joinToString(", ")}, +$extra more"
+                } else {
+                    shown.joinToString(", ")
+                }
+                val detail = if (summary.isNotEmpty()) " ($summary)" else ""
                 BackendSyncResult(
                     isSuccess = false,
                     message = "Synced $syncedCount, failed $failedCount$skippedSuffix$detail",
                     syncedCount = syncedCount,
                     failedCount = failedCount,
-                    skippedCount = skippedCount
+                    skippedCount = skippedCount,
+                    errors = allErrors
                 )
             }
         } catch (e: Exception) {
+            val allErrors = formatErrors() + listOfNotNull(e.message?.takeIf { it.isNotBlank() })
             BackendSyncResult(
                 isSuccess = false,
                 message = "Sync error after $syncedCount synced: ${e.message ?: "Unknown"}",
                 syncedCount = syncedCount,
                 failedCount = failedCount + 1,
-                skippedCount = skippedCount
+                skippedCount = skippedCount,
+                errors = allErrors
             )
         }
     }
@@ -511,7 +541,7 @@ object LocalBackendClient {
         method: String,
         urlString: String,
         jsonBody: String?,
-        token: String? = cachedToken,
+        token: String?,
         timeoutMs: Int = 6000
     ): Pair<Int, String> {
         val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {

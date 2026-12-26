@@ -285,11 +285,10 @@ class SupplierViewModel(
     ) {
         viewModelScope.launch {
             val activeId = _activeSupplierId.value
-            val stamped = if (product.supplierId.isNullOrBlank() && activeId.isNotBlank()) {
-                product.copy(supplierId = activeId)
-            } else {
-                product
-            }
+            val stamped = product.copy(
+                supplierId = product.supplierId?.takeIf { it.isNotBlank() } ?: activeId.ifBlank { null },
+                ownerId = product.ownerId.ifBlank { activeId }
+            )
             val result = inventoryRepository.addProductResult(stamped)
             if (result.isSuccess) {
                 onResult(true, null)

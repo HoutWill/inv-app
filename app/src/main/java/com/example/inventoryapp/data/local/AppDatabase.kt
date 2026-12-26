@@ -40,7 +40,7 @@ import com.example.inventoryapp.data.local.entity.UserEntity
         ParkedCartEntity::class,
         SupplierIssueEntity::class
     ],
-    version = 15,
+    version = 17,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -310,6 +310,26 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `products` ADD COLUMN `ownerId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_products_ownerId` ON `products` (`ownerId`)")
+                db.execSQL("ALTER TABLE `stock_transactions` ADD COLUMN `ownerId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_transactions_ownerId` ON `stock_transactions` (`ownerId`)")
+                db.execSQL("ALTER TABLE `sales_orders` ADD COLUMN `ownerId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sales_orders_ownerId` ON `sales_orders` (`ownerId`)")
+                db.execSQL("ALTER TABLE `parked_carts` ADD COLUMN `ownerId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_parked_carts_ownerId` ON `parked_carts` (`ownerId`)")
+            }
+        }
+
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `suppliers` ADD COLUMN `ownerId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_suppliers_ownerId` ON `suppliers` (`ownerId`)")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = try {
@@ -318,7 +338,7 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         "inventory_database"
                     )
-                        .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_6_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+                        .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_6_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
                         .fallbackToDestructiveMigration(true)
                         .build()
                 } catch (e: Exception) {

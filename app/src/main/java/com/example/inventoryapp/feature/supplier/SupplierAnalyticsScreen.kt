@@ -117,11 +117,8 @@ fun SupplierAnalyticsScreen(
             when (selectedPeriod) {
                 SupplierAnalyticsDateFilter.TODAY -> startOfDay(nowCal.timeInMillis) to endOfDay(nowCal.timeInMillis)
                 SupplierAnalyticsDateFilter.THIS_WEEK -> {
-                    val cal = (nowCal.clone() as Calendar).apply {
-                        firstDayOfWeek = Calendar.MONDAY
-                        set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
-                    }
-                    startOfDay(cal.timeInMillis) to Long.MAX_VALUE
+                    val cal = startOfMondayWeek(nowCal)
+                    cal.timeInMillis to Long.MAX_VALUE
                 }
                 SupplierAnalyticsDateFilter.THIS_MONTH -> {
                     val cal = (nowCal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
@@ -145,38 +142,34 @@ fun SupplierAnalyticsScreen(
         }
     }
 
-    val revenue = remember(filteredOrders) { filteredOrders.sumOf { it.totalAmount } }
+    val activeOrders = remember(filteredOrders) {
+        filteredOrders.filter {
+            it.status != PurchaseOrderStatus.REJECTED && it.status != PurchaseOrderStatus.CANCELLED
+        }
+    }
+    val revenue = remember(activeOrders) { activeOrders.sumOf { it.totalAmount } }
     val orderCount = filteredOrders.size
-    val totalUnits = remember(filteredOrders) { filteredOrders.sumOf { it.totalQuantity } }
-    val fulfilledRate = remember(filteredOrders) {
-        if (filteredOrders.isEmpty()) 0
+    val totalUnits = remember(activeOrders) { activeOrders.sumOf { it.totalQuantity } }
+    val fulfilledRate = remember(activeOrders) {
+        if (activeOrders.isEmpty()) 0
         else {
-            val done = filteredOrders.count {
+            val done = activeOrders.count {
                 it.status == PurchaseOrderStatus.RECEIVED || it.status == PurchaseOrderStatus.DELIVERED
             }
-            ((done.toDouble() / filteredOrders.size.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+            ((done.toDouble() / activeOrders.size.toDouble()) * 100.0).toInt().coerceIn(0, 100)
         }
     }
 
-    // Pure Compose 7-bar weekly activity math
+    // Pure Compose 7-bar weekly activity math (Monday-anchored, locale-independent)
     val dayLabels = remember { listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun") }
-    val (dailyCounts, highlightIdx) = remember(filteredOrders) {
-        val cal = Calendar.getInstance().apply {
-            firstDayOfWeek = Calendar.MONDAY
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val todayIdx = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
-        val weekStart = (cal.clone() as Calendar).apply {
-            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
-        }.timeInMillis
-        val dayMs = 24L * 60L * 60L * 1000L
+    val (dailyCounts, highlightIdx) = remember(activeOrders) {
+        val nowCal = Calendar.getInstance()
+        val todayIdx = (nowCal.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+        val weekStartCal = startOfMondayWeek(nowCal)
         val counts = IntArray(7) { idx ->
-            val start = weekStart + idx * dayMs
-            val end = start + dayMs
-            filteredOrders.count { it.createdAt in start until end }
+            val dayStart = (weekStartCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, idx) }.timeInMillis
+            val dayEnd = (weekStartCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, idx + 1) }.timeInMillis
+            activeOrders.count { it.createdAt in dayStart until dayEnd }
         }
         val peak = counts.indices.maxByOrNull { counts[it] } ?: todayIdx
         counts to (if ((counts.maxOrNull() ?: 0) > 0) peak else todayIdx)
@@ -284,7 +277,7 @@ fun SupplierAnalyticsScreen(
                 ) {
                     CleanAnalyticsKpiCard(
                         label = "Revenue",
-                        value = "$${String.format(Locale.US, "%,.0f", revenue)}",
+                        value = "$${String.format(Locale.US, "%,.2f", revenue)}",
                         isDarkTheme = isDarkTheme,
                         modifier = Modifier.weight(1f)
                     )
@@ -385,13 +378,13 @@ fun SupplierAnalyticsScreen(
             isDarkTheme = isDarkTheme,
             onDismiss = { showFilterSheet = false },
             onApply = { period, buyer, status ->
-                selectedPeriod = period
-                selectedBuyer = buyer
-                selectedStatus = status
-                if (period != SupplierAnalyticsDateFilter.ALL_TIME) {
+                if (period != selectedPeriod) {
                     rangeStartMillis = null
                     rangeEndMillis = null
                 }
+                selectedPeriod = period
+                selectedBuyer = buyer
+                selectedStatus = status
                 showFilterSheet = false
             }
         )
@@ -848,6 +841,15 @@ private fun SelectDateRangeBottomSheet(
             }
         }
     }
+}
+
+private fun startOfMondayWeek(reference: Calendar): Calendar = (reference.clone() as Calendar).apply {
+    set(Calendar.HOUR_OF_DAY, 0)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+    val daysSinceMonday = (get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+    add(Calendar.DAY_OF_YEAR, -daysSinceMonday)
 }
 
 private fun startOfDay(millis: Long): Long = Calendar.getInstance().apply {

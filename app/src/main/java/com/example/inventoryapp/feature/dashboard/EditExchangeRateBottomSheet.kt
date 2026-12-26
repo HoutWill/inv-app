@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.inventoryapp.core.theme.*
+import com.example.inventoryapp.core.util.CurrencyFormatter
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -224,7 +225,7 @@ fun EditExchangeRateBottomSheet(
 
                     val samples = listOf(1.0, 5.0, 20.0, 100.0)
                     samples.forEachIndexed { index, usd ->
-                        val khr = (usd * activeRate).toLong()
+                        val khr = CurrencyFormatter.toKhr(usd, activeRate)
                         val khrFormatted = NumberFormat.getNumberInstance(Locale.US).format(khr)
                         Row(
                             horizontalArrangement = Arrangement.SpaceBetween,

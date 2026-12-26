@@ -17,6 +17,7 @@ import com.example.inventoryapp.data.repository.SupplierRepository
 import com.example.inventoryapp.feature.dashboard.CategoryHierarchy
 import com.example.inventoryapp.feature.dashboard.ProductSortOption
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -75,6 +78,7 @@ private data class CatalogLookupState(
  *
  * Uses constructor-injected repositories and optional callbacks so it can be unit-tested on the JVM.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class InventoryCatalogViewModel(
     private val inventoryRepository: InventoryRepository,
     private val supplierRepository: SupplierRepository,
@@ -82,6 +86,20 @@ class InventoryCatalogViewModel(
     private val fetchProductById: (suspend (String) -> ProductEntity?)? = null,
     private val onLowStockAlert: ((product: ProductEntity, remainingQty: Int) -> Unit)? = null
 ) : ViewModel() {
+
+    private val _activeOwnerId = MutableStateFlow("")
+    val activeOwnerId: StateFlow<String> = _activeOwnerId.asStateFlow()
+
+    fun bindOwner(ownerId: String) {
+        if (_activeOwnerId.value != ownerId) {
+            _activeOwnerId.value = ownerId
+            _scannedSku.value = null
+            _onlineProduct.value = null
+            _searchQuery.value = ""
+            _selectedCategory.value = "All"
+            _selectedSubcategory.value = "All"
+        }
+    }
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -107,10 +125,25 @@ class InventoryCatalogViewModel(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
-    val allProducts: StateFlow<List<ProductEntity>> = inventoryRepository.allProducts
+    private val scopedProductsFlow: Flow<List<ProductEntity>> = _activeOwnerId
+        .flatMapLatest { id ->
+            if (id.isBlank()) inventoryRepository.allProducts else inventoryRepository.getProductsForOwner(id)
+        }
+
+    private val scopedTransactionsFlow: Flow<List<StockTransactionEntity>> = _activeOwnerId
+        .flatMapLatest { id ->
+            if (id.isBlank()) inventoryRepository.allTransactions else inventoryRepository.getTransactionsForOwner(id)
+        }
+
+    private val scopedLowStockFlow: Flow<List<ProductEntity>> = _activeOwnerId
+        .flatMapLatest { id ->
+            if (id.isBlank()) inventoryRepository.lowStockProducts else inventoryRepository.getLowStockProductsForOwner(id)
+        }
+
+    val allProducts: StateFlow<List<ProductEntity>> = scopedProductsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val lowStockProducts: StateFlow<List<ProductEntity>> = inventoryRepository.lowStockProducts
+    val lowStockProducts: StateFlow<List<ProductEntity>> = scopedLowStockFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val filterParamsFlow: Flow<CatalogFilterParams> = combine(
@@ -132,8 +165,8 @@ class InventoryCatalogViewModel(
     }
 
     val uiState: StateFlow<InventoryCatalogUiState> = combine(
-        inventoryRepository.allProducts,
-        inventoryRepository.allTransactions,
+        scopedProductsFlow,
+        scopedTransactionsFlow,
         supplierRepository.allSuppliers,
         filterParamsFlow,
         lookupStateFlow
@@ -286,10 +319,15 @@ class InventoryCatalogViewModel(
 
     fun addProduct(product: ProductEntity, onResult: (Boolean, String?) -> Unit = { _, _ -> }) {
         viewModelScope.launch {
-            val result = inventoryRepository.addProductResult(product)
+            val stamped = if (product.ownerId.isBlank() && _activeOwnerId.value.isNotBlank()) {
+                product.copy(ownerId = _activeOwnerId.value)
+            } else {
+                product
+            }
+            val result = inventoryRepository.addProductResult(stamped)
             result.fold(
                 onSuccess = {
-                    _scannedSku.value = product.sku.trim()
+                    _scannedSku.value = stamped.sku.trim()
                     _onlineProduct.value = null
                     _searchQuery.value = ""
                     _selectedCategory.value = "All"
@@ -324,7 +362,8 @@ class InventoryCatalogViewModel(
             unit = online.unit,
             reorderLevel = 5,
             location = location,
-            imageUri = online.imageUrl
+            imageUri = online.imageUrl,
+            ownerId = _activeOwnerId.value
         )
         addProduct(newProduct, onResult)
     }

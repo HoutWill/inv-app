@@ -62,25 +62,45 @@ class FakePurchaseOrderDao : PurchaseOrderDao {
 class FakeProductDao : ProductDao {
     val products = mutableMapOf<String, ProductEntity>()
     override fun getAllProducts(): Flow<List<ProductEntity>> = MutableStateFlow(products.values.toList())
+    override fun getProductsForOwner(ownerId: String): Flow<List<ProductEntity>> =
+        MutableStateFlow(products.values.filter { it.ownerId == ownerId })
     override suspend fun getProductCount(): Int = products.size
     override suspend fun getProductBySku(sku: String): ProductEntity? = products.values.firstOrNull { it.sku.equals(sku, ignoreCase = true) }
+    override suspend fun getProductBySkuForOwner(sku: String, ownerId: String): ProductEntity? =
+        products.values.firstOrNull { it.sku.equals(sku, ignoreCase = true) && it.ownerId == ownerId }
     override suspend fun getProductById(id: String): ProductEntity? = products[id]
     override fun searchProducts(query: String): Flow<List<ProductEntity>> = MutableStateFlow(products.values.toList())
+    override fun searchProductsForOwner(query: String, ownerId: String): Flow<List<ProductEntity>> =
+        MutableStateFlow(products.values.filter { it.ownerId == ownerId })
     override fun getLowStockProducts(): Flow<List<ProductEntity>> = MutableStateFlow(products.values.filter { it.quantity <= it.reorderLevel })
+    override fun getLowStockProductsForOwner(ownerId: String): Flow<List<ProductEntity>> =
+        MutableStateFlow(products.values.filter { it.ownerId == ownerId && it.quantity <= it.reorderLevel })
     override suspend fun insertProduct(product: ProductEntity) { products[product.id] = product }
     override suspend fun updateProduct(product: ProductEntity) { products[product.id] = product }
     override suspend fun deleteProduct(product: ProductEntity) { products.remove(product.id) }
     override suspend fun deleteProductById(id: String): Int { return if (products.remove(id) != null) 1 else 0 }
     override suspend fun clearAllProducts(): Int { val c = products.size; products.clear(); return c }
+    override suspend fun clearProductsForOwner(ownerId: String): Int {
+        val toRemove = products.values.filter { it.ownerId == ownerId }.map { it.id }
+        toRemove.forEach { products.remove(it) }
+        return toRemove.size
+    }
 }
 
 class FakeTransactionDao : StockTransactionDao {
     val transactions = mutableListOf<StockTransactionEntity>()
     override fun getAllTransactions(): Flow<List<StockTransactionEntity>> = MutableStateFlow(transactions)
+    override fun getTransactionsForOwner(ownerId: String): Flow<List<StockTransactionEntity>> =
+        MutableStateFlow(transactions.filter { it.ownerId == ownerId })
     override fun getTransactionsForProduct(productId: String): Flow<List<StockTransactionEntity>> =
         MutableStateFlow(transactions.filter { it.productId == productId })
     override suspend fun insertTransaction(transaction: StockTransactionEntity) { transactions.add(transaction) }
     override suspend fun clearAllTransactions(): Int { val c = transactions.size; transactions.clear(); return c }
+    override suspend fun clearTransactionsForOwner(ownerId: String): Int {
+        val before = transactions.size
+        transactions.removeAll { it.ownerId == ownerId }
+        return before - transactions.size
+    }
 }
 
 class OrderRepositoryUnitTest {

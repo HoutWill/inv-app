@@ -38,7 +38,7 @@ fun PosUnpaidTabsBottomSheet(
 ) {
     val sheetState = rememberSafeModalBottomSheetState(skipPartiallyExpanded = true)
     val totalDebtUsd = unpaidOrders.sumOf { it.remainingAmountUsd }
-    val totalDebtKhr = (totalDebtUsd * exchangeRate).toLong()
+    val totalDebtKhr = CurrencyFormatter.toKhr(totalDebtUsd, exchangeRate)
     val khrFormatted = NumberFormat.getNumberInstance(Locale.US).format(totalDebtKhr)
 
     ModalBottomSheet(
@@ -174,7 +174,7 @@ private fun UnpaidTabCard(
         (diff / (86_400_000L)).toInt()
     } else null
 
-    val khrAmount = (order.remainingAmountUsd * exchangeRate).toLong()
+    val khrAmount = CurrencyFormatter.toKhr(order.remainingAmountUsd, exchangeRate)
     val khrFormatted = NumberFormat.getNumberInstance(Locale.US).format(khrAmount)
 
     Surface(

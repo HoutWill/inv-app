@@ -31,6 +31,15 @@ class InventoryRepository(
         }
     }
 
+    fun getProductsForOwner(ownerId: String): Flow<List<ProductEntity>> =
+        productDao.getProductsForOwner(ownerId)
+
+    fun getTransactionsForOwner(ownerId: String): Flow<List<StockTransactionEntity>> =
+        transactionDao.getTransactionsForOwner(ownerId)
+
+    fun getLowStockProductsForOwner(ownerId: String): Flow<List<ProductEntity>> =
+        productDao.getLowStockProductsForOwner(ownerId)
+
     suspend fun clearAllData(): Boolean = withContext(Dispatchers.IO) {
         try {
             inTransaction {
@@ -40,6 +49,19 @@ class InventoryRepository(
             true
         } catch (e: Exception) {
             Log.e("InventoryRepository", "Error clearing all data", e)
+            false
+        }
+    }
+
+    suspend fun clearAllDataForOwner(ownerId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            inTransaction {
+                productDao.clearProductsForOwner(ownerId)
+                transactionDao.clearTransactionsForOwner(ownerId)
+            }
+            true
+        } catch (e: Exception) {
+            Log.e("InventoryRepository", "Error clearing data for owner $ownerId", e)
             false
         }
     }
@@ -78,7 +100,11 @@ class InventoryRepository(
             }
 
             inTransaction {
-                val existing = productDao.getProductBySku(cleanSku)
+                val existing = if (product.ownerId.isNotBlank()) {
+                    productDao.getProductBySkuForOwner(cleanSku, product.ownerId)
+                } else {
+                    productDao.getProductBySku(cleanSku)
+                }
                 if (existing != null) {
                     throw IllegalStateException("SKU '$cleanSku' already exists (${existing.name}).")
                 }
@@ -93,7 +119,8 @@ class InventoryRepository(
                         quantityDelta = normalized.quantity,
                         previousQuantity = 0,
                         newQuantity = normalized.quantity,
-                        note = "New product registered into system"
+                        note = "New product registered into system",
+                        ownerId = normalized.ownerId
                     )
                 )
             }
@@ -133,7 +160,8 @@ class InventoryRepository(
                         quantityDelta = actualDelta,
                         previousQuantity = current.quantity,
                         newQuantity = newQuantity,
-                        note = note ?: "Stock adjusted"
+                        note = note ?: "Stock adjusted",
+                        ownerId = current.ownerId
                     )
                 )
                 true
@@ -156,7 +184,12 @@ class InventoryRepository(
             var replacedImageUri: String? = null
             val updated = inTransaction {
                 val existing = productDao.getProductById(product.id) ?: return@inTransaction false
-                val dup = productDao.getProductBySku(cleanSku)
+                val effectiveOwner = product.ownerId.ifBlank { existing.ownerId }
+                val dup = if (effectiveOwner.isNotBlank()) {
+                    productDao.getProductBySkuForOwner(cleanSku, effectiveOwner)
+                } else {
+                    productDao.getProductBySku(cleanSku)
+                }
                 if (dup != null && dup.id != product.id) {
                     Log.w("InventoryRepository", "Duplicate SKU '$cleanSku' already used by ${dup.id}")
                     return@inTransaction false
@@ -164,6 +197,7 @@ class InventoryRepository(
                 val normalized = product.copy(
                     sku = cleanSku,
                     name = cleanName,
+                    ownerId = effectiveOwner,
                     updatedAt = System.currentTimeMillis()
                 )
                 productDao.updateProduct(normalized)
@@ -198,7 +232,8 @@ class InventoryRepository(
                         quantityDelta = -current.quantity,
                         previousQuantity = current.quantity,
                         newQuantity = 0,
-                        note = "Product '${current.name}' (#${current.sku}) removed from inventory"
+                        note = "Product '${current.name}' (#${current.sku}) removed from inventory",
+                        ownerId = current.ownerId
                     )
                 )
                 deletedImageUri = current.imageUri

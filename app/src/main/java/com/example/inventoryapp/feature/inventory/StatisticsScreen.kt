@@ -124,12 +124,37 @@ fun StatisticsScreen(
     val productMap = remember(products) { products.associateBy { it.id } }
     val productSkuMap = remember(products) { products.associateBy { it.sku } }
 
+    fun mondayWeekStartKey(cal: Calendar): Triple<Int, Int, Int> {
+        val c = (cal.clone() as Calendar)
+        val dowOffset = (c.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+        c.add(Calendar.DAY_OF_MONTH, -dowOffset)
+        return Triple(c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH))
+    }
+
+    fun isSpendTx(tx: StockTransactionEntity): Boolean {
+        val type = tx.transactionType.uppercase(Locale.US)
+        if (type == "POS_VOID_RESTOCK" || type == "POS_RETURN_RESTOCK" || type == "POS_RETURN_DAMAGED") {
+            return false
+        }
+        return tx.quantityDelta > 0 || type.contains("IN")
+    }
+
+    fun txUnitCost(tx: StockTransactionEntity): Double {
+        val prod = productMap[tx.productId] ?: productSkuMap[tx.sku]
+        return tx.unitCost ?: prod?.costPrice ?: 0.0
+    }
+
+    fun txUnitPrice(tx: StockTransactionEntity): Double {
+        val prod = productMap[tx.productId] ?: productSkuMap[tx.sku]
+        return prod?.sellingPrice ?: 0.0
+    }
+
     // Filter transactions by active date
     val periodTransactions = remember(transactions, dateFilterType, selectedCalendar.timeInMillis) {
         val selYear = selectedCalendar.get(Calendar.YEAR)
         val selDayOfYear = selectedCalendar.get(Calendar.DAY_OF_YEAR)
         val selMonth = selectedCalendar.get(Calendar.MONTH)
-        val selWeek = selectedCalendar.get(Calendar.WEEK_OF_YEAR)
+        val selWeekKey = mondayWeekStartKey(selectedCalendar)
 
         transactions.filter { tx ->
             val txCal = Calendar.getInstance().apply { timeInMillis = tx.timestamp }
@@ -144,7 +169,7 @@ fun StatisticsScreen(
                     txYear == selYear && txCal.get(Calendar.DAY_OF_YEAR) == selDayOfYear
                 }
                 DateFilterType.THIS_WEEK -> {
-                    txYear == selYear && txCal.get(Calendar.WEEK_OF_YEAR) == selWeek
+                    mondayWeekStartKey(txCal) == selWeekKey
                 }
                 DateFilterType.THIS_MONTH -> {
                     txYear == selYear && txCal.get(Calendar.MONTH) == selMonth
@@ -157,18 +182,10 @@ fun StatisticsScreen(
     val (dynamicSales, dynamicSpend, itemsSold) = remember(periodTransactions, productMap, productSkuMap) {
         val salesFromTx = periodTransactions
             .filter { it.quantityDelta < 0 || it.transactionType.contains("OUT", ignoreCase = true) }
-            .sumOf { tx ->
-                val prod = productMap[tx.productId] ?: productSkuMap[tx.sku]
-                val unitPrice = prod?.sellingPrice ?: 0.0
-                abs(tx.quantityDelta) * unitPrice
-            }
+            .sumOf { tx -> abs(tx.quantityDelta) * txUnitPrice(tx) }
         val spendFromTx = periodTransactions
-            .filter { it.quantityDelta > 0 || it.transactionType.contains("IN", ignoreCase = true) }
-            .sumOf { tx ->
-                val prod = productMap[tx.productId] ?: productSkuMap[tx.sku]
-                val unitCost = prod?.costPrice ?: 0.0
-                abs(tx.quantityDelta) * unitCost
-            }
+            .filter(::isSpendTx)
+            .sumOf { tx -> abs(tx.quantityDelta) * txUnitCost(tx) }
         val unitsSoldFromTx = periodTransactions
             .filter { it.quantityDelta < 0 || it.transactionType.contains("OUT", ignoreCase = true) }
             .sumOf { abs(it.quantityDelta) }
@@ -179,10 +196,10 @@ fun StatisticsScreen(
     // Filtered & Sorted Expense Items from real transactions
     val periodExpenses = remember(periodTransactions, productMap, productSkuMap) {
         periodTransactions
-            .filter { it.quantityDelta > 0 || it.transactionType.contains("IN", ignoreCase = true) }
+            .filter(::isSpendTx)
             .map { tx ->
                 val prod = productMap[tx.productId] ?: productSkuMap[tx.sku]
-                val unitCost = prod?.costPrice ?: 0.0
+                val unitCost = txUnitCost(tx)
                 val totalExpense = abs(tx.quantityDelta) * unitCost
                 ExpenseReportItem(
                     id = tx.id,
@@ -206,7 +223,7 @@ fun StatisticsScreen(
     }
 
     // Dynamic Chart Points (Adapts to All Date Filters: Weekly, Monthly, All Dates, Today)
-    val chartPoints = remember(transactions, selectedCalendar.timeInMillis, dateFilterType, productMap) {
+    val chartPoints = remember(transactions, selectedCalendar.timeInMillis, dateFilterType, productMap, productSkuMap) {
         val cal = (selectedCalendar.clone() as Calendar)
         val points = mutableListOf<DayExpenseSalesPoint>()
         var maxSpend = 1.0
@@ -214,10 +231,11 @@ fun StatisticsScreen(
 
         when (dateFilterType) {
             DateFilterType.THIS_WEEK -> {
-                // 7 days: Mon to Sun
+                // 7 days: Mon to Sun (explicit Monday offset avoids locale Sunday drift)
                 val days = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
                 val mondayCal = (cal.clone() as Calendar).apply {
-                    set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+                    val dowOffset = (get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+                    add(Calendar.DAY_OF_MONTH, -dowOffset)
                 }
                 for (i in 0 until 7) {
                     val dayCal = (mondayCal.clone() as Calendar).apply {
@@ -234,14 +252,8 @@ fun StatisticsScreen(
                                 txCal.get(Calendar.DAY_OF_YEAR) == dayCal.get(Calendar.DAY_OF_YEAR)
                     }
 
-                    val daySpend = dayTx.filter { it.quantityDelta > 0 }.sumOf {
-                        val cost = productMap[it.productId]?.costPrice ?: 0.0
-                        it.quantityDelta * cost
-                    }
-                    val daySales = dayTx.filter { it.quantityDelta < 0 }.sumOf {
-                        val price = productMap[it.productId]?.sellingPrice ?: 0.0
-                        abs(it.quantityDelta) * price
-                    }
+                    val daySpend = dayTx.filter(::isSpendTx).sumOf { abs(it.quantityDelta) * txUnitCost(it) }
+                    val daySales = dayTx.filter { it.quantityDelta < 0 }.sumOf { abs(it.quantityDelta) * txUnitPrice(it) }
                     val realSalesCount = dayTx.count { it.quantityDelta < 0 || it.transactionType.contains("OUT", ignoreCase = true) }
 
                     if (daySpend > maxSpend) maxSpend = daySpend
@@ -290,14 +302,8 @@ fun StatisticsScreen(
                                 txCal.get(Calendar.DAY_OF_MONTH) in range
                     }
 
-                    val weekSpend = weekTx.filter { it.quantityDelta > 0 }.sumOf {
-                        val cost = productMap[it.productId]?.costPrice ?: 0.0
-                        it.quantityDelta * cost
-                    }
-                    val weekSales = weekTx.filter { it.quantityDelta < 0 }.sumOf {
-                        val price = productMap[it.productId]?.sellingPrice ?: 0.0
-                        abs(it.quantityDelta) * price
-                    }
+                    val weekSpend = weekTx.filter(::isSpendTx).sumOf { abs(it.quantityDelta) * txUnitCost(it) }
+                    val weekSales = weekTx.filter { it.quantityDelta < 0 }.sumOf { abs(it.quantityDelta) * txUnitPrice(it) }
                     val realSalesCount = weekTx.count { it.quantityDelta < 0 || it.transactionType.contains("OUT", ignoreCase = true) }
 
                     if (weekSpend > maxSpend) maxSpend = weekSpend
@@ -337,14 +343,8 @@ fun StatisticsScreen(
                         txCal.get(Calendar.YEAR) == mYear && txCal.get(Calendar.MONTH) == mMonth
                     }
 
-                    val mSpend = mTx.filter { it.quantityDelta > 0 }.sumOf {
-                        val cost = productMap[it.productId]?.costPrice ?: 0.0
-                        it.quantityDelta * cost
-                    }
-                    val mSales = mTx.filter { it.quantityDelta < 0 }.sumOf {
-                        val price = productMap[it.productId]?.sellingPrice ?: 0.0
-                        abs(it.quantityDelta) * price
-                    }
+                    val mSpend = mTx.filter(::isSpendTx).sumOf { abs(it.quantityDelta) * txUnitCost(it) }
+                    val mSales = mTx.filter { it.quantityDelta < 0 }.sumOf { abs(it.quantityDelta) * txUnitPrice(it) }
                     val realSalesCount = mTx.count { it.quantityDelta < 0 || it.transactionType.contains("OUT", ignoreCase = true) }
 
                     if (mSpend > maxSpend) maxSpend = mSpend
@@ -384,14 +384,8 @@ fun StatisticsScreen(
                                 txCal.get(Calendar.HOUR_OF_DAY) in hourRange
                     }
 
-                    val slotSpend = slotTx.filter { it.quantityDelta > 0 }.sumOf {
-                        val cost = productMap[it.productId]?.costPrice ?: 0.0
-                        it.quantityDelta * cost
-                    }
-                    val slotSales = slotTx.filter { it.quantityDelta < 0 }.sumOf {
-                        val price = productMap[it.productId]?.sellingPrice ?: 0.0
-                        abs(it.quantityDelta) * price
-                    }
+                    val slotSpend = slotTx.filter(::isSpendTx).sumOf { abs(it.quantityDelta) * txUnitCost(it) }
+                    val slotSales = slotTx.filter { it.quantityDelta < 0 }.sumOf { abs(it.quantityDelta) * txUnitPrice(it) }
                     val realSalesCount = slotTx.count { it.quantityDelta < 0 || it.transactionType.contains("OUT", ignoreCase = true) }
 
                     if (slotSpend > maxSpend) maxSpend = slotSpend

@@ -14,6 +14,7 @@ import com.example.inventoryapp.data.local.entity.SupplierPaymentMethod
 import com.example.inventoryapp.data.repository.OrderRepository
 import com.example.inventoryapp.data.repository.OrderWithItems
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,6 +22,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,14 +55,28 @@ private data class OrderActionState(
  * (`PENDING -> CONFIRMED -> DELIVERED -> RECEIVED`, `CANCELLED`, `REJECTED`),
  * payment settlement, detail loading, and middleman/supplier scoped queries.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class OrdersViewModel(
     private val orderRepository: OrderRepository
 ) : ViewModel() {
 
+    private val _activeMiddlemanId = MutableStateFlow("")
     private val _selectedOrder = MutableStateFlow<OrderWithItems?>(null)
     private val _isSubmitting = MutableStateFlow(false)
     private val _errorMessage = MutableStateFlow<String?>(null)
     private val _actionMessage = MutableStateFlow<String?>(null)
+
+    fun bindMiddleman(middlemanId: String) {
+        if (_activeMiddlemanId.value != middlemanId) {
+            _activeMiddlemanId.value = middlemanId
+            _selectedOrder.value = null
+        }
+    }
+
+    private val scopedOrdersFlow: Flow<List<PurchaseOrderEntity>> = _activeMiddlemanId
+        .flatMapLatest { id ->
+            if (id.isBlank()) orderRepository.allOrders else orderRepository.getOrdersForMiddleman(id)
+        }
 
     private val actionStateFlow: Flow<OrderActionState> = combine(
         _selectedOrder,
@@ -74,7 +91,7 @@ class OrdersViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val uiState: StateFlow<OrdersUiState> = combine(
-        orderRepository.allOrders,
+        scopedOrdersFlow,
         actionStateFlow
     ) { orders, action ->
         OrdersUiState(

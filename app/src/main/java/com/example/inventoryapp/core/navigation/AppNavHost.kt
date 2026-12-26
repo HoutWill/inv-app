@@ -17,6 +17,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.inventoryapp.data.local.entity.UserEntity
 import com.example.inventoryapp.data.local.entity.UserRole
 import com.example.inventoryapp.data.prefs.SessionStore
+import com.example.inventoryapp.data.remote.LocalBackendClient
 import com.example.inventoryapp.feature.auth.AuthViewModel
 import com.example.inventoryapp.feature.auth.LoginScreen
 import com.example.inventoryapp.feature.auth.OnboardingScreen
@@ -150,6 +151,12 @@ fun AppNavHost(
 
         composable(Routes.HOME) {
             val user = currentUser ?: cachedUser
+            LaunchedEffect(user?.id) {
+                val uid = user?.id.orEmpty()
+                inventoryCatalogViewModel.bindOwner(uid)
+                posViewModel.bindOwner(uid)
+                ordersViewModel.bindMiddleman(uid)
+            }
             val userName = user?.fullName?.ifBlank { "User" } ?: "User"
             val userRole = if (user?.role == UserRole.SUPPLIER) {
                 "Supplier"
@@ -170,6 +177,10 @@ fun AppNavHost(
                 userRole = userRole,
                 onLogout = {
                     cachedUser = null
+                    LocalBackendClient.saveToken(context, null)
+                    inventoryCatalogViewModel.bindOwner("")
+                    posViewModel.bindOwner("")
+                    ordersViewModel.bindMiddleman("")
                     authViewModel.logout {
                         navController.navigate(Routes.LOGIN) {
                             popUpTo(0) { inclusive = true }
@@ -182,6 +193,11 @@ fun AppNavHost(
 
         composable(Routes.SUPPLIER_ORDERS) {
             val user = currentUser ?: cachedUser?.takeIf { it.role == UserRole.SUPPLIER }
+            LaunchedEffect(user?.id) {
+                val uid = user?.id.orEmpty()
+                inventoryCatalogViewModel.bindOwner(uid)
+                supplierViewModel.bindSupplier(uid)
+            }
             val allProducts by inventoryCatalogViewModel.allProducts.collectAsState()
             val scopedOrders by remember(user?.id.orEmpty(), ordersViewModel) {
                 ordersViewModel.observeOrdersForSupplierUser(user?.id.orEmpty())
@@ -237,6 +253,9 @@ fun AppNavHost(
                     },
                     onLogout = {
                         cachedUser = null
+                        LocalBackendClient.saveToken(context, null)
+                        inventoryCatalogViewModel.bindOwner("")
+                        supplierViewModel.bindSupplier("")
                         authViewModel.logout {
                             navController.navigate(Routes.LOGIN) {
                                 popUpTo(0) { inclusive = true }

@@ -88,7 +88,8 @@ fun PosCheckoutBottomSheet(
         discountAmountUsd: Double,
         taxRate: Double,
         taxAmountUsd: Double,
-        splitDetails: String
+        splitDetails: String,
+        itemDiscounts: Map<String, Double>
     ) -> Unit
 ) {
     var isProcessing by remember { mutableStateOf(false) }
@@ -126,11 +127,16 @@ fun PosCheckoutBottomSheet(
     var customDiscountValueText by remember { mutableStateOf("") }
     var isVatEnabled by remember { mutableStateOf(false) }
 
-    val itemDiscountsTotalUsd = remember(cartItems, itemDiscounts, isPerItemDiscountMode) {
-        if (!isPerItemDiscountMode) 0.0
-        else cartItems.sumOf { (prod, qty) ->
-            itemDiscounts[prod.id]?.computeUsd(prod.sellingPrice * qty) ?: 0.0
-        }
+    val itemDiscountsUsdMap = remember(cartItems, itemDiscounts, isPerItemDiscountMode) {
+        if (!isPerItemDiscountMode) emptyMap()
+        else cartItems.mapNotNull { (prod, qty) ->
+            val disc = itemDiscounts[prod.id]?.computeUsd(prod.sellingPrice * qty) ?: 0.0
+            if (disc > 0.0) prod.id to disc else null
+        }.toMap()
+    }
+
+    val itemDiscountsTotalUsd = remember(itemDiscountsUsdMap) {
+        itemDiscountsUsdMap.values.sum()
     }
 
     val billDiscountAmountUsd = remember(computedSubtotalUsd, discountType, customDiscountValueText, isPerItemDiscountMode) {
@@ -476,7 +482,8 @@ fun PosCheckoutBottomSheet(
                                                 discountAmountUsd,
                                                 taxRate,
                                                 taxAmountUsd,
-                                                ""
+                                                "",
+                                                itemDiscountsUsdMap
                                             )
                                         }
                                     }
@@ -505,7 +512,8 @@ fun PosCheckoutBottomSheet(
                                                 discountAmountUsd,
                                                 taxRate,
                                                 taxAmountUsd,
-                                                ""
+                                                "",
+                                                itemDiscountsUsdMap
                                             )
                                         }
                                     }
@@ -541,7 +549,8 @@ fun PosCheckoutBottomSheet(
                                                 discountAmountUsd,
                                                 taxRate,
                                                 taxAmountUsd,
-                                                ""
+                                                "",
+                                                itemDiscountsUsdMap
                                             )
                                         }
                                     }
@@ -568,7 +577,8 @@ fun PosCheckoutBottomSheet(
                                                 discountAmountUsd,
                                                 taxRate,
                                                 taxAmountUsd,
-                                                splitDetails
+                                                splitDetails,
+                                                itemDiscountsUsdMap
                                             )
                                         }
                                     }

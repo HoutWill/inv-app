@@ -245,7 +245,11 @@ fun InventoryDashboardScreen(
     val sentPartnerRequests by sentRequestsFlow.collectAsState(initial = emptyList())
     val activePartnerConnections by activeConnectionsFlow.collectAsState(initial = emptyList())
     val pendingPartnerCount by pendingPartnerCountFlow.collectAsState(initial = 0)
-    val supplierIssues by viewModel.supplierIssues.collectAsState()
+    val allSupplierIssues by viewModel.supplierIssues.collectAsState()
+    val supplierIssues = remember(allSupplierIssues, effectiveUser.id) {
+        if (effectiveUser.id.isBlank()) emptyList()
+        else allSupplierIssues.filter { it.middlemanId == effectiveUser.id }
+    }
 
     // Focused feature ViewModel dispatch helpers (fall back cleanly to legacy InventoryViewModel)
     val adjustStockAction: (ProductEntity, Int, String, String?) -> Unit = { product, delta, type, note ->
@@ -1217,7 +1221,7 @@ fun InventoryDashboardScreen(
                     paymentQrUri = uiState.paymentQrUri,
                     paymentQrLabel = uiState.paymentQrLabel,
                     onDismiss = { isPosCheckoutOpen = false },
-                    onConfirmSale = { paymentMethod, customerName, customerPhone, dueDate, note, subtotalUsd, discountType, discountValue, discountAmountUsd, taxRate, taxAmountUsd, splitDetails ->
+                    onConfirmSale = { paymentMethod, customerName, customerPhone, dueDate, note, subtotalUsd, discountType, discountValue, discountAmountUsd, taxRate, taxAmountUsd, splitDetails, itemDiscounts ->
                         val itemsToSell = posCart.mapNotNull { (prodId, qty) ->
                             uiState.products.find { it.id == prodId }?.let { it to qty }
                         }
@@ -1251,6 +1255,7 @@ fun InventoryDashboardScreen(
                                 taxRate = taxRate,
                                 taxAmountUsd = taxAmountUsd,
                                 splitDetails = splitDetails,
+                                itemDiscounts = itemDiscounts,
                                 onError = { err -> scope.launch { snackbarHostState.showSnackbar(err) } },
                                 onSuccess = onSaleSuccess
                             )
@@ -1269,6 +1274,7 @@ fun InventoryDashboardScreen(
                                 taxRate = taxRate,
                                 taxAmountUsd = taxAmountUsd,
                                 splitDetails = splitDetails,
+                                itemDiscounts = itemDiscounts,
                                 onSuccess = onSaleSuccess
                             )
                         }
@@ -2674,7 +2680,9 @@ private fun HeroInventorySummaryCard(
     modifier: Modifier = Modifier
 ) {
     var heroMode by remember { mutableStateOf("Stock") }
-    val catCount = uiState.products.map { it.category }.distinct().size.coerceAtLeast(1)
+    val catCount = remember(uiState.products) {
+        uiState.products.map { it.category.trim() }.filter { it.isNotBlank() }.distinct().size
+    }
 
     val primaryVal = if (heroMode == "Stock") {
         CurrencyFormatter.format(uiState.totalInventoryValue, uiState.selectedCurrency, uiState.exchangeRateUsdToKhr)
@@ -2738,7 +2746,7 @@ private fun HeroInventorySummaryCard(
                                     text = "Stock",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (heroMode == "Stock") Color(0xFF141413) else Color.White.copy(alpha = 0.85f),
+                                    color = if (heroMode == "Stock") M3PrimaryPurple else Color.White.copy(alpha = 0.85f),
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                 )
                             }
@@ -2753,7 +2761,7 @@ private fun HeroInventorySummaryCard(
                                     text = "Sales",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (heroMode == "Sales") Color(0xFF141413) else Color.White.copy(alpha = 0.85f),
+                                    color = if (heroMode == "Sales") M3PrimaryPurple else Color.White.copy(alpha = 0.85f),
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                 )
                             }
@@ -2766,6 +2774,7 @@ private fun HeroInventorySummaryCard(
                 // Primary Value
                 Text(
                     text = primaryVal,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                     fontSize = 34.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
@@ -2777,6 +2786,7 @@ private fun HeroInventorySummaryCard(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = "≈ $equivalentVal",
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = Color.White.copy(alpha = 0.85f)
@@ -2787,9 +2797,15 @@ private fun HeroInventorySummaryCard(
                 HorizontalDivider(color = Color.White.copy(alpha = 0.20f))
                 Spacer(Modifier.height(12.dp))
 
-                // Footer: 484 items · 8 categories
+                // Footer follows active Stock | Sales mode
+                val footerText = if (heroMode == "Stock") {
+                    "${uiState.totalItemsCount} ${if (uiState.totalItemsCount == 1) "item" else "items"}  ·  $catCount ${if (catCount == 1) "category" else "categories"}"
+                } else {
+                    "Today's net sales  ·  ${uiState.totalSkus} ${if (uiState.totalSkus == 1) "SKU" else "SKUs"}"
+                }
                 Text(
-                    text = "${uiState.totalItemsCount} ${if (uiState.totalItemsCount == 1) "item" else "items"}  ·  $catCount ${if (catCount == 1) "category" else "categories"}",
+                    text = footerText,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
@@ -2855,19 +2871,23 @@ private fun OperationalCardsGrid(
             )
 
             // Card 2: Pending
+            val pendingOrdersCount = remember(uiState.orders) {
+                uiState.orders.count { it.status == PurchaseOrderStatus.PENDING }
+            }
             OverviewStripCard(
                 label = "Pending",
                 labelColor = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFD97706),
-                value = "${uiState.orders.count { it.status == PurchaseOrderStatus.PENDING }} ${if (uiState.orders.count { it.status == PurchaseOrderStatus.PENDING } == 1) "Order" else "Orders"}",
+                value = "$pendingOrdersCount ${if (pendingOrdersCount == 1) "Order" else "Orders"}",
                 isDarkTheme = isDarkTheme,
                 onClick = onNavigateToUpcoming
             )
 
-            // Card 3: Transfers
+            // Card 3: Transfers / Stock Logs
+            val txCount = uiState.transactions.size
             OverviewStripCard(
                 label = "Transfers",
                 labelColor = if (isDarkTheme) AppPrimaryLight else M3PrimaryPurple,
-                value = "${uiState.transactions.size} ${if (uiState.transactions.size == 1) "Order" else "Orders"}",
+                value = "$txCount ${if (txCount == 1) "Log" else "Logs"}",
                 isDarkTheme = isDarkTheme,
                 onClick = onNavigateToMoveSummary
             )
@@ -5108,7 +5128,7 @@ private fun InventorySettingsScreen(
                             backendUrlInput = clean
                             isBackendBusy = true
                             scope.launch {
-                                val res = LocalBackendClient.checkHealth(clean)
+                                val res = LocalBackendClient.checkHealth(clean, context = context)
                                 isBackendConnected = res.isConnected
                                 backendStatusText = res.message
                                 isBackendBusy = false
@@ -5135,7 +5155,8 @@ private fun InventorySettingsScreen(
                                     currentUser = currentUser,
                                     suppliers = suppliers,
                                     products = products,
-                                    orders = orders
+                                    orders = orders,
+                                    context = context
                                 )
                                 isBackendConnected = res.isSuccess
                                 backendStatusText = res.message

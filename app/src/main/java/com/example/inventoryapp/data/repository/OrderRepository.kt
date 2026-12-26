@@ -313,10 +313,16 @@ class OrderRepository(
                     if (item.unitCost < 0.0 || item.unitCost.isNaN() || item.unitCost.isInfinite()) {
                         throw IllegalArgumentException("Invalid unit cost for ${item.productName}")
                     }
+                    val targetOwnerId = order.middlemanId.orEmpty()
                     val existingProduct = item.productId
                         ?.takeIf { it.isNotBlank() }
                         ?.let { productDao.getProductById(it) }
-                        ?: productDao.getProductBySku(item.sku)
+                        ?.takeIf { targetOwnerId.isBlank() || it.ownerId.isBlank() || it.ownerId == targetOwnerId }
+                        ?: if (targetOwnerId.isNotBlank()) {
+                            productDao.getProductBySkuForOwner(item.sku, targetOwnerId)
+                        } else {
+                            productDao.getProductBySku(item.sku)
+                        }
 
                     if (existingProduct != null) {
                         val prevQty = existingProduct.quantity
@@ -331,6 +337,7 @@ class OrderRepository(
                             quantity = newQty,
                             costPrice = newAverageCost,
                             supplierId = existingProduct.supplierId ?: order.supplierId,
+                            ownerId = existingProduct.ownerId.ifBlank { targetOwnerId },
                             updatedAt = System.currentTimeMillis()
                         )
                         productDao.updateProduct(updatedProduct)
@@ -347,7 +354,8 @@ class OrderRepository(
                                 newQuantity = newQty,
                                 note = "Received Inbound from ${order.supplierName} (${order.orderNumber})",
                                 orderId = order.id,
-                                unitCost = item.unitCost
+                                unitCost = item.unitCost,
+                                ownerId = updatedProduct.ownerId
                             )
                         )
                     } else {
@@ -361,7 +369,8 @@ class OrderRepository(
                             quantity = item.quantity,
                             unit = "Pcs",
                             supplierId = order.supplierId,
-                            updatedAt = System.currentTimeMillis()
+                            updatedAt = System.currentTimeMillis(),
+                            ownerId = targetOwnerId
                         )
                         productDao.insertProduct(newProduct)
 
@@ -376,7 +385,8 @@ class OrderRepository(
                                 newQuantity = item.quantity,
                                 note = "Initial Inbound from ${order.supplierName} (${order.orderNumber})",
                                 orderId = order.id,
-                                unitCost = item.unitCost
+                                unitCost = item.unitCost,
+                                ownerId = targetOwnerId
                             )
                         )
                     }

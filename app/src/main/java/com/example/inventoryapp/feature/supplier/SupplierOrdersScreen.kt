@@ -259,8 +259,12 @@ fun SupplierOrdersScreen(
     var productToRestock by remember { mutableStateOf<ProductEntity?>(null) }
     var showQuickAddChoiceSheet by remember { mutableStateOf(false) }
 
-    // Metrics calculations
-    val totalValue = remember(resolvedOrders) { resolvedOrders.sumOf { it.totalAmount } }
+    // Metrics calculations (exclude REJECTED/CANCELLED from total order value)
+    val totalValue = remember(resolvedOrders) {
+        resolvedOrders
+            .filter { it.status != PurchaseOrderStatus.REJECTED && it.status != PurchaseOrderStatus.CANCELLED }
+            .sumOf { it.totalAmount }
+    }
     val inTransitCount = remember(resolvedOrders) { resolvedOrders.count { it.status == PurchaseOrderStatus.DELIVERED } }
     val pendingCount = remember(resolvedOrders) { resolvedOrders.count { it.status == PurchaseOrderStatus.PENDING } }
     val confirmedCount = remember(resolvedOrders) { resolvedOrders.count { it.status == PurchaseOrderStatus.CONFIRMED } }

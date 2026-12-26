@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.example.inventoryapp.core.util.AppCurrency
 import com.example.inventoryapp.core.util.CurrencyFormatter
+import com.example.inventoryapp.core.util.StockNotificationHelper
 import com.example.inventoryapp.data.local.AppDatabase
 import com.example.inventoryapp.data.local.entity.ParkedCartEntity
 import com.example.inventoryapp.data.local.entity.PosPaymentMethod
@@ -23,6 +24,7 @@ import com.example.inventoryapp.data.prefs.AppSessionStore
 import com.example.inventoryapp.data.prefs.SessionStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +33,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -111,14 +115,25 @@ data class PosUiState(
  * - Unpaid tab settlement (`settleUnpaidTab`).
  * - Reactive `totalSalesToday` (net of `refundedAmountUsd`), currency/rate prefs, and Payment QR config.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class PosViewModel(
     private val database: AppDatabase,
     private val sessionStore: AppSessionStore,
     private val paymentQrStore: PosPaymentQrStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
-    defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
+    defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val onLowStockAlert: ((productName: String, sku: String, remainingQty: Int, reorderLevel: Int) -> Unit)? = null
 ) : ViewModel() {
+
+    private val _activeOwnerId = MutableStateFlow("")
+    val activeOwnerId: StateFlow<String> = _activeOwnerId.asStateFlow()
+
+    fun bindOwner(ownerId: String) {
+        if (_activeOwnerId.value != ownerId) {
+            _activeOwnerId.value = ownerId
+        }
+    }
 
     private val _selectedCurrency = MutableStateFlow(AppCurrency.USD)
     val selectedCurrency: StateFlow<AppCurrency> = _selectedCurrency.asStateFlow()
@@ -135,19 +150,39 @@ class PosViewModel(
     private val _isProcessing = MutableStateFlow(false)
     private val _lastError = MutableStateFlow<String?>(null)
 
-    val allSalesOrders: StateFlow<List<SalesOrderEntity>> = database.salesOrderDao().getAllOrders()
+    val allSalesOrders: StateFlow<List<SalesOrderEntity>> = _activeOwnerId
+        .flatMapLatest { id ->
+            if (id.isBlank()) flowOf(emptyList())
+            else database.salesOrderDao().getOrdersForOwner(id)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val unpaidSalesOrders: StateFlow<List<SalesOrderEntity>> = database.salesOrderDao().getUnpaidOrders()
+    val unpaidSalesOrders: StateFlow<List<SalesOrderEntity>> = _activeOwnerId
+        .flatMapLatest { id ->
+            if (id.isBlank()) flowOf(emptyList())
+            else database.salesOrderDao().getUnpaidOrdersForOwner(id)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val unpaidSalesOrdersCount: StateFlow<Int> = database.salesOrderDao().getUnpaidOrdersCount()
+    val unpaidSalesOrdersCount: StateFlow<Int> = _activeOwnerId
+        .flatMapLatest { id ->
+            if (id.isBlank()) flowOf(0)
+            else database.salesOrderDao().getUnpaidOrdersCountForOwner(id)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val parkedCarts: StateFlow<List<ParkedCartEntity>> = database.parkedCartDao().getAllParkedCarts()
+    val parkedCarts: StateFlow<List<ParkedCartEntity>> = _activeOwnerId
+        .flatMapLatest { id ->
+            if (id.isBlank()) flowOf(emptyList())
+            else database.parkedCartDao().getParkedCartsForOwner(id)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val parkedCartsCount: StateFlow<Int> = database.parkedCartDao().getParkedCartsCount()
+    val parkedCartsCount: StateFlow<Int> = _activeOwnerId
+        .flatMapLatest { id ->
+            if (id.isBlank()) flowOf(0)
+            else database.parkedCartDao().getParkedCartsCountForOwner(id)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     private val settingsFlow = combine(
@@ -301,7 +336,7 @@ class PosViewModel(
             val totalUsd = (safeSubtotalUsd - clampedDiscountUsd + taxAmountUsd).coerceAtLeast(0.0)
             val exchangeRate = _exchangeRateUsdToKhr.value.takeIf { it.isFinite() && it > 0.0 }
                 ?: CurrencyFormatter.DEFAULT_EXCHANGE_RATE
-            val totalKhr = (totalUsd * exchangeRate).toLong()
+            val totalKhr = CurrencyFormatter.toKhr(totalUsd, exchangeRate)
             val itemCount = items.sumOf { it.second }
             val itemsSummary = items.joinToString(", ") { "${it.second}x ${it.first.name}" }
             val datePart = POS_INVOICE_DATE_FORMAT.get()?.format(Date()) ?: "0000"
@@ -358,15 +393,23 @@ class PosViewModel(
                 taxAmountUsd = taxAmountUsd,
                 splitDetails = splitDetails,
                 createdAt = now,
-                settledAt = if (isPayLater) null else now
+                settledAt = if (isPayLater) null else now,
+                ownerId = _activeOwnerId.value
             )
 
+            val lowStockAlerts = mutableListOf<Triple<String, String, Pair<Int, Int>>>()
             try {
+                val saleOwnerId = order.ownerId.ifBlank { _activeOwnerId.value }
                 database.withTransaction {
                     database.salesOrderDao().insertOrder(order)
                     for ((prod, qty) in items) {
+                        val prodScopeOwner = prod.ownerId.ifBlank { saleOwnerId }
                         val current = database.productDao().getProductById(prod.id)
-                            ?: database.productDao().getProductBySku(prod.sku)
+                            ?: (if (prodScopeOwner.isNotBlank()) {
+                                database.productDao().getProductBySkuForOwner(prod.sku, prodScopeOwner)
+                            } else {
+                                database.productDao().getProductBySku(prod.sku)
+                            })
                             ?: throw IllegalStateException("Product '${prod.name}' no longer exists")
                         val newQty = (current.quantity - qty).coerceAtLeast(0)
                         val actualDelta = newQty - current.quantity
@@ -382,9 +425,19 @@ class PosViewModel(
                                 quantityDelta = actualDelta,
                                 previousQuantity = current.quantity,
                                 newQuantity = newQty,
-                                note = "POS ${order.invoiceNumber} (${order.paymentMethod})"
+                                note = "POS ${order.invoiceNumber} (${order.paymentMethod})",
+                                ownerId = current.ownerId.ifBlank { saleOwnerId }
                             )
                         )
+                        if (actualDelta < 0 && current.quantity > current.reorderLevel && newQty <= current.reorderLevel) {
+                            lowStockAlerts.add(Triple(current.name, current.sku, newQty to current.reorderLevel))
+                        }
+                    }
+                }
+                val alertCallback = onLowStockAlert
+                if (alertCallback != null && lowStockAlerts.isNotEmpty()) {
+                    lowStockAlerts.forEach { (name, sku, qtyAndThreshold) ->
+                        alertCallback(name, sku, qtyAndThreshold.first, qtyAndThreshold.second)
                     }
                 }
                 _isProcessing.value = false
@@ -425,6 +478,7 @@ class PosViewModel(
                     )
 
                     if (order.itemsJson.isNotBlank()) {
+                        val scopeOwnerId = order.ownerId.ifBlank { _activeOwnerId.value }
                         val jsonArray = JSONArray(order.itemsJson)
                         for (i in 0 until jsonArray.length()) {
                             val itemObj = jsonArray.getJSONObject(i)
@@ -433,7 +487,13 @@ class PosViewModel(
                             val qty = itemObj.optInt("quantity", 0)
                             if (qty > 0) {
                                 val product = (if (prodId.isNotBlank()) database.productDao().getProductById(prodId) else null)
-                                    ?: (if (sku.isNotBlank()) database.productDao().getProductBySku(sku) else null)
+                                    ?: (if (sku.isNotBlank()) {
+                                        if (scopeOwnerId.isNotBlank()) {
+                                            database.productDao().getProductBySkuForOwner(sku, scopeOwnerId)
+                                        } else {
+                                            database.productDao().getProductBySku(sku)
+                                        }
+                                    } else null)
                                 if (product != null) {
                                     val restoredQty = product.quantity + qty
                                     database.productDao().updateProduct(
@@ -448,7 +508,8 @@ class PosViewModel(
                                             quantityDelta = qty,
                                             previousQuantity = product.quantity,
                                             newQuantity = restoredQty,
-                                            note = "Restock: Void sale ${order.invoiceNumber} ($reason)"
+                                            note = "Restock: Void sale ${order.invoiceNumber} ($reason)",
+                                            ownerId = product.ownerId.ifBlank { scopeOwnerId }
                                         )
                                     )
                                 }
@@ -636,19 +697,31 @@ class PosViewModel(
                     )
                     database.salesOrderDao().updateOrder(nextOrder)
 
+                    val scopeOwnerId = order.ownerId.ifBlank { _activeOwnerId.value }
                     var productsByName: Map<String, ProductEntity>? = null
                     for (ret in validReturns) {
                         val product = (if (ret.productId.isNotBlank()) database.productDao().getProductById(ret.productId) else null)
-                            ?: (if (ret.sku.isNotBlank()) database.productDao().getProductBySku(ret.sku) else null)
+                            ?: (if (ret.sku.isNotBlank()) {
+                                if (scopeOwnerId.isNotBlank()) {
+                                    database.productDao().getProductBySkuForOwner(ret.sku, scopeOwnerId)
+                                } else {
+                                    database.productDao().getProductBySku(ret.sku)
+                                }
+                            } else null)
                             ?: run {
                                 if (productsByName == null) {
-                                    productsByName = database.productDao().getAllProducts().first()
-                                        .associateBy { it.name.lowercase(Locale.ROOT) }
+                                    val scopedProducts = if (scopeOwnerId.isNotBlank()) {
+                                        database.productDao().getProductsForOwner(scopeOwnerId).first()
+                                    } else {
+                                        database.productDao().getAllProducts().first()
+                                    }
+                                    productsByName = scopedProducts.associateBy { it.name.lowercase(Locale.ROOT) }
                                 }
                                 productsByName?.get(ret.name.lowercase(Locale.ROOT))
                             }
 
                         if (product != null) {
+                            val txOwnerId = product.ownerId.ifBlank { scopeOwnerId }
                             if (restockItems) {
                                 val restoredQty = product.quantity + ret.quantity
                                 database.productDao().updateProduct(
@@ -663,7 +736,8 @@ class PosViewModel(
                                         quantityDelta = ret.quantity,
                                         previousQuantity = product.quantity,
                                         newQuantity = restoredQty,
-                                        note = "Return restock (${order.invoiceNumber}): $issueType - $reason"
+                                        note = "Return restock (${order.invoiceNumber}): $issueType - $reason",
+                                        ownerId = txOwnerId
                                     )
                                 )
                             } else {
@@ -676,7 +750,8 @@ class PosViewModel(
                                         quantityDelta = 0,
                                         previousQuantity = product.quantity,
                                         newQuantity = product.quantity,
-                                        note = "Return write-off (${order.invoiceNumber}, ${ret.quantity}x): $issueType ($conditionAnswer) - $reason"
+                                        note = "Return write-off (${order.invoiceNumber}, ${ret.quantity}x): $issueType ($conditionAnswer) - $reason",
+                                        ownerId = txOwnerId
                                     )
                                 )
                             }
@@ -732,7 +807,8 @@ class PosViewModel(
                 note = note,
                 itemsJson = jsonArray.toString(),
                 totalAmountUsd = totalAmount,
-                itemCount = totalCount
+                itemCount = totalCount,
+                ownerId = _activeOwnerId.value
             )
             database.parkedCartDao().insertParkedCart(parkedCart)
             withContext(mainDispatcher) { onComplete() }
@@ -748,7 +824,12 @@ class PosViewModel(
 
     fun clearAllParkedCarts(onComplete: () -> Unit = {}) {
         viewModelScope.launch(ioDispatcher) {
-            database.parkedCartDao().clearAllParkedCarts()
+            val uid = _activeOwnerId.value
+            if (uid.isNotBlank()) {
+                database.parkedCartDao().clearParkedCartsForOwner(uid)
+            } else {
+                database.parkedCartDao().clearAllParkedCarts()
+            }
             withContext(mainDispatcher) { onComplete() }
         }
     }
@@ -822,7 +903,16 @@ class PosViewModelFactory(
             return PosViewModel(
                 database = db,
                 sessionStore = sessionStore,
-                paymentQrStore = qrStore
+                paymentQrStore = qrStore,
+                onLowStockAlert = { productName, sku, remainingQty, reorderLevel ->
+                    StockNotificationHelper.notifyLowStock(
+                        context = application,
+                        productName = productName,
+                        sku = sku,
+                        remainingQty = remainingQty,
+                        reorderLevel = reorderLevel
+                    )
+                }
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

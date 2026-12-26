@@ -1,10 +1,16 @@
 package com.example.inventoryapp.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.util.UUID
 
-@Entity(tableName = "products")
+@Entity(
+    tableName = "products",
+    indices = [
+        Index(value = ["ownerId"])
+    ]
+)
 data class ProductEntity(
     @PrimaryKey
     val id: String = UUID.randomUUID().toString(),
@@ -23,7 +29,8 @@ data class ProductEntity(
     val expirationDate: Long? = null,
     val supplierId: String? = null,
     val reorderQty: Int = 0,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val ownerId: String = ""
 )
 
 val ProductEntity.isDirectSlot: Boolean

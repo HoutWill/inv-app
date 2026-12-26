@@ -3,7 +3,7 @@
 > **Read this first.** This is the source of truth for what the app currently is and how to continue work safely.
 > Update this file in the same change whenever you modify behavior, routes, schema, build setup, or known gaps.
 
-- **Last updated:** 2026-12-25
+- **Last updated:** 2026-12-26
 - **Branch:** `pos-old-build`
 - **App:** Inventory & POS (Android, local-first)
 - **Package:** `com.example.inventoryapp`
@@ -43,7 +43,7 @@ A role-based inventory + POS app for a middleman/owner workflow and a connected 
 
 - Kotlin + Jetpack Compose (Material 3), single module `:app`
 - Navigation: `androidx.navigation.compose` (`core/navigation/AppNavHost.kt`)
-- Persistence: Room v15 (`data/local/AppDatabase.kt`) + KSP; DataStore Preferences for session
+- Persistence: Room v17 (`data/local/AppDatabase.kt`) + KSP; DataStore Preferences for session
 - Images: Coil
 - Camera/scanning: CameraX + ML Kit Barcode Scanning
 - Architecture style: Feature-based packages (`core/`, `data/`, `feature/`) + Compose UI + MVVM `ViewModel` + Repository + DAO (manual factories backed by `AppDatabase.getDatabase(application)`)
@@ -101,19 +101,19 @@ A role-based inventory + POS app for a middleman/owner workflow and a connected 
 
 ## Data model (Room)
 
-**DB:** `inventory_database`, version **15**, `AppDatabase.kt` (migrations `6->15`, incl. `MIGRATION_14_15`; no demo/seed data; `fallbackToDestructiveMigration(true)` is enabled).
+**DB:** `inventory_database`, version **17**, `AppDatabase.kt` (migrations `6->17`, incl. `MIGRATION_15_16` adding indexed `ownerId` to `products`, `stock_transactions`, `sales_orders`, `parked_carts`, and `MIGRATION_16_17` adding indexed `ownerId` to `suppliers`; no demo/seed data; `fallbackToDestructiveMigration(true)` is enabled).
 
 | Entity / table | Purpose (high level) |
 |---|---|
-| `ProductEntity` (`products`) | Catalog item: SKU/barcode, category/subcategory, pricing, qty, supplier link, reorder fields, image |
-| `StockTransactionEntity` (`stock_transactions`) | Stock in/out/adjust history, optional order linkage/unit cost |
+| `ProductEntity` (`products`) | Catalog item: SKU/barcode, category/subcategory, pricing, qty, supplier link, reorder fields, image, `ownerId` (v16) |
+| `StockTransactionEntity` (`stock_transactions`) | Stock in/out/adjust history, optional order linkage/unit cost, `ownerId` (v16) |
 | `UserEntity` (`users`) | Local account (`OWNER`/`SUPPLIER`), hashed password, profile/contact/unique code |
-| `SupplierEntity` (`suppliers`) | Supplier master record/contact info |
+| `SupplierEntity` (`suppliers`) | Supplier master record/contact info, `ownerId` (v17) |
 | `PurchaseOrderEntity` (`purchase_orders`) | Supplier PO/inbound order, status, totals, tracking, payment method/status, `middlemanId`, `supplierUserId`, `carrierName` (v15) |
 | `PurchaseOrderItemEntity` (`purchase_order_items`) | PO line items |
 | `PartnerConnectionEntity` (`partner_connections`) | Middleman-supplier connection requests/status |
-| `SalesOrderEntity` (`sales_orders`) | POS sale/invoice, payment/discount/tax/refund/cancel state, line-item JSON |
-| `ParkedCartEntity` (`parked_carts`) | Held POS carts |
+| `SalesOrderEntity` (`sales_orders`) | POS sale/invoice, payment/discount/tax/refund/cancel state, line-item JSON, `ownerId` (v16) |
+| `ParkedCartEntity` (`parked_carts`) | Held POS carts, `ownerId` (v16) |
 | `SupplierIssueEntity` (`supplier_issues`) | Middleman-reported supplier/order issue + resolution state |
 
 Key enums: `UserRole`, `PurchaseOrderStatus`, `SupplierPaymentMethod/Status`, `PosPaymentMethod/Status`, `ConnectionStatus`, `SupplierIssueStatus`, `IssueSeverity`.
@@ -207,6 +207,18 @@ When you make a change, do all of the following in the same task:
 - 2026-12-25 — Removed **Create Order** / **Issue Restock Order** from the Supplier portal so only Middlemen initiate purchase order requests: removed `onCreateOrder` wiring from `AppNavHost.kt`, `Create Order` empty-state button, `CreateOrderBottomSheet` modal, `CREATE_ORDER_SKU_SCAN`, and `Issue Restock Order` quick action from `SupplierOrdersScreen.kt`, and `Create Order` row from `PartnerDetailBottomSheet` in `SupplierMiddlemenScreen.kt`. Deleted unused `CreateOrderBottomSheet.kt`. (key files: `AppNavHost.kt`, `SupplierOrdersScreen.kt`, `SupplierMiddlemenScreen.kt`). DB: none.
 
 - 2026-12-25 — Added full-resolution **Camera** capture (`TakePicture` + `FileProvider` via `res/xml/file_paths.xml`) and **Import** from gallery in shared `SharedProductFormSheet.kt` (used by both Middleman `AddProductDialog.kt` and Supplier `SupplierCatalogItemDialog.kt`): async downsampled JPEG persistence (max 1024px) under `filesDir/product_images/`, photo preview with remove button, draft preservation across barcode scan, duplicate-SKU validation, Brand & Subcategory fields under `+ More Details`, dark-mode field colors, and Purple M3 pill CTA (replaced black button on Middleman Add Product). (key files: `file_paths.xml`, `AndroidManifest.xml`, `SharedProductFormSheet.kt`, `AddProductDialog.kt`, `SupplierCatalogItemDialog.kt`, `InventoryDashboardScreen.kt`). DB: none.
+
+- 2026-12-26 — Fixed Home Overview cards & Middleman issue scoping: in `InventoryDashboardScreen.kt`, scoped `supplierIssues` to `effectiveUser.id`, made hero card footer follow `Stock | Sales` toggle, added `tnum` tabular numerals, replaced hardcoded `Color(0xFF141413)` pill text with `M3PrimaryPurple`, fixed empty `catCount` (`coerceAtLeast(1)` removed), cached `pendingOrdersCount`, and changed `Transfers` unit label from `"Order(s)"` to `"Log(s)"`; in `SupplierOrdersScreen.kt`, excluded `REJECTED`/`CANCELLED` POs from `totalValue`. (key files: `InventoryDashboardScreen.kt`, `SupplierOrdersScreen.kt`). DB: none.
+
+- 2026-12-26 — Fixed `non-crud-feature-auditor` findings across 5 parallel swarm workers (`core-data`, `pos-checkout`, `middleman-ui`, `supplier-ui`, `backend-sync`):
+  - **Room v16 → v17 (`MIGRATION_16_17`):** added indexed `ownerId` to `SupplierEntity` (`suppliers`) and owner-scoped queries in `SupplierDao` / `SupplierRepository`.
+  - **POS & Refunds:** forwarded `itemDiscounts: Map<String, Double>` from `PosCheckoutBottomSheet.kt` (all 4 payment branches) through `InventoryDashboardScreen.kt` to `PosViewModel.processPosSale`; stopped blank-owner global fallback in `PosViewModel` (`flowOf(emptyList())`/`flowOf(0)`); stamped `ownerId` on void/refund transactions and scoped SKU/name fallbacks; wired downward-crossing low-stock alerts in `PosViewModelFactory`; escaped HTML in `printInvoiceHtml` (`PosRefundAndReceiptSheets.kt`).
+  - **Currency:** switched `CurrencyFormatter.toKhr` (`CurrencyHelper.kt`) to `roundToLong()` and reused it across `PosViewModel`, `PosUnpaidTabsBottomSheet`, and `EditExchangeRateBottomSheet`.
+  - **Analytics:** excluded `POS_VOID_RESTOCK`/`POS_RETURN_RESTOCK`/`POS_RETURN_DAMAGED` from `StatisticsScreen.kt` spend/expenses (preferring `tx.unitCost`, reusing `productSkuMap`, Monday week-year bounds); excluded `REJECTED`/`CANCELLED` POs from `SupplierAnalyticsScreen.kt` revenue & `fulfilledRate` denominator, cleared custom date bounds on period change, fixed Monday week start, formatted revenue as `$%,.2f`.
+  - **Backend sync & logout:** added `owner_id` to `LocalBackendClient.kt` payloads for the 4 v16 tables, loaded persisted token from `context` (`.commit()` on logout), accumulated grouped error summaries (`BackendSyncResult.errors`), and cleared backend JWT on logout in `AppNavHost.kt`.
+  - DB: migration 16→17 (`ownerId` + index on `suppliers`).
+
+- 2026-12-26 — Fixed cross-user data leakage by adding **per-user `ownerId` isolation** (Room **v15 → v16**, `MIGRATION_15_16`): added indexed `ownerId` column to `products`, `stock_transactions`, `sales_orders`, and `parked_carts`; added owner-scoped DAO queries (`ProductDao`, `StockTransactionDao`, `SalesOrderDao`, `ParkedCartDao`, `SupplierIssueDao.observeIssuesForMiddleman`); scoped `InventoryRepository` SKU checks/stock logs/clear, `OrderRepository.receiveOrder` product & transaction stamping, `InventoryCatalogViewModel.bindOwner`, `PosViewModel.bindOwner`, `OrdersViewModel.bindMiddleman`, and `SupplierViewModel.addCatalogProduct`; wired `bindOwner`/`bindMiddleman`/`bindSupplier` in `AppNavHost.kt` (and reset on logout). Note: `suppliers` table & FastAPI `backend/` sync schema remain follow-ups for `ownerId` if needed. (key files: `ProductEntity.kt`, `StockTransactionEntity.kt`, `SalesOrderEntity.kt`, `ParkedCartEntity.kt`, `AppDatabase.kt`, `ProductDao.kt`, `StockTransactionDao.kt`, `SalesOrderDao.kt`, `ParkedCartDao.kt`, `SupplierIssueDao.kt`, `InventoryRepository.kt`, `OrderRepository.kt`, `InventoryCatalogViewModel.kt`, `PosViewModel.kt`, `OrdersViewModel.kt`, `SupplierViewModel.kt`, `AppNavHost.kt`). DB: migration 15→16 (`ownerId` + index on 4 tables).
 
 - 2026-12-25 — Fixed double `navigationBarsPadding()` pushing Middleman floating bottom nav bar & `+` FAB too high on 3-button nav phones (`InventoryDashboardScreen.kt`: removed `innerPadding.calculateBottomPadding()` on the outer `Box` so `InventoryBottomBar` and FAB apply `navigationBarsPadding()` once, and tightened bottom bar spacing to `8.dp` in both `InventoryDashboardScreen.kt` and `SupplierOrdersScreen.kt`). (key files: `InventoryDashboardScreen.kt`, `SupplierOrdersScreen.kt`). DB: none.
 

@@ -1,6 +1,8 @@
 package com.example.inventoryapp.core.util
+
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.roundToLong
 
 /**
  * Supported currencies in the application.
@@ -49,7 +51,7 @@ object CurrencyFormatter {
 
     fun toKhr(amountUsd: Double, exchangeRate: Double = DEFAULT_EXCHANGE_RATE): Long {
         val rate = if (exchangeRate > 0) exchangeRate else DEFAULT_EXCHANGE_RATE
-        return (amountUsd * rate).toLong()
+        return (amountUsd * rate).roundToLong()
     }
 
     fun toUsd(amountKhr: Long, exchangeRate: Double = DEFAULT_EXCHANGE_RATE): Double {

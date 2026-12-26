@@ -1368,6 +1368,20 @@ private fun shareTextReceipt(
     context.startActivity(Intent.createChooser(intent, "Share Receipt"))
 }
 
+private fun escapeHtml(raw: String): String =
+    buildString(raw.length) {
+        for (ch in raw) {
+            when (ch) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&#39;")
+                else -> append(ch)
+            }
+        }
+    }
+
 private fun printInvoiceHtml(
     context: Context,
     order: SalesOrderEntity,
@@ -1375,13 +1389,17 @@ private fun printInvoiceHtml(
     currency: AppCurrency,
     exchangeRate: Double
 ) {
-    val dateStr = SimpleDateFormat("MMM dd, yyyy hh:mm a", Locale.getDefault()).format(Date(order.createdAt))
+    val dateStr = escapeHtml(SimpleDateFormat("MMM dd, yyyy hh:mm a", Locale.getDefault()).format(Date(order.createdAt)))
+    val safeInvoiceNo = escapeHtml(order.invoiceNumber)
+    val safeCustomerName = escapeHtml(order.customerName)
+    val safeStatus = escapeHtml(order.paymentStatus.name)
+    val safeRefundIssue = escapeHtml(order.refundIssueType)
     val rowsHtml = items.joinToString("") { item ->
         """
         <tr>
-            <td>${item.name}</td>
+            <td>${escapeHtml(item.name)}</td>
             <td style="text-align:center;">${item.quantity}</td>
-            <td style="text-align:right;">${CurrencyFormatter.format(item.lineTotalUsd, currency, exchangeRate)}</td>
+            <td style="text-align:right;">${escapeHtml(CurrencyFormatter.format(item.lineTotalUsd, currency, exchangeRate))}</td>
         </tr>
         """.trimIndent()
     }
@@ -1389,8 +1407,8 @@ private fun printInvoiceHtml(
         <html>
         <body style="font-family: sans-serif; padding: 20px; color: #0f172a;">
             <h2 style="margin-bottom:4px;">POS INVOICE</h2>
-            <p style="margin-top:0; color:#475569;">Invoice #${order.invoiceNumber} &bull; $dateStr</p>
-            <p><strong>Customer:</strong> ${order.customerName} &nbsp;|&nbsp; <strong>Status:</strong> ${order.paymentStatus.name}</p>
+            <p style="margin-top:0; color:#475569;">Invoice #$safeInvoiceNo &bull; $dateStr</p>
+            <p><strong>Customer:</strong> $safeCustomerName &nbsp;|&nbsp; <strong>Status:</strong> $safeStatus</p>
             <table style="width:100%; border-collapse:collapse; margin-top:12px;">
                 <thead>
                     <tr style="border-bottom:1px solid #cbd5e1;">
@@ -1402,11 +1420,11 @@ private fun printInvoiceHtml(
                 <tbody>$rowsHtml</tbody>
             </table>
             <hr style="margin:14px 0; border:none; border-top:1px dashed #94a3b8;"/>
-            <p style="text-align:right;">Subtotal: <strong>${CurrencyFormatter.format(order.subtotalUsd, currency, exchangeRate)}</strong></p>
-            ${if (order.discountAmountUsd > 0) "<p style=\"text-align:right;\">Discount: -${CurrencyFormatter.format(order.discountAmountUsd, currency, exchangeRate)}</p>" else ""}
-            ${if (order.taxAmountUsd > 0) "<p style=\"text-align:right;\">VAT: +${CurrencyFormatter.format(order.taxAmountUsd, currency, exchangeRate)}</p>" else ""}
-            <h3 style="text-align:right;">Grand Total: ${CurrencyFormatter.formatWithEquivalent(order.totalAmountUsd, currency, exchangeRate)}</h3>
-            ${if (order.refundedAmountUsd > 0) "<p style=\"text-align:right; color:#dc2626;\">Refunded: -${CurrencyFormatter.format(order.refundedAmountUsd, currency, exchangeRate)} (${order.refundIssueType})</p>" else ""}
+            <p style="text-align:right;">Subtotal: <strong>${escapeHtml(CurrencyFormatter.format(order.subtotalUsd, currency, exchangeRate))}</strong></p>
+            ${if (order.discountAmountUsd > 0) "<p style=\"text-align:right;\">Discount: -${escapeHtml(CurrencyFormatter.format(order.discountAmountUsd, currency, exchangeRate))}</p>" else ""}
+            ${if (order.taxAmountUsd > 0) "<p style=\"text-align:right;\">VAT: +${escapeHtml(CurrencyFormatter.format(order.taxAmountUsd, currency, exchangeRate))}</p>" else ""}
+            <h3 style="text-align:right;">Grand Total: ${escapeHtml(CurrencyFormatter.formatWithEquivalent(order.totalAmountUsd, currency, exchangeRate))}</h3>
+            ${if (order.refundedAmountUsd > 0) "<p style=\"text-align:right; color:#dc2626;\">Refunded: -${escapeHtml(CurrencyFormatter.format(order.refundedAmountUsd, currency, exchangeRate))} ($safeRefundIssue)</p>" else ""}
         </body>
         </html>
     """.trimIndent()
