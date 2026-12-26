@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -37,7 +38,11 @@ def create_user(payload: UserCreate, db: Session = Depends(get_db)):
     data = payload.model_dump(exclude_unset=True)
     obj = User(**data)
     db.add(obj)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="User already exists or violates a database constraint") from exc
     db.refresh(obj)
     return obj
 
@@ -49,7 +54,11 @@ def update_user(user_id: str, payload: UserUpdate, db: Session = Depends(get_db)
         raise HTTPException(status_code=404, detail="User not found")
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, key, value)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="User update violates a database constraint") from exc
     db.refresh(obj)
     return obj
 
@@ -60,5 +69,9 @@ def delete_user(user_id: str, db: Session = Depends(get_db)):
     if not obj:
         raise HTTPException(status_code=404, detail="User not found")
     db.delete(obj)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="User cannot be deleted because it is referenced by other records") from exc
     return None

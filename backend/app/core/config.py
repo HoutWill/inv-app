@@ -9,10 +9,11 @@ DEFAULT_SQLITE_PATH = (BACKEND_DIR / "inventory.db").as_posix()
 class Settings(BaseSettings):
     app_name: str = "Inventory & POS API"
     app_env: str = "development"
-    debug: bool = True
+    debug: bool = False
     database_url: str = f"sqlite:///{DEFAULT_SQLITE_PATH}"
     cors_origins: str = "*"
     jwt_secret: str = "local-dev-secret-change-if-deployed"
+    require_auth: bool = False
 
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),

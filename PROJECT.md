@@ -3,7 +3,7 @@
 > **Read this first.** This is the source of truth for what the app currently is and how to continue work safely.
 > Update this file in the same change whenever you modify behavior, routes, schema, build setup, or known gaps.
 
-- **Last updated:** 2026-12-25
+- **Last updated:** 2026-12-26
 - **Branch:** `pos-old-build`
 - **App:** Inventory & POS (Android, local-first)
 - **Package:** `com.example.inventoryapp`
@@ -42,12 +42,13 @@ A role-based inventory + POS app for a middleman/owner workflow and a connected 
 ## Tech stack
 
 - Kotlin + Jetpack Compose (Material 3), single module `:app`
-- Navigation: `androidx.navigation.compose` (`ui/navigation/AppNavHost.kt`)
-- Persistence: Room v14 (`data/local/AppDatabase.kt`) + KSP; DataStore Preferences for session
+- Navigation: `androidx.navigation.compose` (`core/navigation/AppNavHost.kt`)
+- Persistence: Room v17 (`data/local/AppDatabase.kt`) + KSP; DataStore Preferences for session
 - Images: Coil
 - Camera/scanning: CameraX + ML Kit Barcode Scanning
-- Architecture style: Compose UI + `ViewModel` + Repository + DAO (no DI framework; manual wiring in `MainActivity` / factories)
+- Architecture style: Feature-based packages (`core/`, `data/`, `feature/`) + Compose UI + MVVM `ViewModel` + Repository + DAO (manual factories backed by `AppDatabase.getDatabase(application)`)
 - Build: AGP/Kotlin/Compose plugin via version catalog (`gradle/libs.versions.toml`), JDK 17, minSdk 24, targetSdk 34, compileSdk 37
+- Docs: see [`ARCHITECTURE.md`](ARCHITECTURE.md) for full folder tree and MVVM / sync data-flow diagram.
 
 ## Build / test commands (Windows)
 
@@ -72,46 +73,47 @@ A role-based inventory + POS app for a middleman/owner workflow and a connected 
 ## Feature map (where things live)
 
 ### Auth / session
-- `ui/auth/*`: splash, onboarding, login, sign up, reset password, terms sheet, `AuthViewModel`.
-- `data/repository/AuthRepository.kt`, `data/prefs/SessionStore.kt`, `util/PasswordHasher.kt` (PBKDF2).
+- `feature/auth/*`: splash, onboarding, login, sign up, reset password, terms sheet, `AuthViewModel`.
+- `data/repository/AuthRepository.kt`, `data/prefs/SessionStore.kt`, `core/util/PasswordHasher.kt` (PBKDF2).
 
 ### Middleman / Owner workspace (`home`)
-- Main screen: `ui/dashboard/InventoryDashboardScreen.kt` (large; owns dashboard tabs/overlays/navigation state).
-- ViewModel/state hub: `ui/dashboard/InventoryViewModel.kt` (inventory, POS, orders, partners, issues, settings).
-- Top bar / drawer / bottom bar: `InventoryTopBar.kt`, `InventoryDrawer.kt`, `InventoryBottomBar.kt`.
-- Inventory catalog: search, category/subcategory filters, sort, scan-to-find/add, product cards/rows; add/edit product (`AddProductDialog.kt`), product details (`ProductDetailsBottomSheet.kt`).
-- Stock: adjust/movement flows, `StockInDetailBottomSheet.kt`, `StockHistoryBottomSheet.kt`, `StockTransactionHistoryDialog.kt`, `MovementListScreen.kt`, `MovementDetailScreen.kt`, `LowStockBottomSheet.kt`, `AvailableStockBottomSheet.kt` (WIP), `UpcomingItemsBottomSheet.kt`, `StockNotificationsDialog.kt`.
-- POS: `PosRegisterScreen.kt`, checkout (`PosCheckoutBottomSheet.kt`), hold/park cart (`PosHoldCartBottomSheet.kt`), unpaid tabs (`PosUnpaidTabsBottomSheet.kt`), orders/refunds/receipts (`PosOrdersManagementBottomSheet.kt`, `PosRefundAndReceiptSheets.kt`), sales persisted as `SalesOrderEntity`.
-- Suppliers/partners (middleman side): `SuppliersRestockSection.kt`, `SuppliersManagementScreen.kt`, `MiddlemanTrackingScreen.kt`, partner connect/requests (`ui/partner/*`).
-- Stats/settings: `StatisticsScreen.kt`, `InventorySummaryScreen.kt`, `EditExchangeRateBottomSheet.kt`, `EditPayWaySettingsBottomSheet.kt`, `EditProfileBottomSheet.kt`.
-- Scanner: `ui/scanner/BarcodeScannerView.kt`; lookup: `data/remote/BarcodeLookupService.kt`.
+- Main screen: `feature/dashboard/InventoryDashboardScreen.kt` (large; owns dashboard tabs/overlays/navigation state).
+- ViewModel/state hub: all 5 focused MVVM ViewModels (`InventoryCatalogViewModel`, `OrdersViewModel`, `PosViewModel`, `PartnerViewModel`, `SupplierViewModel`) are **actively wired in `core/navigation/AppNavHost.kt`**; `feature/dashboard/InventoryViewModel.kt` remains only as fallback/shared coordinator (`supplierIssues`, `reportSupplierIssue`, `updateUserProfile`, `clearAllData`, legacy `setPaywayConfig`).
+- Top bar / drawer / bottom bar: `feature/dashboard/InventoryTopBar.kt`, `InventoryDrawer.kt`, `InventoryBottomBar.kt`.
+- Inventory catalog (`feature/inventory/`): `InventoryCatalogViewModel`, `AddProductDialog.kt`, `ProductDetailsBottomSheet.kt`, `AvailableStockBottomSheet.kt`, `LowStockBottomSheet.kt`, `UpcomingItemsBottomSheet.kt`, `StockHistoryBottomSheet.kt`, `StockTransactionHistoryDialog.kt`, `StockNotificationsDialog.kt`, `StockTransfersBottomSheet.kt`, `InventorySummaryScreen.kt`, `StatisticsScreen.kt`.
+- Orders & stock movements (`feature/orders/`): `OrdersViewModel`, `MiddlemanTrackingScreen.kt`, `MovementListScreen.kt`, `MovementDetailScreen.kt`, `StockInDetailBottomSheet.kt`, `OrderTrackingComponents.kt`.
+- POS (`feature/pos/`): `PosViewModel`, `PosRegisterScreen.kt`, `PosCheckoutBottomSheet.kt`, `PosHoldCartBottomSheet.kt`, `PosOrdersManagementBottomSheet.kt`, `PosRefundAndReceiptSheets.kt`, `PosUnpaidTabsBottomSheet.kt`.
+- Partners (`feature/partner/`): `PartnerViewModel`, `ConnectPartnerBottomSheet.kt`, `PartnerRequestsBottomSheet.kt`.
+- Settings sheets (`feature/dashboard/`): `EditExchangeRateBottomSheet.kt`, `EditPayWaySettingsBottomSheet.kt`, `EditProfileBottomSheet.kt`.
+- Scanner (`feature/scanner/`): `BarcodeScannerView.kt`; lookup: `data/remote/BarcodeLookupService.kt`.
 
 ### Supplier portal (`supplier_orders`)
-- Main: `ui/supplier/SupplierOrdersScreen.kt` + `Supplier*` screens/components (orders, catalog, shipments, middlemen, issues, analytics, settings, drawer/top/bottom bar, notifications).
-- Order ops: confirm/reject/mark delivered/delete/update/create (`OrderRepository`), dispatch dialog, order detail/card/sheets.
-- Issues: report issue sheet (`ReportSupplierIssueBottomSheet.kt`), issues screen, submitted reports sheet (`SubmittedReportsBottomSheet.kt`, WIP).
+- Main (`feature/supplier/`): `SupplierViewModel`, `SupplierOrdersScreen.kt`, `SuppliersRestockSection.kt`, `SuppliersManagementScreen.kt`, `Supplier*` screens/components (orders, catalog, middlemen, issues, analytics, settings, drawer/top/bottom bar, notifications, tracking).
+- Order ops: confirm/reject/mark delivered/delete/update/create (`OrderRepository`), `DispatchOutboundDialog.kt`, `SupplierOrderDetailSheet.kt`, `SupplierOrderCard.kt`.
+- Issues: `ReportSupplierIssueBottomSheet.kt`, `SupplierIssuesScreen.kt`, `SubmittedReportsBottomSheet.kt`.
 - Catalog: `SupplierCatalogTab.kt`, `SupplierCatalogItemDialog.kt`.
 
 ### Shared/domain utilities
-- `util/CurrencyHelper.kt` (USD/KHR formatting + exchange), `util/StockNotificationHelper.kt`, `util/ProductImageHelper.kt`.
-- `data/remote/payway/AbaPaywayService.kt` (ABA PayWay integration/scaffold).
-- Theme: `ui/theme/Color.kt`, `Theme.kt`, `Type.kt`, `ModalBottomSheetGuards.kt`.
+- `core/components/`: `PortalComponents.kt`, `CatalogItemsScreenComponent.kt`, `SharedProductFormSheet.kt`, `ProofPhotoGallery.kt`, `SegmentedFilter.kt`, `StatusBadge.kt`.
+- `core/util/`: `BarcodeGenerator.kt`, `CurrencyHelper.kt`, `PasswordHasher.kt`, `ProductImageHelper.kt`, `StockNotificationHelper.kt`.
+- `core/theme/`: `Color.kt`, `Theme.kt`, `Type.kt`, `ModalBottomSheetGuards.kt`.
+- `core/navigation/`: `AppNavHost.kt`.
 
 ## Data model (Room)
 
-**DB:** `inventory_database`, version **15**, `AppDatabase.kt` (migrations `6->15`, incl. `MIGRATION_14_15`; no demo/seed data; `fallbackToDestructiveMigration(true)` is enabled).
+**DB:** `inventory_database`, version **17**, `AppDatabase.kt` (migrations `6->17`, incl. `MIGRATION_15_16` adding indexed `ownerId` to `products`, `stock_transactions`, `sales_orders`, `parked_carts`, and `MIGRATION_16_17` adding indexed `ownerId` to `suppliers`; no demo/seed data; `fallbackToDestructiveMigration(true)` is enabled).
 
 | Entity / table | Purpose (high level) |
 |---|---|
-| `ProductEntity` (`products`) | Catalog item: SKU/barcode, category/subcategory, pricing, qty, supplier link, reorder fields, image |
-| `StockTransactionEntity` (`stock_transactions`) | Stock in/out/adjust history, optional order linkage/unit cost |
+| `ProductEntity` (`products`) | Catalog item: SKU/barcode, category/subcategory, pricing, qty, supplier link, reorder fields, image, `ownerId` (v16) |
+| `StockTransactionEntity` (`stock_transactions`) | Stock in/out/adjust history, optional order linkage/unit cost, `ownerId` (v16) |
 | `UserEntity` (`users`) | Local account (`OWNER`/`SUPPLIER`), hashed password, profile/contact/unique code |
-| `SupplierEntity` (`suppliers`) | Supplier master record/contact info |
+| `SupplierEntity` (`suppliers`) | Supplier master record/contact info, `ownerId` (v17) |
 | `PurchaseOrderEntity` (`purchase_orders`) | Supplier PO/inbound order, status, totals, tracking, payment method/status, `middlemanId`, `supplierUserId`, `carrierName` (v15) |
 | `PurchaseOrderItemEntity` (`purchase_order_items`) | PO line items |
 | `PartnerConnectionEntity` (`partner_connections`) | Middleman-supplier connection requests/status |
-| `SalesOrderEntity` (`sales_orders`) | POS sale/invoice, payment/discount/tax/refund/cancel state, line-item JSON |
-| `ParkedCartEntity` (`parked_carts`) | Held POS carts |
+| `SalesOrderEntity` (`sales_orders`) | POS sale/invoice, payment/discount/tax/refund/cancel state, line-item JSON, `ownerId` (v16) |
+| `ParkedCartEntity` (`parked_carts`) | Held POS carts, `ownerId` (v16) |
 | `SupplierIssueEntity` (`supplier_issues`) | Middleman-reported supplier/order issue + resolution state |
 
 Key enums: `UserRole`, `PurchaseOrderStatus`, `SupplierPaymentMethod/Status`, `PosPaymentMethod/Status`, `ConnectionStatus`, `SupplierIssueStatus`, `IssueSeverity`.
@@ -134,11 +136,13 @@ Key enums: `UserRole`, `PurchaseOrderStatus`, `SupplierPaymentMethod/Status`, `P
 ## Known gaps / tech debt (be aware)
 
 - `InventoryDashboardScreen.kt` and `InventoryViewModel.kt` are very large (high merge/conflict risk); prefer focused changes.
-- `data/InventoryItem.kt` appears legacy/unused alongside Room `ProductEntity` â€” confirm before removing.
-- Local-only app: no real remote backend sync. No seeded demo accounts/data; create accounts via normal sign-up/login flows.
+- Local-only app by default: Room is the primary store, with optional one-way push sync to the local FastAPI + SQLite backend (`backend/`, `LocalBackendClient.kt`) covering all 10 tables in FK order (no cloud deployment or pull sync yet). No seeded demo accounts/data; create accounts via normal sign-up/login flows.
+- `backend/.env` overrides `config.py`'s `debug: bool = False` default with `DEBUG=true` for local dev.
 - `fallbackToDestructiveMigration(true)` is enabled; schema/migration changes can wipe local data on upgrade paths during dev.
-- There are generated/build artifacts in the workspace (`build/`, `.gradle/`, etc.) and legacy report files (`Inventory_POS_Audit_Report.html`, `*.pdf`) â€” not source of truth.
+- There are generated/build artifacts in the workspace (`build/`, `.gradle/`, etc.) and legacy report files (`Inventory_POS_Audit_Report.html`, `*.pdf`) — not source of truth.
 - Some files contain Windows CRLF / occasional mojibake in old strings; preserve file behavior and avoid noisy formatting churn.
+- 12 non-blocking warnings remain in Kotlin compile output (10 deprecated `AutoMirrored` Material icons, `EditExchangeRateBottomSheet.kt:292` always-true condition, `MovementListScreen.kt:622` deprecated `Modifier.menuAnchor()`).
+- Phase 4 complete: all 5 focused MVVM ViewModels (`InventoryCatalogViewModel`, `OrdersViewModel`, `PosViewModel`, `PartnerViewModel`, `SupplierViewModel`) are **actively wired in `AppNavHost.kt`**; `InventoryViewModel.kt` remains strictly as a fallback/shared coordinator for future gradual retirement.
 
 ## Update checklist (required for future agents)
 
@@ -152,6 +156,33 @@ When you make a change, do all of the following in the same task:
 6. Refresh **Last updated** at the top.
 
 ## Changelog
+
+- 2026-12-25 — **Phase 4: Wired all 5 focused MVVM ViewModels live in production** (based on checkpoint commit `1d0499a`; verified: `:app:assembleDebug` green in 14s, 0 new warnings, `37/37` unit tests passed, installed & launched on Xiaomi `25128RN17A` / `HC610L013010` PID `19759`):
+  - `core/navigation/AppNavHost.kt`: instantiates `InventoryCatalogViewModel`, `OrdersViewModel`, `PosViewModel`, `PartnerViewModel`, and `SupplierViewModel` via `*ViewModelFactory(application)` and wires them into `Routes.HOME` (`InventoryDashboardScreen`) and `Routes.SUPPLIER_ORDERS` (`SupplierOrdersScreen`).
+  - `feature/dashboard/InventoryDashboardScreen.kt`: added optional `inventoryCatalogViewModel`, `ordersViewModel`, `posViewModel`, and `partnerViewModel` params, merging live `*UiState` and routing catalog/stock, PO, POS/QR/rate, and partner/supplier operations to them (keeping `InventoryViewModel` as fallback/shared coordinator).
+  - `feature/supplier/SupplierOrdersScreen.kt`: added optional `supplierViewModel` param, calling `bindSupplier(user.id)` and routing scoped orders/issues/catalog/stock/partner operations through `SupplierViewModel`.
+  - Updated `ARCHITECTURE.md` and `PROJECT.md` to mark all 5 ViewModels as actively wired. DB: none (Room remains v15).
+
+- 2026-12-25 — **Phase 1–3 Architecture Reorg & MVVM Extraction** (based on checkpoint commit `94d65db`; Room DB v15 untouched):
+  - **Phase 1 (Safety checkpoint):** committed all prior verified fixes on `pos-old-build` (`94d65db`, 90 files, clean working tree, not pushed).
+  - **Phase 2 (Feature-based packages):** moved 78 files via `git mv` (history preserved) into `core/` (`navigation`, `theme`, `components`, `util`) and `feature/` (`auth`, `scanner`, `partner`, `dashboard`, `inventory`, `pos`, `orders`, `supplier`); removed empty legacy `ui/` and `util/` dirs; updated 84 Kotlin files + unit test imports (verified: `:app:assembleDebug` green in 30s, `37/37` unit tests passed).
+  - **Phase 3 (MVVM Feature ViewModels):** added 5 JVM-unit-testable ViewModels with immutable `*UiState` and `*ViewModelFactory` backed by `AppDatabase.getDatabase(application)` — `InventoryCatalogViewModel`, `OrdersViewModel`, `PosViewModel` (with `PosPaymentQrStore`), `PartnerViewModel`, and `SupplierViewModel` (verified: `:app:assembleDebug` green in 6s, `37/37` unit tests passed, installed & launched on Xiaomi `25128RN17A` / `HC610L013010` PID `28453`).
+  - **Docs:** created root `ARCHITECTURE.md` (package tree + Mermaid MVVM / Room↔FastAPI diagram), updated `README.md` and `PROJECT.md`. DB: none (Room remains v15).
+
+- 2026-12-25 — Fixed stale POS cart badge & floating dock in `PosRegisterScreen.kt` by switching `remember(cart)` to `derivedStateOf` so in-place `SnapshotStateMap` mutations trigger immediate updates (verified: `:app:assembleDebug` green in 6s, `37/37` unit tests passed, reinstalled on Xiaomi `HC610L013010` PID `16227`). DB: none.
+
+- 2026-12-25 — Full **Dark & Light Mode** theme pass across **44 UI files** (verified: static theme-leak scan 0 real leaks, `:app:assembleDebug` green in 20s, `37/37` unit tests passed, installed & launched cleanly on physical Xiaomi `25128RN17A` / `HC610L013010` PID `11563`):
+  - **Theme & system bars:** `ui/theme/Theme.kt` now sets `isAppearanceLightStatusBars`/`isAppearanceLightNavigationBars` dynamically and defines `surfaceContainerLow`/`surfaceContainerLowest` for both schemes.
+  - **Supplier & shared components (20 files):** unified `CatalogItemsScreenComponent.kt`, `ProofPhotoGallery.kt`, `SegmentedFilter.kt`, `StatusBadge.kt`, `SharedProductFormSheet.kt`, `SubmittedReportsBottomSheet.kt`, `SupplierDrawer.kt`, `SupplierNotificationsSheet.kt`, `SupplierSettingsScreen.kt`, `SupplierCatalogItemDialog.kt`, `ReportSupplierIssueBottomSheet.kt`, `NewPurchaseOrderDialog.kt`, `SuppliersManagementScreen.kt`, `SupplierIssuesScreen.kt`, `SupplierMiddlemenScreen.kt`, `SupplierOrderCard.kt`, `SupplierOrderDetailSheet.kt`, `SupplierOrdersScreen.kt`, and `SuppliersRestockSection.kt` on `AppDark*`/`M3*` tokens with themed `DropdownMenu`s, explicit `OutlinedTextField` colors, and alpha-tinted dark status pills (pure white kept only on scannable QR boxes).
+  - **POS checkout & payment sheets (6 files):** derived `isDarkTheme` from `colorScheme.background.luminance()`, added shared `posTextFieldColors(isDarkTheme)` across all inputs, themed `ModalBottomSheet` containers/`DragHandle`s/dividers, and fixed unguarded pastel pills and dark contrast across `PosCheckoutBottomSheet.kt`, `PosOrdersManagementBottomSheet.kt`, `PosRegisterScreen.kt`, `PosRefundAndReceiptSheets.kt`, `PosHoldCartBottomSheet.kt`, and `EditPayWaySettingsBottomSheet.kt` (KHQR boxes kept pure white).
+  - **Middleman & Auth UI (18 files):** converted `MovementDetailScreen.kt`, `MovementListScreen.kt`, `InventorySummaryScreen.kt`, `StatisticsScreen.kt`, `StockTransactionHistoryDialog.kt`, `EditExchangeRateBottomSheet.kt`, `OrderTrackingComponents.kt`, `InventoryDashboardScreen.kt` (incl. `ScannedSkuBanner` `isDarkTheme` param), and `ui/auth/*` (`AuthComponents`, `Login`, `ResetPassword`, `SignUp`, `TermsAndConditionsSheet`, `OnboardingScreen`), plus re-sweeps on `ProductDetailsBottomSheet.kt`, `StockNotificationsDialog.kt`, `PartnerRequestsBottomSheet.kt`, `AvailableStockBottomSheet.kt`, `StockHistoryBottomSheet.kt`, and `EditProfileBottomSheet.kt`. DB: none.
+
+- 2026-12-25 — Full codebase audit & hardening pass across core data, POS checkout, Middleman UI, Supplier UI, FastAPI backend, and sync client (verified: `:app:assembleDebug` green, `37/37` unit tests passed, backend `compileall` + live FastAPI smoke test passed across 29 OpenAPI paths; device install skipped — no device/emulator connected):
+  - **Core data / scanner / utils:** wrapped `InventoryViewModel` POS sale/void/refund, `InventoryRepository` mutations, and `OrderRepository` lifecycle transitions in DB transactions; added `itemDiscounts` persistence in `itemsJson` (net line prices for partial refunds), collision-free `INV-`/`PO-` IDs, `ThreadLocal` `SimpleDateFormat`s, strict `CONFIRMED -> DELIVERED` & `RECEIVED`/`DELIVERED` guards, SKU fallback on receive, `deleteOrderItems`, `observeOpenIssuesCountForSupplier`, `cancelOrder`, `logError()` helper for JVM tests, removed dead `demoLogin()`, fixed `BarcodeScannerView` rotation-aware center distance & disposal, `BarcodeLookupService` liter regex & read cap, `BarcodeGenerator` checks & off-main-thread PNG share, and deleted unused `data/InventoryItem.kt`. (key files: `InventoryViewModel.kt`, `InventoryRepository.kt`, `OrderRepository.kt`, `PurchaseOrderDao.kt`, `SupplierIssueDao.kt`, `AuthRepository.kt`, `AuthViewModel.kt`, `BarcodeScannerView.kt`, `BarcodeLookupService.kt`, `BarcodeGenerator.kt`, `OrderRepositoryUnitTest.kt`, `SupplierIssueAndMiddlemanUnitTest.kt`).
+  - **POS checkout & payment QR:** enforced cash tendered >= total and non-blank KHQR image before confirming payment; unified discount summary label; strict single-decimal input sanitization; valid JSON array `splitDetails` serialization & display formatting; fixed split KHR/USD tolerance; removed unreachable Card/Alipay/WeChat mock views & dead Base64 helper; deleted unused `data/remote/payway/AbaPaywayService.kt` (and empty `payway/` dir); switched refund proof camera to full-res `FileProvider` + `TakePicture` with EXIF rotation and managed QR PNG cleanup; aligned dark tokens, `40.dp` touch targets, `0.dp` card shadows. (key files: `PosCheckoutBottomSheet.kt`, `PosOrdersManagementBottomSheet.kt`, `PosRegisterScreen.kt`, `PosRefundAndReceiptSheets.kt`, `PosHoldCartBottomSheet.kt`, `EditPayWaySettingsBottomSheet.kt`).
+  - **Middleman UI:** converted remaining `ProductDetailsBottomSheet` `AlertDialog`s to swipe-up `ModalBottomSheet`s; removed fake notification timestamps/copy & auto-restock on tap in `StockNotificationsDialog.kt` (added partner requests + working `MoreHoriz` menu); fixed `MiddlemanTrackingScreen` carrier/payment/status labels, added search & `Cancel PO` confirmation sheet; renamed `StockInDetailBottomSheet` CTA to `Receive & Stock In` (flat purple); added Disconnect/Delete confirmation sheets, dark-mode tokens/badges, `40.dp` touch targets, `v1.1.0` drawer version, async profile save error handling, and removed `demoLogin` UI from `LoginScreen.kt`. (key files: `ProductDetailsBottomSheet.kt`, `StockNotificationsDialog.kt`, `MiddlemanTrackingScreen.kt`, `StockInDetailBottomSheet.kt`, `AvailableStockBottomSheet.kt`, `ConnectPartnerBottomSheet.kt`, `PartnerRequestsBottomSheet.kt`, `LowStockBottomSheet.kt`, `UpcomingItemsBottomSheet.kt`, `StockHistoryBottomSheet.kt`, `InventoryTopBar.kt`, `InventoryBottomBar.kt`, `InventoryDrawer.kt`, `EditProfileBottomSheet.kt`, `LoginScreen.kt`, `InventoryDashboardScreen.kt`).
+  - **Supplier UI & shared components:** fixed whitespace-regex initials split, scoped open issue counts, failure callbacks & stock-transaction logging on `SupplierOrdersScreen`; removed hardcoded order/partner/address/fallback values; added Reject action & `PENDING`-only delete on `SupplierOrderDetailSheet`; fixed comma-split proof photo gallery & added `REPLACEMENT_SENT`/`DISMISSED` statuses and severity picker; EXIF-rotated/compressed local proof & product photo storage with cleanup; added SKU uniqueness & positive restock validation; Disconnect confirmation sheet; summed top-bar badges; flattened `DispatchOutboundDialog`; `40.dp` targets & dark-mode tokens. (key files: `SupplierOrdersScreen.kt`, `SupplierOrderCard.kt`, `SupplierOrderDetailSheet.kt`, `SupplierIssuesScreen.kt`, `ReportSupplierIssueBottomSheet.kt`, `SupplierCatalogTab.kt`, `SupplierCatalogItemDialog.kt`, `SupplierMiddlemenScreen.kt`, `SuppliersManagementScreen.kt`, `SupplierTopBar.kt`, `SupplierNotificationsSheet.kt`, `SupplierTrackingScreen.kt`, `SupplierSettingsScreen.kt`, `DispatchOutboundDialog.kt`, `PortalComponents.kt`, `SharedProductFormSheet.kt`).
+  - **Backend & sync:** removed plaintext password fallback in `verify_password()` (PBKDF2-SHA256 accepting `pbkdf2` & Android `pbkdf2_sha256`); added `get_current_user()` Bearer JWT dependency + optional `require_auth: bool = False` CRUD guard; defaulted `config.py` `debug=False`; added `min_length=6`, collision-checked `unique_code`, and `GET /api/v1/auth/me`; atomic conditional SQL `UPDATE`s on PO `confirm`/`reject`/`dispatch`/`receive` & new `POST /{id}/cancel` with strict `CONFIRMED -> DELIVERED`, weighted average cost, SKU fallback, and auto-create on receive; PO item total recalculation on POST/PATCH/DELETE; `Field(ge=0)` bounds and removed `password_hash` from `UserUpdate`; `IntegrityError` -> rollback + HTTP 409 across all routers; updated `LocalBackendClient.kt` to send Bearer token, POST only on 404, report real per-record counts, drop `"local-sync"` placeholder hash, and sync all 10 tables in FK order (zero extra Gradle deps). (key files: `backend/app/core/config.py`, `backend/app/core/security.py`, `backend/app/main.py`, `backend/app/schemas/schemas.py`, `backend/app/routers/*.py`, `LocalBackendClient.kt`). DB: none (Room remains v15).
 
 - 2026-12-25 — Cleanup & commit prep: pinned `backend/app/core/config.py` SQLite default path to `backend/inventory.db` (and removed hardcoded relative `DATABASE_URL` from `backend/.env`), removed stray root `inventory.db`, deleted unused `SupplierShipmentsScreen.kt`, and added `*.db` / `backend/.venv/` / `backend/.env` / `__pycache__/` to root `.gitignore`. (key files: `backend/app/core/config.py`, `backend/.env`, `.gitignore`). DB: none.
 
@@ -176,6 +207,26 @@ When you make a change, do all of the following in the same task:
 - 2026-12-25 — Removed **Create Order** / **Issue Restock Order** from the Supplier portal so only Middlemen initiate purchase order requests: removed `onCreateOrder` wiring from `AppNavHost.kt`, `Create Order` empty-state button, `CreateOrderBottomSheet` modal, `CREATE_ORDER_SKU_SCAN`, and `Issue Restock Order` quick action from `SupplierOrdersScreen.kt`, and `Create Order` row from `PartnerDetailBottomSheet` in `SupplierMiddlemenScreen.kt`. Deleted unused `CreateOrderBottomSheet.kt`. (key files: `AppNavHost.kt`, `SupplierOrdersScreen.kt`, `SupplierMiddlemenScreen.kt`). DB: none.
 
 - 2026-12-25 — Added full-resolution **Camera** capture (`TakePicture` + `FileProvider` via `res/xml/file_paths.xml`) and **Import** from gallery in shared `SharedProductFormSheet.kt` (used by both Middleman `AddProductDialog.kt` and Supplier `SupplierCatalogItemDialog.kt`): async downsampled JPEG persistence (max 1024px) under `filesDir/product_images/`, photo preview with remove button, draft preservation across barcode scan, duplicate-SKU validation, Brand & Subcategory fields under `+ More Details`, dark-mode field colors, and Purple M3 pill CTA (replaced black button on Middleman Add Product). (key files: `file_paths.xml`, `AndroidManifest.xml`, `SharedProductFormSheet.kt`, `AddProductDialog.kt`, `SupplierCatalogItemDialog.kt`, `InventoryDashboardScreen.kt`). DB: none.
+
+- 2026-12-26 — Fixed **23 `isSystemInDarkTheme()` leaks across 14 files** where OS dark mode bled into in-app Light Mode (incl. `UpcomingItemsBottomSheet.kt` opened by the `Pending` card, `ProductDetailsBottomSheet.kt`, `InventoryBottomBar.kt`, `InventoryDashboardScreen.kt`, `InventorySummaryScreen.kt`, `StatisticsScreen.kt`, `StockNotificationsDialog.kt`, `StockTransactionHistoryDialog.kt`, `MovementDetailScreen.kt`, `MovementListScreen.kt`, `PosRegisterScreen.kt`, `NewPurchaseOrderDialog.kt`, `SupplierOrdersScreen.kt`, `SuppliersManagementScreen.kt`): replaced with `MaterialTheme.colorScheme.background.luminance() < 0.5f` so all screens strictly follow the app's in-app theme toggle. (key files: 14 UI files above). DB: none.
+
+- 2026-12-26 — Aligned Middleman Home Overview `Pending` card light-mode label color from hardcoded `Color(0xFFD97706)` to design-system token `M3StatusPendingFg` (`#B54708`) in `InventoryDashboardScreen.kt`. (key files: `InventoryDashboardScreen.kt`). DB: none.
+
+- 2026-12-26 — Fixed Home Overview cards & Middleman issue scoping: in `InventoryDashboardScreen.kt`, scoped `supplierIssues` to `effectiveUser.id`, made hero card footer follow `Stock | Sales` toggle, added `tnum` tabular numerals, replaced hardcoded `Color(0xFF141413)` pill text with `M3PrimaryPurple`, fixed empty `catCount` (`coerceAtLeast(1)` removed), cached `pendingOrdersCount`, and changed `Transfers` unit label from `"Order(s)"` to `"Log(s)"`; in `SupplierOrdersScreen.kt`, excluded `REJECTED`/`CANCELLED` POs from `totalValue`. (key files: `InventoryDashboardScreen.kt`, `SupplierOrdersScreen.kt`). DB: none.
+
+- 2026-12-26 — Fixed `non-crud-feature-auditor` findings across 5 parallel swarm workers (`core-data`, `pos-checkout`, `middleman-ui`, `supplier-ui`, `backend-sync`):
+  - **Room v16 → v17 (`MIGRATION_16_17`):** added indexed `ownerId` to `SupplierEntity` (`suppliers`) and owner-scoped queries in `SupplierDao` / `SupplierRepository`.
+  - **POS & Refunds:** forwarded `itemDiscounts: Map<String, Double>` from `PosCheckoutBottomSheet.kt` (all 4 payment branches) through `InventoryDashboardScreen.kt` to `PosViewModel.processPosSale`; stopped blank-owner global fallback in `PosViewModel` (`flowOf(emptyList())`/`flowOf(0)`); stamped `ownerId` on void/refund transactions and scoped SKU/name fallbacks; wired downward-crossing low-stock alerts in `PosViewModelFactory`; escaped HTML in `printInvoiceHtml` (`PosRefundAndReceiptSheets.kt`).
+  - **Currency:** switched `CurrencyFormatter.toKhr` (`CurrencyHelper.kt`) to `roundToLong()` and reused it across `PosViewModel`, `PosUnpaidTabsBottomSheet`, and `EditExchangeRateBottomSheet`.
+  - **Analytics:** excluded `POS_VOID_RESTOCK`/`POS_RETURN_RESTOCK`/`POS_RETURN_DAMAGED` from `StatisticsScreen.kt` spend/expenses (preferring `tx.unitCost`, reusing `productSkuMap`, Monday week-year bounds); excluded `REJECTED`/`CANCELLED` POs from `SupplierAnalyticsScreen.kt` revenue & `fulfilledRate` denominator, cleared custom date bounds on period change, fixed Monday week start, formatted revenue as `$%,.2f`.
+  - **Backend sync & logout:** added `owner_id` to `LocalBackendClient.kt` payloads for the 4 v16 tables, loaded persisted token from `context` (`.commit()` on logout), accumulated grouped error summaries (`BackendSyncResult.errors`), and cleared backend JWT on logout in `AppNavHost.kt`.
+  - DB: migration 16→17 (`ownerId` + index on `suppliers`).
+
+- 2026-12-26 — Fixed cross-user data leakage by adding **per-user `ownerId` isolation** (Room **v15 → v16**, `MIGRATION_15_16`): added indexed `ownerId` column to `products`, `stock_transactions`, `sales_orders`, and `parked_carts`; added owner-scoped DAO queries (`ProductDao`, `StockTransactionDao`, `SalesOrderDao`, `ParkedCartDao`, `SupplierIssueDao.observeIssuesForMiddleman`); scoped `InventoryRepository` SKU checks/stock logs/clear, `OrderRepository.receiveOrder` product & transaction stamping, `InventoryCatalogViewModel.bindOwner`, `PosViewModel.bindOwner`, `OrdersViewModel.bindMiddleman`, and `SupplierViewModel.addCatalogProduct`; wired `bindOwner`/`bindMiddleman`/`bindSupplier` in `AppNavHost.kt` (and reset on logout). Note: `suppliers` table & FastAPI `backend/` sync schema remain follow-ups for `ownerId` if needed. (key files: `ProductEntity.kt`, `StockTransactionEntity.kt`, `SalesOrderEntity.kt`, `ParkedCartEntity.kt`, `AppDatabase.kt`, `ProductDao.kt`, `StockTransactionDao.kt`, `SalesOrderDao.kt`, `ParkedCartDao.kt`, `SupplierIssueDao.kt`, `InventoryRepository.kt`, `OrderRepository.kt`, `InventoryCatalogViewModel.kt`, `PosViewModel.kt`, `OrdersViewModel.kt`, `SupplierViewModel.kt`, `AppNavHost.kt`). DB: migration 15→16 (`ownerId` + index on 4 tables).
+
+- 2026-12-25 — Fixed double `navigationBarsPadding()` pushing Middleman floating bottom nav bar & `+` FAB too high on 3-button nav phones (`InventoryDashboardScreen.kt`: removed `innerPadding.calculateBottomPadding()` on the outer `Box` so `InventoryBottomBar` and FAB apply `navigationBarsPadding()` once, and tightened bottom bar spacing to `8.dp` in both `InventoryDashboardScreen.kt` and `SupplierOrdersScreen.kt`). (key files: `InventoryDashboardScreen.kt`, `SupplierOrdersScreen.kt`). DB: none.
+
+- 2026-12-25 — Applied Middleman UI polish fixes from light/dark design review (#76): added `verticalScroll` + `navigationBarsPadding()` and removed duplicate H1 `"Settings & Database"` in `InventorySettingsScreen` (`InventoryDashboardScreen.kt`); replaced horizontal category chip rows with compact `Category` dropdown pills in Middleman Items (`InventoryDashboardScreen.kt`) and POS Register (`PosRegisterScreen.kt`); shortened POS cart dock subtitle `"Tap to review & pay"` → `"Review cart"` (`PosRegisterScreen.kt`); added bottom scroll padding + `navigationBarsPadding()` and switched Whole Bill discount presets to `FlowRow` so KHR total and `"Flat $"` are never clipped (`PosCheckoutBottomSheet.kt`); switched `MiddlemanTrackingScreen.kt` status tabs to `ScrollableTabRow` so `"Received (N)"` never clips. (key files: `InventoryDashboardScreen.kt`, `PosCheckoutBottomSheet.kt`, `MiddlemanTrackingScreen.kt`, `PosRegisterScreen.kt`). DB: none.
 
 - 2026-12-25 — Removed empty `Call` and `Message` icon buttons (and unused `Intent`/`Uri` imports) from `IssueDetailBottomSheet` in `SupplierIssuesScreen.kt`. (key files: `SupplierIssuesScreen.kt`). DB: none.
 

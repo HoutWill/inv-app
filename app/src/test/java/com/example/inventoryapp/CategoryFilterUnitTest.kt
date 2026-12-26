@@ -1,7 +1,7 @@
 package com.example.inventoryapp
 
 import com.example.inventoryapp.data.local.entity.ProductEntity
-import com.example.inventoryapp.ui.dashboard.CategoryHierarchy
+import com.example.inventoryapp.feature.dashboard.CategoryHierarchy
 import org.junit.Assert.*
 import org.junit.Test
 

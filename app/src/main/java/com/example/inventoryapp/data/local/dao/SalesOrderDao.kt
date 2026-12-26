@@ -9,11 +9,20 @@ interface SalesOrderDao {
     @Query("SELECT * FROM sales_orders ORDER BY createdAt DESC")
     fun getAllOrders(): Flow<List<SalesOrderEntity>>
 
+    @Query("SELECT * FROM sales_orders WHERE ownerId = :ownerId ORDER BY createdAt DESC")
+    fun getOrdersForOwner(ownerId: String): Flow<List<SalesOrderEntity>>
+
     @Query("SELECT * FROM sales_orders WHERE paymentStatus IN ('UNPAID', 'PARTIAL') ORDER BY createdAt DESC")
     fun getUnpaidOrders(): Flow<List<SalesOrderEntity>>
 
+    @Query("SELECT * FROM sales_orders WHERE ownerId = :ownerId AND paymentStatus IN ('UNPAID', 'PARTIAL') ORDER BY createdAt DESC")
+    fun getUnpaidOrdersForOwner(ownerId: String): Flow<List<SalesOrderEntity>>
+
     @Query("SELECT COUNT(*) FROM sales_orders WHERE paymentStatus IN ('UNPAID', 'PARTIAL')")
     fun getUnpaidOrdersCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM sales_orders WHERE ownerId = :ownerId AND paymentStatus IN ('UNPAID', 'PARTIAL')")
+    fun getUnpaidOrdersCountForOwner(ownerId: String): Flow<Int>
 
     @Query("SELECT * FROM sales_orders WHERE id = :id LIMIT 1")
     suspend fun getOrderById(id: String): SalesOrderEntity?
@@ -32,4 +41,7 @@ interface SalesOrderDao {
 
     @Query("DELETE FROM sales_orders")
     suspend fun clearAllOrders()
+
+    @Query("DELETE FROM sales_orders WHERE ownerId = :ownerId")
+    suspend fun clearOrdersForOwner(ownerId: String)
 }

@@ -13,6 +13,12 @@ class SupplierRepository(
     val allSuppliers: Flow<List<SupplierEntity>> = supplierDao.getAllSuppliers()
     val activeSuppliers: Flow<List<SupplierEntity>> = supplierDao.getActiveSuppliers()
 
+    fun getSuppliersForOwner(ownerId: String): Flow<List<SupplierEntity>> =
+        supplierDao.getSuppliersForOwner(ownerId)
+
+    fun getActiveSuppliersForOwner(ownerId: String): Flow<List<SupplierEntity>> =
+        supplierDao.getActiveSuppliersForOwner(ownerId)
+
     suspend fun getSupplierById(id: String): SupplierEntity? = withContext(Dispatchers.IO) {
         try {
             supplierDao.getSupplierById(id)
@@ -27,6 +33,15 @@ class SupplierRepository(
             supplierDao.getSupplierByEmail(email)
         } catch (e: Exception) {
             Log.e("SupplierRepository", "Error getting supplier by email: $email", e)
+            null
+        }
+    }
+
+    suspend fun getSupplierByEmailForOwner(email: String, ownerId: String): SupplierEntity? = withContext(Dispatchers.IO) {
+        try {
+            supplierDao.getSupplierByEmailForOwner(email, ownerId)
+        } catch (e: Exception) {
+            Log.e("SupplierRepository", "Error getting supplier by email for owner: $email", e)
             null
         }
     }
@@ -74,6 +89,16 @@ class SupplierRepository(
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e("SupplierRepository", "Error clearing all suppliers", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearSuppliersForOwner(ownerId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            supplierDao.clearSuppliersForOwner(ownerId)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("SupplierRepository", "Error clearing suppliers for owner: $ownerId", e)
             Result.failure(e)
         }
     }

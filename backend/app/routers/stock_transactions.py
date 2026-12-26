@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -36,7 +37,11 @@ def get_stock_transaction(tx_id: str, db: Session = Depends(get_db)):
 def create_stock_transaction(payload: StockTransactionCreate, db: Session = Depends(get_db)):
     obj = StockTransaction(**payload.model_dump(exclude_unset=True))
     db.add(obj)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Stock transaction conflicts with existing record or invalid reference") from exc
     db.refresh(obj)
     return obj
 
@@ -48,6 +53,10 @@ def update_stock_transaction(tx_id: str, payload: StockTransactionUpdate, db: Se
         raise HTTPException(status_code=404, detail="Stock transaction not found")
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, key, value)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Stock transaction update violates a database constraint") from exc
     db.refresh(obj)
     return obj

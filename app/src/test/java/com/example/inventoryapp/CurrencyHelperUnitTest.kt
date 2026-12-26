@@ -1,7 +1,7 @@
 package com.example.inventoryapp
 
-import com.example.inventoryapp.util.AppCurrency
-import com.example.inventoryapp.util.CurrencyFormatter
+import com.example.inventoryapp.core.util.AppCurrency
+import com.example.inventoryapp.core.util.CurrencyFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -35,6 +35,10 @@ class CurrencyHelperUnitTest {
         // Custom rate
         assertEquals(4050L, CurrencyFormatter.toKhr(1.0, 4050.0))
         assertEquals(4100L, CurrencyFormatter.toKhr(1.0, 4100.0))
+
+        // Rounding instead of truncation (1.0002 * 4050 = 4050.81 -> 4051)
+        assertEquals(4051L, CurrencyFormatter.toKhr(1.0002, 4050.0))
+        assertEquals(4050L, CurrencyFormatter.toKhr(1.0001, 4050.0))
     }
 
     @Test

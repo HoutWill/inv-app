@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -33,7 +34,11 @@ def get_supplier(supplier_id: str, db: Session = Depends(get_db)):
 def create_supplier(payload: SupplierCreate, db: Session = Depends(get_db)):
     obj = Supplier(**payload.model_dump(exclude_unset=True))
     db.add(obj)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Supplier conflicts with existing record") from exc
     db.refresh(obj)
     return obj
 
@@ -45,7 +50,11 @@ def update_supplier(supplier_id: str, payload: SupplierUpdate, db: Session = Dep
         raise HTTPException(status_code=404, detail="Supplier not found")
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, key, value)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Supplier update violates a database constraint") from exc
     db.refresh(obj)
     return obj
 
@@ -56,5 +65,9 @@ def delete_supplier(supplier_id: str, db: Session = Depends(get_db)):
     if not obj:
         raise HTTPException(status_code=404, detail="Supplier not found")
     db.delete(obj)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Supplier cannot be deleted because it is referenced by other records") from exc
     return None

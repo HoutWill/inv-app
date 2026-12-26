@@ -23,6 +23,9 @@ data class OnlineProductData(
 
 object BarcodeLookupService {
     private const val TAG = "BarcodeLookupService"
+    private const val MAX_RESPONSE_CHARS = 1_048_576
+    private val WHITESPACE_REGEX = Regex("\\s+")
+    private val LITER_UNIT_REGEX = Regex("(?<![a-z])(?:liters?|litres?|l)\\b")
 
     /**
      * Look up product details online across global open barcode databases
@@ -170,8 +173,19 @@ object BarcodeLookupService {
 
             val responseCode = connection.responseCode
             if (responseCode == HttpURLConnection.HTTP_OK) {
-                val reader = BufferedReader(InputStreamReader(connection.inputStream))
-                val response = reader.use { it.readText() }
+                val reader = BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8))
+                val response = reader.use {
+                    val sb = StringBuilder()
+                    val buf = CharArray(8192)
+                    var total = 0
+                    while (total < MAX_RESPONSE_CHARS) {
+                        val read = it.read(buf, 0, minOf(buf.size, MAX_RESPONSE_CHARS - total))
+                        if (read == -1) break
+                        sb.append(buf, 0, read)
+                        total += read
+                    }
+                    sb.toString()
+                }
                 val jsonObject = JSONObject(response)
                 parser(jsonObject)
             } else {
@@ -186,7 +200,7 @@ object BarcodeLookupService {
     }
 
     private fun cleanProductName(name: String): String {
-        return name.replace(Regex("\\s+"), " ").trim()
+        return name.replace(WHITESPACE_REGEX, " ").trim()
     }
 
     private fun mapCategory(rawCategories: String, name: String): String {
@@ -219,7 +233,7 @@ object BarcodeLookupService {
         val lower = quantityStr.lowercase(Locale.ROOT)
         return when {
             lower.contains("kg") || lower.contains("kilo") -> "Kg"
-            lower.contains("liter") || lower.contains("litre") || lower.contains("l") -> "Liter"
+            LITER_UNIT_REGEX.containsMatchIn(lower) -> "Liter"
             lower.contains("box") || lower.contains("pack") -> "Box"
             lower.contains("carton") -> "Carton"
             lower.contains("set") -> "Set"

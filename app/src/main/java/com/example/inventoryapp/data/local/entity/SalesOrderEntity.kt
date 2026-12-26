@@ -29,7 +29,8 @@ enum class PosPaymentStatus {
     tableName = "sales_orders",
     indices = [
         Index(value = ["paymentStatus"]),
-        Index(value = ["createdAt"])
+        Index(value = ["createdAt"]),
+        Index(value = ["ownerId"])
     ]
 )
 data class SalesOrderEntity(
@@ -68,7 +69,8 @@ data class SalesOrderEntity(
     val returnedItemsJson: String = "",
     val refundedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val settledAt: Long? = null
+    val settledAt: Long? = null,
+    val ownerId: String = ""
 )
 
 /**

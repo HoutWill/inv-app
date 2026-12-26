@@ -43,7 +43,6 @@ class UserCreate(UserBase):
 class UserUpdate(BaseModel):
     full_name: Optional[str] = None
     email: Optional[EmailStr] = None
-    password_hash: Optional[str] = None
     role: Optional[UserRole] = None
     phone_number: Optional[str] = None
     unique_code: Optional[str] = None
@@ -98,16 +97,16 @@ class ProductBase(BaseModel):
     category: str = ""
     subcategory: str = ""
     brand: str = ""
-    cost_price: Decimal = Decimal("0.00")
-    selling_price: Decimal = Decimal("0.00")
-    quantity: int = 0
+    cost_price: Decimal = Field(default=Decimal("0.00"), ge=0)
+    selling_price: Decimal = Field(default=Decimal("0.00"), ge=0)
+    quantity: int = Field(default=0, ge=0)
     unit: str = "Pcs"
-    reorder_level: int = 5
+    reorder_level: int = Field(default=5, ge=0)
     location: str = "Warehouse A"
     image_uri: Optional[str] = None
     expiration_date: Optional[datetime] = None
     supplier_id: Optional[str] = None
-    reorder_qty: int = 0
+    reorder_qty: int = Field(default=0, ge=0)
 
 
 class ProductCreate(ProductBase):
@@ -120,16 +119,16 @@ class ProductUpdate(BaseModel):
     category: Optional[str] = None
     subcategory: Optional[str] = None
     brand: Optional[str] = None
-    cost_price: Optional[Decimal] = None
-    selling_price: Optional[Decimal] = None
-    quantity: Optional[int] = None
+    cost_price: Optional[Decimal] = Field(default=None, ge=0)
+    selling_price: Optional[Decimal] = Field(default=None, ge=0)
+    quantity: Optional[int] = Field(default=None, ge=0)
     unit: Optional[str] = None
-    reorder_level: Optional[int] = None
+    reorder_level: Optional[int] = Field(default=None, ge=0)
     location: Optional[str] = None
     image_uri: Optional[str] = None
     expiration_date: Optional[datetime] = None
     supplier_id: Optional[str] = None
-    reorder_qty: Optional[int] = None
+    reorder_qty: Optional[int] = Field(default=None, ge=0)
 
 
 class ProductOut(ORMModel, ProductBase):
@@ -145,8 +144,8 @@ class PurchaseOrderBase(BaseModel):
     supplier_id: str
     supplier_name: str = ""
     status: POStatus = "PENDING"
-    total_amount: Decimal = Decimal("0.00")
-    total_quantity: int = 0
+    total_amount: Decimal = Field(default=Decimal("0.00"), ge=0)
+    total_quantity: int = Field(default=0, ge=0)
     title: str = ""
     movement_type: str = "Goods Inbound"
     pic_sender: str = ""
@@ -176,8 +175,8 @@ class PurchaseOrderUpdate(BaseModel):
     supplier_id: Optional[str] = None
     supplier_name: Optional[str] = None
     status: Optional[POStatus] = None
-    total_amount: Optional[Decimal] = None
-    total_quantity: Optional[int] = None
+    total_amount: Optional[Decimal] = Field(default=None, ge=0)
+    total_quantity: Optional[int] = Field(default=None, ge=0)
     title: Optional[str] = None
     movement_type: Optional[str] = None
     pic_sender: Optional[str] = None
@@ -212,8 +211,8 @@ class PurchaseOrderItemBase(BaseModel):
     product_id: Optional[str] = None
     sku: str = ""
     product_name: str = ""
-    quantity: int = 0
-    unit_cost: Decimal = Decimal("0.00")
+    quantity: int = Field(default=0, ge=0)
+    unit_cost: Decimal = Field(default=Decimal("0.00"), ge=0)
 
 
 class PurchaseOrderItemCreate(PurchaseOrderItemBase):
@@ -225,8 +224,8 @@ class PurchaseOrderItemUpdate(BaseModel):
     product_id: Optional[str] = None
     sku: Optional[str] = None
     product_name: Optional[str] = None
-    quantity: Optional[int] = None
-    unit_cost: Optional[Decimal] = None
+    quantity: Optional[int] = Field(default=None, ge=0)
+    unit_cost: Optional[Decimal] = Field(default=None, ge=0)
 
 
 class PurchaseOrderItemOut(ORMModel, PurchaseOrderItemBase):
@@ -242,12 +241,12 @@ class StockTransactionBase(BaseModel):
     product_name: str = ""
     transaction_type: str
     quantity_delta: int
-    previous_quantity: int
-    new_quantity: int
+    previous_quantity: int = Field(ge=0)
+    new_quantity: int = Field(ge=0)
     timestamp: Optional[datetime] = None
     note: Optional[str] = None
     order_id: Optional[str] = None
-    unit_cost: Optional[Decimal] = None
+    unit_cost: Optional[Decimal] = Field(default=None, ge=0)
 
 
 class StockTransactionCreate(StockTransactionBase):
@@ -298,27 +297,27 @@ class SalesOrderBase(BaseModel):
     invoice_number: str = ""
     customer_name: str = ""
     customer_phone: str = ""
-    total_amount_usd: Decimal = Decimal("0.00")
-    total_amount_khr: int = 0
-    paid_amount_usd: Decimal = Decimal("0.00")
-    remaining_amount_usd: Decimal = Decimal("0.00")
+    total_amount_usd: Decimal = Field(default=Decimal("0.00"), ge=0)
+    total_amount_khr: int = Field(default=0, ge=0)
+    paid_amount_usd: Decimal = Field(default=Decimal("0.00"), ge=0)
+    remaining_amount_usd: Decimal = Field(default=Decimal("0.00"), ge=0)
     payment_status: SOPaymentStatus = "UNPAID"
     payment_method: SOPaymentMethod = "CASH"
     due_date: Optional[datetime] = None
     note: Optional[str] = None
     items_summary: Optional[str] = None
     items_json: Optional[Any] = None
-    item_count: int = 0
-    subtotal_usd: Decimal = Decimal("0.00")
+    item_count: int = Field(default=0, ge=0)
+    subtotal_usd: Decimal = Field(default=Decimal("0.00"), ge=0)
     discount_type: str = "NONE"
-    discount_value: Decimal = Decimal("0.00")
-    discount_amount_usd: Decimal = Decimal("0.00")
-    tax_rate: Decimal = Decimal("0.0000")
-    tax_amount_usd: Decimal = Decimal("0.00")
+    discount_value: Decimal = Field(default=Decimal("0.00"), ge=0)
+    discount_amount_usd: Decimal = Field(default=Decimal("0.00"), ge=0)
+    tax_rate: Decimal = Field(default=Decimal("0.0000"), ge=0)
+    tax_amount_usd: Decimal = Field(default=Decimal("0.00"), ge=0)
     split_details: Optional[Any] = None
     cancel_reason: Optional[str] = None
     cancelled_at: Optional[datetime] = None
-    refunded_amount_usd: Decimal = Decimal("0.00")
+    refunded_amount_usd: Decimal = Field(default=Decimal("0.00"), ge=0)
     refund_issue_type: str = ""
     refund_condition_answer: Optional[str] = None
     refund_reason: Optional[str] = None
@@ -338,27 +337,27 @@ class SalesOrderUpdate(BaseModel):
     invoice_number: Optional[str] = None
     customer_name: Optional[str] = None
     customer_phone: Optional[str] = None
-    total_amount_usd: Optional[Decimal] = None
-    total_amount_khr: Optional[int] = None
-    paid_amount_usd: Optional[Decimal] = None
-    remaining_amount_usd: Optional[Decimal] = None
+    total_amount_usd: Optional[Decimal] = Field(default=None, ge=0)
+    total_amount_khr: Optional[int] = Field(default=None, ge=0)
+    paid_amount_usd: Optional[Decimal] = Field(default=None, ge=0)
+    remaining_amount_usd: Optional[Decimal] = Field(default=None, ge=0)
     payment_status: Optional[SOPaymentStatus] = None
     payment_method: Optional[SOPaymentMethod] = None
     due_date: Optional[datetime] = None
     note: Optional[str] = None
     items_summary: Optional[str] = None
     items_json: Optional[Any] = None
-    item_count: Optional[int] = None
-    subtotal_usd: Optional[Decimal] = None
+    item_count: Optional[int] = Field(default=None, ge=0)
+    subtotal_usd: Optional[Decimal] = Field(default=None, ge=0)
     discount_type: Optional[str] = None
-    discount_value: Optional[Decimal] = None
-    discount_amount_usd: Optional[Decimal] = None
-    tax_rate: Optional[Decimal] = None
-    tax_amount_usd: Optional[Decimal] = None
+    discount_value: Optional[Decimal] = Field(default=None, ge=0)
+    discount_amount_usd: Optional[Decimal] = Field(default=None, ge=0)
+    tax_rate: Optional[Decimal] = Field(default=None, ge=0)
+    tax_amount_usd: Optional[Decimal] = Field(default=None, ge=0)
     split_details: Optional[Any] = None
     cancel_reason: Optional[str] = None
     cancelled_at: Optional[datetime] = None
-    refunded_amount_usd: Optional[Decimal] = None
+    refunded_amount_usd: Optional[Decimal] = Field(default=None, ge=0)
     refund_issue_type: Optional[str] = None
     refund_condition_answer: Optional[str] = None
     refund_reason: Optional[str] = None
@@ -382,8 +381,8 @@ class ParkedCartBase(BaseModel):
     label: str = ""
     note: Optional[str] = None
     items_json: Optional[Any] = None
-    total_amount_usd: Decimal = Decimal("0.00")
-    item_count: int = 0
+    total_amount_usd: Decimal = Field(default=Decimal("0.00"), ge=0)
+    item_count: int = Field(default=0, ge=0)
 
 
 class ParkedCartCreate(ParkedCartBase):
@@ -394,8 +393,8 @@ class ParkedCartUpdate(BaseModel):
     label: Optional[str] = None
     note: Optional[str] = None
     items_json: Optional[Any] = None
-    total_amount_usd: Optional[Decimal] = None
-    item_count: Optional[int] = None
+    total_amount_usd: Optional[Decimal] = Field(default=None, ge=0)
+    item_count: Optional[int] = Field(default=None, ge=0)
 
 
 class ParkedCartOut(ORMModel, ParkedCartBase):
@@ -418,7 +417,7 @@ class SupplierIssueBase(BaseModel):
     issue_type: str = ""
     severity: IssueSeverity = "MEDIUM"
     affected_item_name: str = ""
-    affected_quantity: int = 0
+    affected_quantity: int = Field(default=0, ge=0)
     description: Optional[str] = None
     proof_image_uri: Optional[str] = None
     status: IssueStatus = "OPEN"
@@ -442,7 +441,7 @@ class SupplierIssueUpdate(BaseModel):
     issue_type: Optional[str] = None
     severity: Optional[IssueSeverity] = None
     affected_item_name: Optional[str] = None
-    affected_quantity: Optional[int] = None
+    affected_quantity: Optional[int] = Field(default=None, ge=0)
     description: Optional[str] = None
     proof_image_uri: Optional[str] = None
     status: Optional[IssueStatus] = None

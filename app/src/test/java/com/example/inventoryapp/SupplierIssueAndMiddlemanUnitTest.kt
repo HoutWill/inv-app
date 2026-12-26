@@ -12,7 +12,7 @@ import com.example.inventoryapp.data.local.entity.SupplierIssueStatus
 import com.example.inventoryapp.data.local.entity.UserEntity
 import com.example.inventoryapp.data.local.entity.UserRole
 import com.example.inventoryapp.data.repository.SupplierIssueRepository
-import com.example.inventoryapp.ui.supplier.buildMiddlemanDirectory
+import com.example.inventoryapp.feature.supplier.buildMiddlemanDirectory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -36,12 +36,26 @@ class FakeSupplierIssueDao : SupplierIssueDao {
     override fun observeIssuesForSupplier(supplierId: String): Flow<List<SupplierIssueEntity>> =
         MutableStateFlow(store.values.filter { it.supplierId == supplierId })
 
+    override fun observeIssuesForMiddleman(middlemanId: String): Flow<List<SupplierIssueEntity>> =
+        MutableStateFlow(store.values.filter { it.middlemanId == middlemanId })
+
     override fun observeOpenIssuesCount(): Flow<Int> =
         MutableStateFlow(
             store.values.count {
                 it.status == SupplierIssueStatus.OPEN ||
                     it.status == SupplierIssueStatus.ACKNOWLEDGED ||
                     it.status == SupplierIssueStatus.REPLACEMENT_SENT
+            }
+        )
+
+    override fun observeOpenIssuesCountForSupplier(supplierId: String): Flow<Int> =
+        MutableStateFlow(
+            store.values.count {
+                it.supplierId == supplierId && (
+                    it.status == SupplierIssueStatus.OPEN ||
+                        it.status == SupplierIssueStatus.ACKNOWLEDGED ||
+                        it.status == SupplierIssueStatus.REPLACEMENT_SENT
+                    )
             }
         )
 

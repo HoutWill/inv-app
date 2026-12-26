@@ -41,13 +41,14 @@ Local-first **Inventory Management + Point of Sale (POS)** Android app with dual
 Inventoryapp/
 ├── app/                     # Android app (Middleman + Supplier + POS)
 │   └── src/main/java/com/example/inventoryapp/
-│       ├── data/            # Room entities/DAOs, repositories, LocalBackendClient
-│       ├── ui/              # dashboard/, supplier/, partner/, auth/, components/, theme/
-│       └── util/            # BarcodeGenerator, CurrencyHelper, ProductImageHelper
+│       ├── core/            # navigation/, theme/, components/, util/
+│       ├── data/            # Room v15 entities/DAOs, prefs, repositories, LocalBackendClient
+│       └── feature/         # auth/, dashboard/, inventory/, orders/, partner/, pos/, scanner/, supplier/
 ├── backend/                 # Optional local FastAPI + SQLite backend
 │   ├── app/                 # main.py, core/, models/, schemas/, routers/
 │   ├── requirements.txt
 │   └── .env
+├── ARCHITECTURE.md          # Folder structure, MVVM data flow, Room ↔ backend diagram
 ├── PROJECT.md               # Agent handoff & detailed changelog
 └── README.md
 ```
@@ -93,7 +94,7 @@ Then open:
 In the app, go to **Settings → Local Backend (SQLite)**:
 - **Android Emulator:** keep `http://10.0.2.2:8000`
 - **Physical Phone (same Wi-Fi):** run `ipconfig` on your PC and enter `http://<YOUR_PC_IP>:8000` (allow port `8000` in Windows Firewall)
-- Tap **Test** → **Sync Now** to push local suppliers, user, products, and purchase orders to `inventory.db`.
+- Tap **Test** → **Sync Now** to push local data (all 10 tables in FK order: suppliers, user, partner connections, products, purchase orders & items, stock transactions, supplier issues, sales orders, parked carts) to `inventory.db`.
 
 The app stays **fully usable offline** if the backend is stopped.
 
@@ -107,5 +108,6 @@ The app stays **fully usable offline** if the backend is stopped.
 ---
 
 ## Documentation
+- Architecture & MVVM diagram: [`ARCHITECTURE.md`](ARCHITECTURE.md)
 - Backend details & PostgreSQL switch guide: [`backend/README.md`](backend/README.md)
-- Architecture, Room schema, & changelog: [`PROJECT.md`](PROJECT.md)
+- Project status, Room schema, & changelog: [`PROJECT.md`](PROJECT.md)

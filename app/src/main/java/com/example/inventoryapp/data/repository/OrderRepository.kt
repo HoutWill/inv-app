@@ -32,6 +32,20 @@ class OrderRepository(
     private val productDao: ProductDao,
     private val transactionDao: StockTransactionDao
 ) {
+    companion object {
+        private val ORDER_DATE_FORMAT = ThreadLocal.withInitial {
+            SimpleDateFormat("MMdd", Locale.US)
+        }
+    }
+
+    private fun logError(message: String, error: Throwable) {
+        try {
+            Log.e("OrderRepository", message, error)
+        } catch (_: RuntimeException) {
+            // Ignored in JVM unit tests where android.util.Log is not mocked
+        }
+    }
+
     private suspend fun <R> inTransaction(block: suspend () -> R): R {
         return if (database != null) {
             database.withTransaction { block() }
@@ -84,9 +98,21 @@ class OrderRepository(
         carrierName: String = ""
     ): Result<PurchaseOrderEntity> = withContext(Dispatchers.IO) {
         try {
-            val count = System.currentTimeMillis() % 10000
-            val dateStr = SimpleDateFormat("MMdd", Locale.getDefault()).format(Date())
-            val orderNumber = "PO-$dateStr-${String.format(Locale.US, "%04d", count)}"
+            if (items.isEmpty()) {
+                return@withContext Result.failure(IllegalArgumentException("Order must contain at least one item"))
+            }
+            for (item in items) {
+                if (item.quantity <= 0) {
+                    return@withContext Result.failure(IllegalArgumentException("Item quantity must be greater than 0 (${item.productName})"))
+                }
+                if (item.unitCost < 0.0 || item.unitCost.isNaN() || item.unitCost.isInfinite()) {
+                    return@withContext Result.failure(IllegalArgumentException("Item unit cost must be non-negative (${item.productName})"))
+                }
+            }
+
+            val dateStr = ORDER_DATE_FORMAT.get()?.format(Date()) ?: "0000"
+            val randomSuffix = UUID.randomUUID().toString().replace("-", "").take(6).uppercase(Locale.US)
+            val orderNumber = "PO-$dateStr-$randomSuffix"
             val totalAmount = items.sumOf { it.quantity * it.unitCost }
             val totalQuantity = items.sumOf { it.quantity }
             val now = System.currentTimeMillis()
@@ -126,52 +152,57 @@ class OrderRepository(
 
             Result.success(order)
         } catch (e: Exception) {
-            Log.e("OrderRepository", "Error creating order", e)
+            logError("Error creating order", e)
             Result.failure(e)
         }
     }
 
     suspend fun confirmOrder(orderId: String, note: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val order = orderDao.getOrderById(orderId)
-                ?: return@withContext Result.failure(IllegalArgumentException("Order not found"))
+            inTransaction {
+                val order = orderDao.getOrderById(orderId)
+                    ?: throw IllegalArgumentException("Order not found")
 
-            if (order.status != PurchaseOrderStatus.PENDING) {
-                return@withContext Result.failure(IllegalStateException("Only PENDING orders can be confirmed"))
+                if (order.status != PurchaseOrderStatus.PENDING) {
+                    throw IllegalStateException("Only PENDING orders can be confirmed")
+                }
+
+                val now = System.currentTimeMillis()
+                val updated = order.copy(
+                    status = PurchaseOrderStatus.CONFIRMED,
+                    supplierNote = note ?: order.supplierNote,
+                    confirmedAt = now,
+                    updatedAt = now
+                )
+                orderDao.updateOrder(updated)
             }
-
-            val updated = order.copy(
-                status = PurchaseOrderStatus.CONFIRMED,
-                supplierNote = note ?: order.supplierNote,
-                confirmedAt = System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis()
-            )
-            orderDao.updateOrder(updated)
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("OrderRepository", "Error confirming order", e)
+            logError("Error confirming order", e)
             Result.failure(e)
         }
     }
 
     suspend fun rejectOrder(orderId: String, reason: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val order = orderDao.getOrderById(orderId)
-                ?: return@withContext Result.failure(IllegalArgumentException("Order not found"))
+            inTransaction {
+                val order = orderDao.getOrderById(orderId)
+                    ?: throw IllegalArgumentException("Order not found")
 
-            if (order.status != PurchaseOrderStatus.PENDING) {
-                return@withContext Result.failure(IllegalStateException("Only PENDING orders can be rejected"))
+                if (order.status != PurchaseOrderStatus.PENDING) {
+                    throw IllegalStateException("Only PENDING orders can be rejected")
+                }
+
+                val updated = order.copy(
+                    status = PurchaseOrderStatus.REJECTED,
+                    supplierNote = reason,
+                    updatedAt = System.currentTimeMillis()
+                )
+                orderDao.updateOrder(updated)
             }
-
-            val updated = order.copy(
-                status = PurchaseOrderStatus.REJECTED,
-                supplierNote = reason,
-                updatedAt = System.currentTimeMillis()
-            )
-            orderDao.updateOrder(updated)
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("OrderRepository", "Error rejecting order", e)
+            logError("Error rejecting order", e)
             Result.failure(e)
         }
     }
@@ -185,27 +216,30 @@ class OrderRepository(
         supplierNote: String? = null
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val order = orderDao.getOrderById(orderId)
-                ?: return@withContext Result.failure(IllegalArgumentException("Order not found"))
+            inTransaction {
+                val order = orderDao.getOrderById(orderId)
+                    ?: throw IllegalArgumentException("Order not found")
 
-            if (order.status != PurchaseOrderStatus.CONFIRMED && order.status != PurchaseOrderStatus.PENDING) {
-                return@withContext Result.failure(IllegalStateException("Order cannot be marked delivered in status ${order.status}"))
+                if (order.status != PurchaseOrderStatus.CONFIRMED) {
+                    throw IllegalStateException("Only CONFIRMED orders can be marked delivered (current status: ${order.status})")
+                }
+
+                val now = System.currentTimeMillis()
+                val updated = order.copy(
+                    status = PurchaseOrderStatus.DELIVERED,
+                    trackingNumber = if (!trackingNumber.isNullOrBlank()) trackingNumber else order.trackingNumber,
+                    carrierName = if (!carrier.isNullOrBlank()) carrier else order.carrierName,
+                    estArrival = if (!estArrival.isNullOrBlank()) estArrival else order.estArrival,
+                    totalWeight = if (!totalWeight.isNullOrBlank()) totalWeight else order.totalWeight,
+                    supplierNote = if (!supplierNote.isNullOrBlank()) supplierNote else order.supplierNote,
+                    deliveredAt = now,
+                    updatedAt = now
+                )
+                orderDao.updateOrder(updated)
             }
-
-            val updated = order.copy(
-                status = PurchaseOrderStatus.DELIVERED,
-                trackingNumber = if (!trackingNumber.isNullOrBlank()) trackingNumber else order.trackingNumber,
-                carrierName = if (!carrier.isNullOrBlank()) carrier else order.carrierName,
-                estArrival = if (!estArrival.isNullOrBlank()) estArrival else order.estArrival,
-                totalWeight = if (!totalWeight.isNullOrBlank()) totalWeight else order.totalWeight,
-                supplierNote = if (!supplierNote.isNullOrBlank()) supplierNote else order.supplierNote,
-                deliveredAt = System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis()
-            )
-            orderDao.updateOrder(updated)
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("OrderRepository", "Error marking order delivered", e)
+            logError("Error marking order delivered", e)
             Result.failure(e)
         }
     }
@@ -215,24 +249,30 @@ class OrderRepository(
         paymentMethod: SupplierPaymentMethod = SupplierPaymentMethod.COD
     ): Result<PurchaseOrderEntity> = withContext(Dispatchers.IO) {
         try {
-            val order = orderDao.getOrderById(orderId)
-                ?: return@withContext Result.failure(IllegalArgumentException("Order not found"))
+            val updated = inTransaction {
+                val order = orderDao.getOrderById(orderId)
+                    ?: throw IllegalArgumentException("Order not found")
 
-            if (order.status == PurchaseOrderStatus.CANCELLED || order.status == PurchaseOrderStatus.REJECTED) {
-                return@withContext Result.failure(IllegalStateException("Cannot pay a cancelled or rejected order"))
+                if (order.status == PurchaseOrderStatus.CANCELLED || order.status == PurchaseOrderStatus.REJECTED) {
+                    throw IllegalStateException("Cannot pay a cancelled or rejected order")
+                }
+                if (order.paymentStatus == SupplierPaymentStatus.PAID) {
+                    throw IllegalStateException("Order is already paid")
+                }
+
+                val now = System.currentTimeMillis()
+                val next = order.copy(
+                    paymentMethod = paymentMethod,
+                    paymentStatus = SupplierPaymentStatus.PAID,
+                    paidAt = now,
+                    updatedAt = now
+                )
+                orderDao.updateOrder(next)
+                next
             }
-
-            val now = System.currentTimeMillis()
-            val updated = order.copy(
-                paymentMethod = paymentMethod,
-                paymentStatus = SupplierPaymentStatus.PAID,
-                paidAt = now,
-                updatedAt = now
-            )
-            orderDao.updateOrder(updated)
             Result.success(updated)
         } catch (e: Exception) {
-            Log.e("OrderRepository", "Error paying supplier order", e)
+            logError("Error paying supplier order", e)
             Result.failure(e)
         }
     }
@@ -267,11 +307,22 @@ class OrderRepository(
                 val items = orderDao.getItemsForOrderSync(orderId)
 
                 for (item in items) {
-                    val existingProduct = if (item.productId != null) {
-                        productDao.getProductById(item.productId)
-                    } else {
-                        productDao.getProductBySku(item.sku)
+                    if (item.quantity <= 0) {
+                        throw IllegalArgumentException("Invalid item quantity for ${item.productName}")
                     }
+                    if (item.unitCost < 0.0 || item.unitCost.isNaN() || item.unitCost.isInfinite()) {
+                        throw IllegalArgumentException("Invalid unit cost for ${item.productName}")
+                    }
+                    val targetOwnerId = order.middlemanId.orEmpty()
+                    val existingProduct = item.productId
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { productDao.getProductById(it) }
+                        ?.takeIf { targetOwnerId.isBlank() || it.ownerId.isBlank() || it.ownerId == targetOwnerId }
+                        ?: if (targetOwnerId.isNotBlank()) {
+                            productDao.getProductBySkuForOwner(item.sku, targetOwnerId)
+                        } else {
+                            productDao.getProductBySku(item.sku)
+                        }
 
                     if (existingProduct != null) {
                         val prevQty = existingProduct.quantity
@@ -286,6 +337,7 @@ class OrderRepository(
                             quantity = newQty,
                             costPrice = newAverageCost,
                             supplierId = existingProduct.supplierId ?: order.supplierId,
+                            ownerId = existingProduct.ownerId.ifBlank { targetOwnerId },
                             updatedAt = System.currentTimeMillis()
                         )
                         productDao.updateProduct(updatedProduct)
@@ -302,7 +354,8 @@ class OrderRepository(
                                 newQuantity = newQty,
                                 note = "Received Inbound from ${order.supplierName} (${order.orderNumber})",
                                 orderId = order.id,
-                                unitCost = item.unitCost
+                                unitCost = item.unitCost,
+                                ownerId = updatedProduct.ownerId
                             )
                         )
                     } else {
@@ -316,7 +369,8 @@ class OrderRepository(
                             quantity = item.quantity,
                             unit = "Pcs",
                             supplierId = order.supplierId,
-                            updatedAt = System.currentTimeMillis()
+                            updatedAt = System.currentTimeMillis(),
+                            ownerId = targetOwnerId
                         )
                         productDao.insertProduct(newProduct)
 
@@ -331,7 +385,8 @@ class OrderRepository(
                                 newQuantity = item.quantity,
                                 note = "Initial Inbound from ${order.supplierName} (${order.orderNumber})",
                                 orderId = order.id,
-                                unitCost = item.unitCost
+                                unitCost = item.unitCost,
+                                ownerId = targetOwnerId
                             )
                         )
                     }
@@ -352,39 +407,50 @@ class OrderRepository(
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("OrderRepository", "Error receiving order into inventory", e)
+            logError("Error receiving order into inventory", e)
             Result.failure(e)
         }
     }
 
     suspend fun cancelOrder(orderId: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val order = orderDao.getOrderById(orderId)
-                ?: return@withContext Result.failure(IllegalArgumentException("Order not found"))
+            inTransaction {
+                val order = orderDao.getOrderById(orderId)
+                    ?: throw IllegalArgumentException("Order not found")
 
-            if (order.status != PurchaseOrderStatus.PENDING) {
-                return@withContext Result.failure(IllegalStateException("Only PENDING orders can be cancelled"))
+                if (order.status != PurchaseOrderStatus.PENDING) {
+                    throw IllegalStateException("Only PENDING orders can be cancelled")
+                }
+
+                val now = System.currentTimeMillis()
+                val updated = order.copy(
+                    status = PurchaseOrderStatus.CANCELLED,
+                    cancelledAt = now,
+                    updatedAt = now
+                )
+                orderDao.updateOrder(updated)
             }
-
-            val updated = order.copy(
-                status = PurchaseOrderStatus.CANCELLED,
-                cancelledAt = System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis()
-            )
-            orderDao.updateOrder(updated)
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("OrderRepository", "Error cancelling order", e)
+            logError("Error cancelling order", e)
             Result.failure(e)
         }
     }
 
     suspend fun deleteOrder(orderId: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            orderDao.deleteOrder(orderId)
+            inTransaction {
+                val order = orderDao.getOrderById(orderId)
+                    ?: throw IllegalArgumentException("Order not found")
+                if (order.status == PurchaseOrderStatus.RECEIVED || order.status == PurchaseOrderStatus.DELIVERED) {
+                    throw IllegalStateException("Cannot delete an order in status ${order.status}")
+                }
+                orderDao.deleteOrderItems(orderId)
+                orderDao.deleteOrder(orderId)
+            }
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("OrderRepository", "Error deleting order", e)
+            logError("Error deleting order", e)
             Result.failure(e)
         }
     }
@@ -396,18 +462,29 @@ class OrderRepository(
         totalAmount: Double
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val order = orderDao.getOrderById(orderId)
-                ?: return@withContext Result.failure(IllegalArgumentException("Order not found"))
-            val updated = order.copy(
-                title = title,
-                totalQuantity = totalQuantity,
-                totalAmount = totalAmount,
-                updatedAt = System.currentTimeMillis()
-            )
-            orderDao.updateOrder(updated)
+            if (totalQuantity <= 0) {
+                return@withContext Result.failure(IllegalArgumentException("Total quantity must be greater than 0"))
+            }
+            if (totalAmount < 0.0 || totalAmount.isNaN() || totalAmount.isInfinite()) {
+                return@withContext Result.failure(IllegalArgumentException("Total amount must be non-negative"))
+            }
+            inTransaction {
+                val order = orderDao.getOrderById(orderId)
+                    ?: throw IllegalArgumentException("Order not found")
+                if (order.status == PurchaseOrderStatus.RECEIVED || order.status == PurchaseOrderStatus.DELIVERED) {
+                    throw IllegalStateException("Cannot edit an order in status ${order.status}")
+                }
+                val updated = order.copy(
+                    title = title,
+                    totalQuantity = totalQuantity,
+                    totalAmount = totalAmount,
+                    updatedAt = System.currentTimeMillis()
+                )
+                orderDao.updateOrder(updated)
+            }
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e("OrderRepository", "Error updating order details", e)
+            logError("Error updating order details", e)
             Result.failure(e)
         }
     }
